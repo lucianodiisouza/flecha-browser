@@ -179,7 +179,7 @@ async function start() {
       store.attachView(view);
       if (window.focused) store.focusView(view);
       rememberViews();
-      if (lastSession.length) void reopenLastSession(true).then(sync);
+      if (lastSession.length) void reopenLastSession().then(sync);
       return win;
     })().finally(() => winsOpening.delete(windowId));
     winsOpening.set(windowId, pending);
@@ -301,11 +301,10 @@ async function start() {
 
   /**
    * Opens the rest of the last session's windows, each on its desktop and where it was, then
-   * closes the window Chromium began with if it could take no saved one's place.
-   * `placeholders`: their new tab pages only hold them open (after start(), which otherwise
-   * gives those pages to the windows' tabs).
+   * closes the window Chromium began with if it could take no saved one's place. Their new
+   * tab pages only hold them open until sync() shows their tabs.
    */
-  async function reopenLastSession(placeholders: boolean) {
+  async function reopenLastSession() {
     const windows = lastSession;
     const front = lastFront;
     lastSession = [];
@@ -319,7 +318,7 @@ async function start() {
           });
           if (id === undefined) continue;
           const win = makeWin(id, window.view);
-          if (placeholders) win.placeholder = (await chrome.tabs.query({ windowId: id }))[0]?.id;
+          win.placeholder = (await chrome.tabs.query({ windowId: id }))[0]?.id;
           wins.set(id, win);
           store.attachView(window.view);
           places.set(id, { bounds: window.bounds, restoration: window.restoration, desktop: window.desktop });
@@ -363,10 +362,12 @@ async function start() {
       wins.set(id, makeWin(id, view));
       store.attachView(view);
     }
-    // With no window yet, the first one to show up opens them (ensureWin).
-    if (lastSession.length && order.length) await reopenLastSession(false);
     rememberViews();
   }
+  // The rest of the last session's windows open once the window that is there has its
+  // sidebar and its tab: it shows Chromium's own blank look until start() is through. With no
+  // window yet, the first one to show up opens them (ensureWin).
+  const reopenAfterStart = lastSession.length > 0 && wins.size > 0;
   const isPlaceholder = (chromeId: number | undefined) => chromeId !== undefined && [...wins.values()].some((w) => w.placeholder === chromeId);
 
   let nativeHost: ReturnType<typeof registerNativeHost> | undefined;
@@ -1734,6 +1735,7 @@ async function start() {
     adoptTab: (chromeId) => adoptTab(chromeId),
   });
   sync();
+  if (reopenAfterStart) void reopenLastSession().then(sync);
   wantFavicons();
   // Arc's auto-archive, hourly as in Electron. An alarm, since the background sleeps.
   // Made once: making it again on every wake would restart the hour.
