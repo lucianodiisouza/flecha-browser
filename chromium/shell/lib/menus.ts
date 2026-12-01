@@ -38,6 +38,8 @@ function shorten(text: string, max = 60) {
 
 export interface MenuOptions {
   stayOnTop: boolean;
+  /** Whether the window in front has a Peek open. */
+  peek: boolean;
   /** A shortcut's keys as the user has them (lib/shortcuts.ts keysFor). */
   keys(id: ShortcutId): string | undefined;
   /** The modifier of ⌃1…⌃9, which switch Spaces. */
@@ -95,6 +97,8 @@ export function flechaMenus(state: BrowserState, options: MenuOptions): Menu[] {
       item('splitNew', 'Split with New Tab', { enabled: hasTab }),
       { text: 'Swap Split Sides', command: 'menu:swapSplit', enabled: split && space?.splitMode !== 'responsive' },
       item('exitSplit', 'Exit Split View', { enabled: split }),
+      SEPARATOR,
+      item('openPeekAsTab', 'Open Peek as Tab', { enabled: options.peek }),
       SEPARATOR,
       item('clearToday', 'Clear Today', { enabled: !!space?.today.length }),
     ],
