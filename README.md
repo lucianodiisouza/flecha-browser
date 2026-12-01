@@ -43,7 +43,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Type `boost` to open the Boosts page
 
 **Peek, split view and Flechinha**
-- Peek: links that open a new tab from a pinned tab or favourite show in a floating preview; any link's right-click menu offers it too. Esc or a click outside closes it, Open turns it into a tab
+- Peek: links that open a new tab from a pinned tab or favourite show in a floating preview, and so does any link you Shift-click; a link's right-click menu offers it too. Esc or a click outside closes it, Open turns it into a tab
 - Split view: right-click a tab, Open in Split View, drag a tab onto another tab's row, or ⌃⇧= to split with a new tab (⌃⇧- exits). Swap Sides, or drag one half to the other side, swaps them
 - Flechinha: a small standalone window for a quick page (⌥⌘N), which can be sent back into the main window
 
