@@ -95,17 +95,26 @@ export function run(name: string, ...args: unknown[]) {
   return true;
 }
 
+/** A page that went away between two turns mustn't keep an event from the pages after it. */
+function post(port: chrome.runtime.Port, message: Message) {
+  try {
+    port.postMessage(message);
+  } catch {
+    ports.delete(port);
+  }
+}
+
 /** Sends an event to every open Flecha page. */
 export function broadcast(name: string, ...args: unknown[]) {
   const message: Message = { type: 'event', name, args };
-  for (const port of ports.keys()) port.postMessage(message);
+  for (const port of [...ports.keys()]) post(port, message);
 }
 
 /** Sends each open page an event of its own: `argsFor` gives its arguments, or nothing to leave it out. */
 export function broadcastEach(name: string, argsFor: (page: Page) => unknown[] | undefined) {
-  for (const [port, page] of ports) {
+  for (const [port, page] of [...ports]) {
     const args = argsFor(page);
-    if (args) port.postMessage({ type: 'event', name, args } satisfies Message);
+    if (args) post(port, { type: 'event', name, args });
   }
 }
 
@@ -141,11 +150,18 @@ export function listen(ready: Promise<unknown>) {
     const early: Message[] = [];
     const buffer = (m: Message) => void early.push(m);
     port.onMessage.addListener(buffer);
+    let gone = false;
+    port.onDisconnect.addListener(() => {
+      gone = true;
+      ports.delete(port);
+    });
     await ready;
     port.onMessage.removeListener(buffer);
+    // Its window closed while the background was loading: the one a session begins with, when
+    // it makes way for the last session's windows.
+    if (gone) return;
     const page = pageOf(port);
     ports.set(port, page);
-    port.onDisconnect.addListener(() => ports.delete(port));
     const dispatch = async (message: Message) => {
       if (message.type === 'ping') return;
       if (message.type !== 'cmd' && message.type !== 'invoke') return;
