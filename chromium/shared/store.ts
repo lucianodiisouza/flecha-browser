@@ -610,10 +610,11 @@ export class Store {
     this.changed();
   }
 
-  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; monochromeIcons?: boolean }) {
+  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; monochromeIcons?: boolean; restoreWindows?: boolean }) {
     if (prefs.theme && ['system', 'light', 'dark'].includes(prefs.theme)) this.state.theme = prefs.theme;
     if (typeof prefs.peekPinnedLinks === 'boolean') this.state.peekPinnedLinks = prefs.peekPinnedLinks;
     if (typeof prefs.monochromeIcons === 'boolean') this.state.monochromeIcons = prefs.monochromeIcons;
+    if (typeof prefs.restoreWindows === 'boolean') this.state.restoreWindows = prefs.restoreWindows;
     this.changed();
   }
 

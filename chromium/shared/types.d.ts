@@ -174,6 +174,8 @@ export interface BrowserState {
   peekPinnedLinks?: boolean;
   /** Space icons are drawn as line icons in the text colour instead of emoji. */
   monochromeIcons?: boolean;
+  /** A new session opens the windows the last one had, each where it was. Default on. */
+  restoreWindows?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
   openLinksInFlechinha?: boolean;
   /** The sidebar's "Running locally" section. Default on. */
@@ -333,6 +335,7 @@ export interface SettingsView {
   archiveAfterHours: number;
   peekPinnedLinks: boolean;
   monochromeIcons: boolean;
+  restoreWindows: boolean;
   shortcuts: ShortcutInfo[];
   /** Set after recording a shortcut another command had, which lost it. */
   notice?: string;
