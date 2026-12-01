@@ -140,6 +140,8 @@ export interface BrowserState {
   peekPinnedLinks?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
   openLinksInFlechinha?: boolean;
+  /** Automatically enter Picture-in-Picture when switching away from a playing video or call. Default on. */
+  autoPictureInPicture?: boolean;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
   /** Remembered answers to site permission prompts, by origin then permission. */
@@ -282,6 +284,7 @@ export interface SettingsView {
   /** Set after recording a shortcut another command had, which lost it. */
   notice?: string;
   openLinksInFlechinha: boolean;
+  autoPictureInPicture: boolean;
 }
 
 /** The downloads folder is only changed through the folder picker, never set directly. */
