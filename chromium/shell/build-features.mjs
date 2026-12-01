@@ -9,6 +9,7 @@ export const featureEntries = {
   boostsPage: path.join(here, 'boostsPage.ts'),
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
+  autoPipHook: path.join(here, 'features/autoPipHook.ts'),
 };
 
 export function copyFeatureStatic(out) {
