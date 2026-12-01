@@ -1,6 +1,6 @@
 --- a/chrome/common/extensions/api/flecha_private.idl
 +++ b/chrome/common/extensions/api/flecha_private.idl
-@@ -145,6 +145,21 @@
+@@ -145,6 +145,23 @@
      long height;
    };
  
@@ -19,10 +19,12 @@
 +
 +  callback RestorationCallback = void(DOMString restoration);
 +
++  callback DesktopCallback = void(DOMString desktop);
++
    interface Functions {
      // Lays out a window's frame. Applies to every normal window (and to the
      // windows opened later) when <code>windowId</code> is omitted.
-@@ -310,6 +325,16 @@
+@@ -310,6 +327,22 @@
      // interacted with it. Not for javascript: URLs.
      static void navigate(long tabId, DOMString url,
                           optional DoneCallback callback);
@@ -32,6 +34,12 @@
 +    // platform keeps none.
 +    static void getWindowRestoration(long windowId,
 +                                     RestorationCallback callback);
++    // The desktop a window is on, to tell whether two windows share one:
++    // "space:" and the system's name for it (a macOS Space), or "" where
++    // that isn't known. A window can be opened on a desktop
++    // (createWindow()), not moved to one, so a window already on the right
++    // desktop is worth keeping.
++    static void getWindowDesktop(long windowId, DesktopCallback callback);
 +    // Opens a main window with a new tab page, as it was left: its place,
 +    // its size and its desktop. windows.create() can't say the desktop.
 +    static void createWindow(CreateWindowOptions options,
@@ -41,19 +49,26 @@
      static void clearPartition(
 --- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
 +++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
-@@ -274,6 +274,24 @@
- 
-  protected:
+@@ -276,7 +276,34 @@
    ~FlechaPrivateNavigateFunction() override = default;
-+  ResponseAction Run() override;
-+};
+   ResponseAction Run() override;
+ };
 +
 +class FlechaPrivateGetWindowRestorationFunction : public ExtensionFunction {
 + public:
 +  DECLARE_EXTENSION_FUNCTION("flechaPrivate.getWindowRestoration", UNKNOWN)
-+
+ 
 + protected:
 +  ~FlechaPrivateGetWindowRestorationFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class FlechaPrivateGetWindowDesktopFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.getWindowDesktop", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateGetWindowDesktopFunction() override = default;
 +  ResponseAction Run() override;
 +};
 +
@@ -63,9 +78,12 @@
 +
 + protected:
 +  ~FlechaPrivateCreateWindowFunction() override = default;
-   ResponseAction Run() override;
- };
- 
++  ResponseAction Run() override;
++};
++
+ class FlechaPrivateClearPartitionFunction : public ExtensionFunction {
+  public:
+   DECLARE_EXTENSION_FUNCTION("flechaPrivate.clearPartition", UNKNOWN)
 --- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
 +++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
 @@ -47,6 +47,7 @@
@@ -76,7 +94,7 @@
  #include "url/gurl.h"
  #include "url/url_constants.h"
  
-@@ -822,6 +823,59 @@
+@@ -822,8 +823,72 @@
      return RespondNow(Error("Flecha couldn't navigate to *", params->url));
    }
    return RespondNow(NoArguments());
@@ -94,6 +112,17 @@
 +  return RespondNow(WithArguments(host->WindowRestoration()));
 +}
 +
++ExtensionFunction::ResponseAction FlechaPrivateGetWindowDesktopFunction::Run() {
++  auto params = flecha_private::GetWindowDesktop::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  FlechaFrameHost* host = HostForWindow(params->window_id, browser_context());
++  if (!host) {
++    return RespondNow(
++        Error(kNoWindowError, base::NumberToString(params->window_id)));
++  }
++  return RespondNow(WithArguments(host->WindowDesktop()));
+ }
+ 
 +ExtensionFunction::ResponseAction FlechaPrivateCreateWindowFunction::Run() {
 +  auto params = flecha_private::CreateWindow::Params::Create(args());
 +  EXTENSION_FUNCTION_VALIDATE(params);
@@ -133,18 +162,22 @@
 +    browser->GetWindow()->ShowInactive();
 +  }
 +  return RespondNow(WithArguments(browser->GetSessionID().id()));
- }
- 
++}
++
  ExtensionFunction::ResponseAction FlechaPrivateClearPartitionFunction::Run() {
+   auto params = flecha_private::ClearPartition::Params::Create(args());
+   EXTENSION_FUNCTION_VALIDATE(params);
 --- a/chrome/browser/flecha/flecha_frame_host.h
 +++ b/chrome/browser/flecha/flecha_frame_host.h
-@@ -211,6 +211,9 @@
+@@ -211,6 +211,11 @@
    // to the desktop (macOS Space) that is active now, rather than macOS
    // switching to a desktop where Flecha already has windows.
    virtual void StayOnActiveDesktop() = 0;
 +  // What opens a window again where this one is, its desktop included
 +  // (chrome.flechaPrivate.getWindowRestoration()), as it is now.
 +  virtual std::string WindowRestoration() = 0;
++  // The desktop the window is on (chrome.flechaPrivate.getWindowDesktop()).
++  virtual std::string WindowDesktop() = 0;
    // Where extension popups open, in the frame page's coordinates.
    virtual void SetPopupAnchor(const gfx::Rect& rect) = 0;
    // Takes the keys in Shortcuts() from now on, and lets go of any others.
@@ -158,7 +191,7 @@
  
  #include "base/memory/raw_ptr.h"
  #include "base/memory/weak_ptr.h"
-@@ -31,6 +32,11 @@
+@@ -31,6 +32,16 @@
  // desktop (FlechaFrameHost::StayOnActiveDesktop). A no-op off macOS.
  void KeepFlechaWindowOnActiveDesktop(views::Widget* widget);
  
@@ -167,26 +200,36 @@
 +// desktop, so the one Chromium keeps can be from before it moved.
 +std::string FlechaWindowRestoration(views::Widget* widget);
 +
++// The desktop `widget`'s window is on, as its restorable state names it:
++// "space:" and the Space's identifier (none for a display's first Space), or
++// "" when the state doesn't say (a window in full screen, another platform).
++std::string FlechaWindowDesktop(views::Widget* widget);
++
  // Puts the window controls (the macOS traffic lights) of `widget` where
  // `state` wants them, or gives them back to the platform when `state` is null.
  // A no-op off macOS.
-@@ -108,6 +114,7 @@
+@@ -108,6 +119,8 @@
    void FocusFrame() override;
    void FocusPage() override;
    void StayOnActiveDesktop() override;
 +  std::string WindowRestoration() override;
++  std::string WindowDesktop() override;
    void SetPopupAnchor(const gfx::Rect& rect) override;
    void UpdateShortcuts() override;
    void OpenPeek(const GURL& url, content::WebContents* source) override;
 --- a/chrome/browser/ui/views/frame/flecha_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/flecha_frame_view.cc
-@@ -569,12 +569,20 @@
+@@ -569,12 +569,28 @@
  
  #if !BUILDFLAG(IS_MAC)
  void KeepFlechaWindowOnActiveDesktop(views::Widget* widget) {}
 +
 +std::string FlechaWindowRestoration(views::Widget* widget) {
 +  return widget ? widget->GetWorkspace() : std::string();
++}
++
++std::string FlechaWindowDesktop(views::Widget* widget) {
++  return std::string();
 +}
  #endif
  
@@ -198,43 +241,76 @@
 +  return FlechaWindowRestoration(GetWidget());
 +}
 +
++std::string FlechaFrameView::WindowDesktop() {
++  return FlechaWindowDesktop(GetWidget());
++}
++
  void FlechaFrameView::FocusPage() {
    if (views::WebView* page = browser_view_->GetActiveContentsWebView()) {
      page->RequestFocus();
 --- a/chrome/browser/ui/views/frame/flecha_frame_view_mac.mm
 +++ b/chrome/browser/ui/views/frame/flecha_frame_view_mac.mm
-@@ -6,6 +6,9 @@
+@@ -6,6 +6,10 @@
  
  #import <AppKit/AppKit.h>
  
 +#include "base/apple/foundation_util.h"
 +#include "base/base64.h"
++#include "base/strings/sys_string_conversions.h"
 +
  #import "components/remote_cocoa/app_shim/browser_native_widget_window_mac.h"
  #include "ui/views/widget/widget.h"
  
-@@ -38,6 +41,26 @@
+@@ -38,6 +42,54 @@
        });
  }
  
-+std::string FlechaWindowRestoration(views::Widget* widget) {
-+  if (!widget) {
-+    return std::string();
-+  }
-+  // The widget keeps the restorable state the window archived when AppKit
-+  // last invalidated it, which a move to another Space doesn't do. So it is
-+  // archived here, now, the way the window does it (with itself as the
-+  // archiver's delegate, which leaves its responders out).
++namespace {
++
++// `widget`'s window's restorable state, archived now. The widget keeps the
++// one the window archived when AppKit last invalidated it, which a move to
++// another Space doesn't do. Archived the way the window does it: with itself
++// as the archiver's delegate, which leaves its responders out. Nil for a
++// window that isn't one of Chromium's.
++NSData* ArchiveRestorableState(views::Widget* widget) {
 +  NSWindow* window = widget->GetNativeWindow().GetNativeNSWindow();
 +  if (![window respondsToSelector:@selector(archiver:willEncodeObject:)]) {
-+    return widget->GetWorkspace();
++    return nil;
 +  }
 +  NSKeyedArchiver* encoder =
 +      [[NSKeyedArchiver alloc] initRequiringSecureCoding:YES];
 +  encoder.delegate = static_cast<id<NSKeyedArchiverDelegate>>(window);
 +  [window encodeRestorableStateWithCoder:encoder];
 +  [encoder finishEncoding];
-+  return base::Base64Encode(base::apple::NSDataToSpan(encoder.encodedData));
++  return encoder.encodedData;
++}
++
++}  // namespace
++
++std::string FlechaWindowRestoration(views::Widget* widget) {
++  if (!widget) {
++    return std::string();
++  }
++  NSData* state = ArchiveRestorableState(widget);
++  return state ? base::Base64Encode(base::apple::NSDataToSpan(state))
++               : widget->GetWorkspace();
++}
++
++std::string FlechaWindowDesktop(views::Widget* widget) {
++  NSData* state = widget ? ArchiveRestorableState(widget) : nil;
++  if (!state) {
++    return std::string();
++  }
++  // AppKit's own key for the Space, among the window's restorable state.
++  NSKeyedUnarchiver* decoder =
++      [[NSKeyedUnarchiver alloc] initForReadingFromData:state error:nil];
++  static NSString* const kWorkspaceKey = @"NSWindowWorkspaceID";
++  if (![decoder containsValueForKey:kWorkspaceKey]) {
++    return std::string();
++  }
++  NSString* space = [decoder decodeObjectOfClass:[NSString class]
++                                          forKey:kWorkspaceKey];
++  return "space:" + base::SysNSStringToUTF8(space ?: @"");
 +}
 +
  void SetFlechaTrafficLights(views::Widget* widget,

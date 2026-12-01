@@ -18,6 +18,8 @@ export interface SavedWindow {
   bounds?: WindowPlace;
   /** Opaque, from the browser; it holds the window's desktop. */
   restoration?: string;
+  /** The desktop it was on (chrome.flechaPrivate.getWindowDesktop), to tell whether a window is there already. */
+  desktop?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -49,15 +51,26 @@ export function parseSavedWindows(raw: unknown): SavedWindow[] {
         },
         ...(bounds ? { bounds } : {}),
         ...(typeof entry.restoration === 'string' && entry.restoration ? { restoration: entry.restoration } : {}),
+        ...(typeof entry.desktop === 'string' && entry.desktop ? { desktop: entry.desktop } : {}),
       },
     ];
   });
 }
 
 /**
- * The order to open them in: the window last in front comes last and takes the focus, so the
- * session begins on its desktop; the others open behind it, without coming to the front.
+ * The saved window an open one can take the place of: the first (so the one more lately in
+ * front) that was on the desktop the open window is on. A window can be opened on a desktop,
+ * not moved to one, so only that one. `desktop` is "" where the browser can't tell.
  */
-export function reopenOrder(saved: SavedWindow[]): Array<{ window: SavedWindow; focused: boolean }> {
-  return saved.map((window, i) => ({ window, focused: i === 0 })).reverse();
+export function savedOnDesktop(saved: SavedWindow[], desktop: string | undefined): SavedWindow | undefined {
+  return desktop ? saved.find((window) => window.desktop === desktop) : undefined;
+}
+
+/**
+ * The order to open them in: `front`, the window last in front, comes last and takes the
+ * focus, so the session begins on its desktop; the others open behind it, without coming to
+ * the front. `front` isn't among them when an open window took its place.
+ */
+export function reopenOrder(saved: SavedWindow[], front: SavedWindow | undefined): Array<{ window: SavedWindow; focused: boolean }> {
+  return [...saved.filter((window) => window !== front), ...saved.filter((window) => window === front)].map((window) => ({ window, focused: window === front }));
 }

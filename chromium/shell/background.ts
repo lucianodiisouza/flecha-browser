@@ -28,7 +28,7 @@ import { registerDownloads } from './downloads';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
-import { parseSavedWindows, reopenOrder, type SavedWindow } from './lib/savedWindows';
+import { parseSavedWindows, reopenOrder, savedOnDesktop, type SavedWindow } from './lib/savedWindows';
 import { registerExtensions } from './extensions';
 import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
@@ -172,14 +172,14 @@ async function start() {
       if (limbo && !store.activeTabOf(limbo.view)) {
         view = limbo.view;
         limbo = undefined;
-      } else view = viewForNewWindow(windowId);
+      } else view = await viewForNewWindow(windowId);
       resumed = true;
       const win = makeWin(windowId, view);
       wins.set(windowId, win);
       store.attachView(view);
       if (window.focused) store.focusView(view);
       rememberViews();
-      if (lastSession.length > 1) void reopenLastSession(true).then(sync);
+      if (lastSession.length) void reopenLastSession(true).then(sync);
       return win;
     })().finally(() => winsOpening.delete(windowId));
     winsOpening.set(windowId, pending);
@@ -215,24 +215,31 @@ async function start() {
 
   const canRestore = !incognito && typeof chrome.flechaPrivate?.createWindow === 'function';
   /** Where each window is, as last seen: a closed window can't be asked. */
-  const places = new Map<number, Pick<SavedWindow, 'bounds' | 'restoration'>>();
+  const places = new Map<number, Pick<SavedWindow, 'bounds' | 'restoration' | 'desktop'>>();
   /** Windows that closed a moment ago, still among the saved ones (FORGET_CLOSED_MS). */
   const justClosed: SavedWindow[] = [];
   /** Windows Chromium began the session with, which make way for the saved ones. */
   const standIns = new Set<number>();
   /** The last session's windows, until this one has opened them. Only its first background run has any. */
   let lastSession: SavedWindow[] = [];
+  /** The one of them that was in front, which this session begins on. */
+  let lastFront: SavedWindow | undefined;
+  /** Whether the last session had one window only: whatever window this one begins with is it. */
+  let lastWasOne = false;
+  const desktopOf = (windowId: number) =>
+    typeof chrome.flechaPrivate?.getWindowDesktop === 'function' ? chrome.flechaPrivate.getWindowDesktop(windowId).catch(() => '') : Promise.resolve('');
 
   async function notePlace(windowId: number) {
-    const [window, restoration] = await Promise.all([
+    const [window, restoration, desktop] = await Promise.all([
       chrome.windows.get(windowId).catch(() => undefined),
       chrome.flechaPrivate.getWindowRestoration(windowId).catch(() => undefined),
+      desktopOf(windowId),
     ]);
     const was = places.get(windowId);
     const { left, top, width, height } = window ?? {};
     // Minimized or in full screen, its bounds aren't where it goes back to.
     const bounds = window?.state === 'normal' && left !== undefined && top !== undefined && width && height ? { left, top, width, height } : was?.bounds;
-    places.set(windowId, { bounds, restoration: restoration || was?.restoration });
+    places.set(windowId, { bounds, restoration: restoration || was?.restoration, desktop: desktop || was?.desktop });
   }
 
   async function saveWindows() {
@@ -272,35 +279,40 @@ async function start() {
 
   /**
    * The view of a window Chromium opened by itself. As a session begins that is one window,
-   * whatever the last session had: it takes up the one saved window, or stands in until
-   * several are open again (reopenLastSession).
+   * on the desktop in view, whatever the last session had. It is the one saved window; or, of
+   * several, the one that was on this desktop; or it stands in until they are open again
+   * (reopenLastSession).
    */
-  function viewForNewWindow(windowId: number): WindowView {
-    if (lastSession.length === 1) {
-      const [only] = lastSession;
-      lastSession = [];
-      return only.view;
-    }
-    if (lastSession.length > 1) {
+  async function viewForNewWindow(windowId: number): Promise<WindowView> {
+    if (!lastSession.length) return store.createView(resumed ? { from: store.views[0] } : { resume: true });
+    const mine = lastWasOne ? lastSession[0] : savedOnDesktop(lastSession, await desktopOf(windowId));
+    if (!mine || !lastSession.includes(mine)) {
       standIns.add(windowId);
       return store.createView();
     }
-    return store.createView(resumed ? { from: store.views[0] } : { resume: true });
+    lastSession = lastSession.filter((window) => window !== mine);
+    // Where it was on that desktop; one window alone stays where Chromium put it.
+    if (!lastWasOne) {
+      places.set(windowId, { bounds: mine.bounds, restoration: mine.restoration, desktop: mine.desktop });
+      if (mine.bounds) void chrome.windows.update(windowId, mine.bounds).catch(() => undefined);
+    }
+    return mine.view;
   }
 
   /**
-   * Opens the last session's windows, each on its desktop and where it was, then closes the
-   * window Chromium began with: a window can be opened on a desktop, not moved to one.
+   * Opens the rest of the last session's windows, each on its desktop and where it was, then
+   * closes the window Chromium began with if it could take no saved one's place.
    * `placeholders`: their new tab pages only hold them open (after start(), which otherwise
    * gives those pages to the windows' tabs).
    */
   async function reopenLastSession(placeholders: boolean) {
     const windows = lastSession;
+    const front = lastFront;
     lastSession = [];
     const mine: Promise<void> = (async () => {
       creating++;
       try {
-        for (const { window, focused } of reopenOrder(windows)) {
+        for (const { window, focused } of reopenOrder(windows, front)) {
           const id = await chrome.flechaPrivate.createWindow({ bounds: window.bounds, restoration: window.restoration, focused }).catch((err) => {
             console.warn('Flecha shell: reopening a window failed', err);
             return undefined;
@@ -310,7 +322,7 @@ async function start() {
           if (placeholders) win.placeholder = (await chrome.tabs.query({ windowId: id }))[0]?.id;
           wins.set(id, win);
           store.attachView(window.view);
-          places.set(id, { bounds: window.bounds, restoration: window.restoration });
+          places.set(id, { bounds: window.bounds, restoration: window.restoration, desktop: window.desktop });
           // The restoration holds the place it was taken at; the saved bounds are the later word.
           if (window.bounds) void chrome.windows.update(id, window.bounds).catch(() => undefined);
         }
@@ -322,7 +334,7 @@ async function start() {
     opening = mine;
     await mine;
     if (opening === mine) opening = undefined;
-    if (store.views.includes(windows[0].view)) store.focusView(windows[0].view);
+    if (front && store.views.includes(front.view)) store.focusView(front.view);
     rememberViews();
     // None of them opened: the window Chromium began with is Flecha's window after all.
     if (![...wins.keys()].some((id) => !standIns.has(id))) return standIns.clear();
@@ -342,14 +354,17 @@ async function start() {
     if (!begun) void chrome.storage.session.set({ [sessionKey(BEGUN_KEY)]: true });
     if (!begun && !resumed && canRestore && store.state.restoreWindows !== false) {
       lastSession = parseSavedWindows((await chrome.storage.local.get(WINDOWS_KEY))[WINDOWS_KEY]);
+      lastFront = lastSession[0];
+      lastWasOne = lastSession.length === 1;
     }
     for (const id of order) {
-      const view = saved.get(id) ?? viewForNewWindow(id);
+      const view = saved.get(id) ?? (await viewForNewWindow(id));
       resumed = true;
       wins.set(id, makeWin(id, view));
       store.attachView(view);
     }
-    if (lastSession.length > 1 && standIns.size) await reopenLastSession(false);
+    // With no window yet, the first one to show up opens them (ensureWin).
+    if (lastSession.length && order.length) await reopenLastSession(false);
     rememberViews();
   }
   const isPlaceholder = (chromeId: number | undefined) => chromeId !== undefined && [...wins.values()].some((w) => w.placeholder === chromeId);
