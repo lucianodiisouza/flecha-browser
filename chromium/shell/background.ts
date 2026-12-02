@@ -181,6 +181,12 @@ async function start() {
       if (limbo && !store.activeTabOf(limbo.view)) {
         view = limbo.view;
         limbo = undefined;
+        // Nothing was opened in limbo: the window takes up where the last one left off, its
+        // tab and its Recent Tab history, in the Space limbo is in.
+        if (store.views.length === 1) {
+          store.detachView(view);
+          view = store.createView({ from: view, resume: true });
+        }
       } else {
         view = await viewForNewWindow(windowId);
         if (closed.has(windowId)) return undefined;
@@ -297,7 +303,8 @@ async function start() {
    * (reopenLastSession).
    */
   async function viewForNewWindow(windowId: number): Promise<WindowView> {
-    if (!lastSession.length) return store.createView(resumed ? { from: store.views[0] } : { resume: true });
+    // With a window open, the new one starts in its Space; with none, where the last one left off.
+    if (!lastSession.length) return store.createView(resumed && store.views.length ? { from: store.views[0] } : { resume: true });
     const mine = lastWasOne ? lastSession[0] : savedOnDesktop(lastSession, await desktopOf(windowId));
     if (!mine || !lastSession.includes(mine)) {
       standIns.add(windowId);

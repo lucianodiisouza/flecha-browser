@@ -140,3 +140,15 @@ test('a closed window lets go of its tabs, and a deleted Space sends its windows
   store.activate(second, a);
   assert.equal(shown(second), a);
 });
+
+test('with every window closed, the next one takes up the last one\'s tab and history', () => {
+  const { store, first, second, shown } = setup();
+  const a = store.addTab(first, 'https://a.example/').id;
+  const b = store.addTab(first, 'https://b.example/').id;
+  store.detachView(second);
+  store.detachView(first);
+  // As background.ts opens a window when none is left (viewForNewWindow, or limbo with nothing in it).
+  const next = store.attachView(store.createView({ resume: true }));
+  assert.equal(shown(next), b);
+  assert.ok(store.lastShown(next, a) !== undefined);
+});
