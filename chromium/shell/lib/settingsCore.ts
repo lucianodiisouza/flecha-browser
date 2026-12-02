@@ -45,6 +45,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     peekPinnedLinks: s.peekPinnedLinks !== false,
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
+    restoreWindows: s.restoreWindows !== false,
     shortcuts: shortcutList(s),
     openLinksInFlechinha: s.openLinksInFlechinha !== false,
     showLocalServers: s.showLocalServers !== false,
@@ -105,12 +106,13 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined) {
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,
       peekPinnedLinks: patch.peekPinnedLinks,
       peekShiftClick: patch.peekShiftClick,
       monochromeIcons: patch.monochromeIcons,
+      restoreWindows: patch.restoreWindows,
     });
     effects.theme(store.state.theme ?? 'system');
   }

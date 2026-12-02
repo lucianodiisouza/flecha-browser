@@ -285,6 +285,20 @@ declare namespace chrome.flechaPrivate {
   }
   function setMenus(menus: Menu[]): Promise<void>;
 
+  /**
+   * Windows as they were left (patch 0064). getWindowRestoration(windowId): what the system
+   * needs to open a window again where this one is, which is the only way to name its desktop
+   * (a macOS Space); opaque, and "" where there is none. createWindow(options) opens a main
+   * window with a new tab page from it: on that desktop, at `bounds` when no restoration says
+   * where, in front unless `focused` is false (a window in front on another desktop takes the
+   * view there). Resolves to the window's id. getWindowDesktop(windowId): the desktop a
+   * window is on, "space:" and the system's name for it, or "" where that isn't known; a
+   * window can't be moved to a desktop, so one already on the right one is worth keeping.
+   */
+  function getWindowRestoration(windowId: number): Promise<string>;
+  function getWindowDesktop(windowId: number): Promise<string>;
+  function createWindow(options: { bounds?: FlechinhaBounds; restoration?: string; focused?: boolean }): Promise<number>;
+
   /** Keeps a window above other apps' windows (Stay On Top), or not (patch 0045): a Flecha window, or any other of this profile by id (the Settings popup). */
   function setAlwaysOnTop(onTop: boolean, windowId?: number): Promise<void>;
   /**

@@ -351,6 +351,7 @@ const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElemen
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
+const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
 
 for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
@@ -360,6 +361,7 @@ archiveAfter.addEventListener('change', async () => render(await api.set({ archi
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
+restoreWindows.addEventListener('change', async () => render(await api.set({ restoreWindows: restoreWindows.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
 const showLocalServers = document.getElementById('showLocalServers') as HTMLInputElement;
 showLocalServers.addEventListener('change', async () => render(await api.set({ showLocalServers: showLocalServers.checked })));
@@ -532,6 +534,7 @@ function render(view: SettingsView) {
   peekPinnedLinks.checked = view.peekPinnedLinks;
   peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;
+  restoreWindows.checked = view.restoreWindows;
   if (!recordingId) {
     shortcuts = view.shortcuts;
     renderShortcuts();
