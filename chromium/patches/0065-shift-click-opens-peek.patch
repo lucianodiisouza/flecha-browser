@@ -1,0 +1,134 @@
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+@@ -529,6 +529,13 @@
+   return RespondNow(NoArguments());
+ }
+ 
++ExtensionFunction::ResponseAction FlechaPrivateSetShiftClickPeekFunction::Run() {
++  auto params = flecha_private::SetShiftClickPeek::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  FlechaFrameHost::ShiftClickPeek() = params->enabled;
++  return RespondNow(NoArguments());
++}
++
+ ExtensionFunction::ResponseAction FlechaPrivateOpenDevToolsFunction::Run() {
+   auto params = flecha_private::OpenDevTools::Params::Create(args());
+   EXTENSION_FUNCTION_VALIDATE(params);
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+@@ -143,6 +143,15 @@
+   ResponseAction Run() override;
+ };
+ 
++class FlechaPrivateSetShiftClickPeekFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.setShiftClickPeek", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateSetShiftClickPeekFunction() override = default;
++  ResponseAction Run() override;
++};
++
+ class FlechaPrivateOpenDevToolsFunction : public ExtensionFunction {
+  public:
+   DECLARE_EXTENSION_FUNCTION("flechaPrivate.openDevTools", UNKNOWN)
+--- a/chrome/browser/flecha/flecha_frame_host.cc
++++ b/chrome/browser/flecha/flecha_frame_host.cc
+@@ -76,6 +76,12 @@
+ }
+ 
+ // static
++bool& FlechaFrameHost::ShiftClickPeek() {
++  static bool enabled = false;
++  return enabled;
++}
++
++// static
+ bool FlechaFrameHost::IsPeek(const content::WebContents* contents) {
+   if (!contents) {
+     return false;
+--- a/chrome/browser/flecha/flecha_frame_host.h
++++ b/chrome/browser/flecha/flecha_frame_host.h
+@@ -176,6 +176,9 @@
+   // instead, like the spike's pinned tabs and favourites
+   // (chrome.flechaPrivate.setPeekTabs()).
+   static std::set<int>& PeekTabs();
++  // Whether a Shift+clicked link opens in Peek instead of a new window
++  // (chrome.flechaPrivate.setShiftClickPeek()).
++  static bool& ShiftClickPeek();
+ 
+   // Peek: a page in a floating card over the page area (the spike's
+   // openPeek()). Opening one replaces the one before.
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -159,6 +159,25 @@
+       FlechaFrameHost::PeekTabs().empty() ||
+       !FlechaFrameHost::PeekTabs().contains(
+           sessions::SessionTabHelper::IdForTab(source).id())) {
++    return nullptr;
++  }
++  FlechaFrameHost* host =
++      FlechaFrameHost::ForWindow(browser.GetSessionID().id());
++  return host && !host->IsFlechinha() ? host : nullptr;
++}
++
++// Flecha: the window frame that opens `source`'s Shift+clicked link in Peek
++// (chrome.flechaPrivate.setShiftClickPeek()), or null. Shift is what makes a
++// page's own link or window.open() ask for a new window; `from_click` rules
++// out the other askers (the context menu, the browser itself).
++FlechaFrameHost* FlechaShiftClickPeekHostFor(
++    BrowserWindowInterface& browser,
++    content::WebContents* source,
++    WindowOpenDisposition disposition,
++    bool from_click) {
++  if (!source || !from_click ||
++      disposition != WindowOpenDisposition::kNewWindow ||
++      !FlechaFrameHost::ShiftClickPeek()) {
+     return nullptr;
+   }
+   FlechaFrameHost* host =
+@@ -623,6 +642,15 @@
+     return nullptr;
+   }
+ 
++  // Flecha: like Arc, a Shift+clicked link opens in Peek, not a new window.
++  if (FlechaFrameHost* peek = FlechaShiftClickPeekHostFor(
++          *browser_, source, params.disposition,
++          params.user_gesture && params.is_renderer_initiated &&
++              !params.started_from_context_menu)) {
++    peek->OpenPeek(params.url, source);
++    return nullptr;
++  }
++
+   // Flecha: a Flechinha is about its one page; the tabs it opens are Flecha's.
+   if (source && IsFlechaNewTab(params.disposition)) {
+     if (BrowserWindowInterface* main = FlechinhaMainWindow(*browser_)) {
+@@ -842,6 +870,14 @@
+     return nullptr;
+   }
+ 
++  // Flecha: so does a Shift+clicked link that makes its own page
++  // (target=_blank), keeping its opener.
++  if (FlechaFrameHost* peek = FlechaShiftClickPeekHostFor(
++          *browser_, source, disposition, user_gesture)) {
++    peek->OpenPeekWithContents(std::move(new_contents));
++    return nullptr;
++  }
++
+   // Flecha: a Flechinha's new tabs open in Flecha's main window (real popups,
+   // which need window.opener, stay popups).
+   if (IsFlechaNewTab(disposition)) {
+--- a/chrome/common/extensions/api/flecha_private.idl
++++ b/chrome/common/extensions/api/flecha_private.idl
+@@ -245,6 +245,11 @@
+     // Tabs whose links to a new foreground tab (target=_blank) open in Peek
+     // instead, like the spike's pinned tabs. Replaces the previous list.
+     static void setPeekTabs(long[] tabIds, optional DoneCallback callback);
++    // Whether a Shift+clicked link opens in Peek instead of a new window, in
++    // any tab of a Flecha window (not a Flechinha). Off until set.
++    static void setShiftClickPeek(
++        boolean enabled,
++        optional DoneCallback callback);
+ 
+     // Opens Developer Tools for a tab, docked or in their own window as last
+     // time.

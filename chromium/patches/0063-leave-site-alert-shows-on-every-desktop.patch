@@ -1,0 +1,16 @@
+--- a/components/remote_cocoa/app_shim/alert.mm
++++ b/components/remote_cocoa/app_shim/alert.mm
+@@ -216,6 +216,13 @@ - (void)showAlert {
+   NSAlert* alert = [self alert];
+   [alert layout];
+   [alert.window recalculateKeyViewLoop];
++  // Flecha: an app-modal alert ("Leave site?") belongs to no browser window,
++  // and macOS can open it on a desktop (Space) other than the one in view,
++  // out of sight of a window on another desktop or in full screen that it
++  // blocks all the same. It blocks every window, so it shows on every
++  // desktop.
++  alert.window.collectionBehavior |=
++      NSWindowCollectionBehaviorCanJoinAllSpaces;
+   // TODO(crbug.com/40575730): Migrate to `[NSWindow
+   // beginSheetModalForWindow:completionHandler:]` instead.
+ #pragma clang diagnostic push

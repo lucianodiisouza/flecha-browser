@@ -152,6 +152,8 @@ export interface BrowserState {
   theme?: 'system' | 'light' | 'dark';
   /** Links that leave a pinned tab or favorite open in Peek. Default on. */
   peekPinnedLinks?: boolean;
+  /** A Shift+clicked link opens in Peek instead of a new window. Default on. */
+  peekShiftClick?: boolean;
   /** Space icons are drawn as line icons in the text colour instead of emoji. */
   monochromeIcons?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
@@ -312,6 +314,7 @@ export interface SettingsView {
   tint: string;
   archiveAfterHours: number;
   peekPinnedLinks: boolean;
+  peekShiftClick: boolean;
   monochromeIcons: boolean;
   shortcuts: ShortcutInfo[];
   /** Set after recording a shortcut another command had, which lost it. */
@@ -490,6 +493,8 @@ export interface FlechaApi {
   forward(): void;
   reload(): void;
   switchSpace(spaceId: string): void;
+  /** Puts a Space before another in the switcher, or last; ⌃1…⌃9 follow the order. */
+  moveSpace(spaceId: string, beforeSpaceId?: string): void;
   newSpace(): void;
   updateSpace(spaceId: string, patch: { name?: string; emoji?: string; color?: string }): void;
   setPinnedCollapsed(spaceId: string, collapsed: boolean): void;
