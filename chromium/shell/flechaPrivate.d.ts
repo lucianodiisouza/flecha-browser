@@ -197,6 +197,9 @@ declare namespace chrome.flechaPrivate {
    * promotePeek() moves the page, as it is, into the window's tab strip as the active tab (the
    * shell adopts it through tabs.onCreated). setPeekTabs(tabIds): those tabs' links to a new
    * foreground tab (target=_blank, window.open without a popup) open in Peek instead.
+   * setShiftClickPeek(enabled) (patch 0065): a Shift+clicked link in any tab of a Flecha
+   * window opens in Peek instead of a new window. Off until set; the context menu's Open Link
+   * in New Window still opens one.
    */
   interface PeekState {
     url: string;
@@ -208,6 +211,7 @@ declare namespace chrome.flechaPrivate {
   function closePeek(windowId?: number): Promise<void>;
   function promotePeek(windowId?: number): Promise<void>;
   function setPeekTabs(tabIds: number[]): Promise<void>;
+  function setShiftClickPeek(enabled: boolean): Promise<void>;
   /** A window's Peek opened, moved, navigated or closed (`peek` undefined). */
   const onPeekChanged: chrome.events.Event<(windowId: number, peek?: PeekState) => void>;
 
