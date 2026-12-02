@@ -36,6 +36,7 @@ import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
+import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 
 const STATE_KEY = 'state';
@@ -118,6 +119,7 @@ async function start() {
   const wins = new Map<number, Win>();
   /** Stands in while Flecha has no window: a tab opened into it opens a window. */
   let limbo: Win | undefined;
+  const closed = new ClosedWindows();
   const makeWin = (id: number, view: WindowView): Win => ({
     id,
     view,
@@ -193,6 +195,7 @@ async function start() {
   /** A window closed: its tabs stay in the sidebar, and no window shows them. */
   function closeWin(windowId: number) {
     const win = wins.get(windowId);
+    closed.add(windowId, !!win);
     if (!win) return;
     forgetSoon(win);
     wins.delete(windowId);
@@ -1000,8 +1003,9 @@ async function start() {
     if (ours.delete(chromeId)) return;
     for (const win of wins.values()) if (win.placeholder === chromeId) win.placeholder = undefined;
     const id = flechaIdFor(chromeId);
-    // One of Flecha's windows closed with the tab in it: no view shows its tabs any more.
-    const withWindow = info.isWindowClosing && wins.has(info.windowId);
+    // One of Flecha's windows closed with the tab in it: no view shows its tabs any more. The
+    // first of its tabs forgets the window; the others went with it all the same.
+    const withWindow = closed.wentWithWindow(info, wins.has(info.windowId));
     if (withWindow) closeWin(info.windowId);
     if (!id) return;
     live.delete(id);
