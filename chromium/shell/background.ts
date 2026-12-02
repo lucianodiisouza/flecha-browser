@@ -722,7 +722,7 @@ async function start() {
       {
         label: 'Move to Space',
         enabled: otherSpaces.length > 0,
-        submenu: otherSpaces.map((s) => ({ label: spaceLabel(s), run: does('moveFolderToSpace', folderId, s.id) })),
+        submenu: otherSpaces.map((s) => ({ ...spaceMenuLabel(s, store.state.monochromeIcons), run: does('moveFolderToSpace', folderId, s.id) })),
       },
       SEPARATOR,
       { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
