@@ -1581,9 +1581,11 @@ for (const half of splitDrop.querySelectorAll<HTMLElement>('.drop-half')) {
 
 // The edge strip stays under the pointer while the floating sidebar is out (it covers the gap
 // between the window's edge and the card, styles.css), so the card sliding in under a pointer
-// resting at the edge never reads as leaving it: the sidebar shows once, and goes only after
-// the pointer has left both the edge and the card for a moment, sliding out to the left.
+// resting at the edge never reads as leaving it. We also track the last pointer position so
+// moving onto the sidebar during its slide-in animation (before mouseenter fires) or brushing
+// 1mm onto an adjacent monitor on the left doesn't prematurely close it.
 let peekCloseTimer: number | undefined;
+let lastPointer: { x: number; y: number } | undefined;
 const peekSidebar = $('sidebar');
 const peekEdge = $('edge');
 const inPeek = (el: EventTarget | null) =>
@@ -1597,26 +1599,65 @@ function isOverlayActive() {
     !palette.hidden ||
     !spaceEditor.hidden ||
     !downloadsPanel.hidden ||
+    !sitePanel.hidden ||
     !splitDrop.hidden ||
     Boolean(activeDraggedTabId) ||
     document.querySelector('.shell-menu-layer, .shell-dialog') !== null
   );
 }
 
+function isPointerOverPeek() {
+  if (peekSidebar.matches(':hover') || peekEdge.matches(':hover')) return true;
+  if (!lastPointer) return false;
+  // offsetLeft + offsetWidth ignores the slide-in transform, so it matches the settled card right edge.
+  const right = peekSidebar.offsetLeft + peekSidebar.offsetWidth;
+  return lastPointer.x >= 0 && lastPointer.x <= right && lastPointer.y >= 0 && lastPointer.y <= window.innerHeight;
+}
+
 function keepPeek() {
   clearTimeout(peekCloseTimer);
+  peekCloseTimer = undefined;
   peekSidebar.classList.remove('peek-leaving');
 }
+
 function leavePeek(e?: MouseEvent) {
   if (document.body.dataset.sidebar !== 'floating') return;
   if (e && inPeek(e.relatedTarget)) return;
+  // On dual-monitor setups with a display to the left, overshooting the left edge by 1mm
+  // moves the pointer onto the other monitor (relatedTarget === null, clientX <= 4).
+  // Keep the sidebar open until the user clicks elsewhere (window blur) or moves right.
+  if (e && e.relatedTarget === null && e.clientX <= 4) return;
   clearTimeout(peekCloseTimer);
   peekCloseTimer = window.setTimeout(() => {
-    // Stay open while something inside it is being used or menus are up.
-    if (isOverlayActive()) return;
+    peekCloseTimer = undefined;
+    if (document.body.dataset.sidebar !== 'floating') return;
+    // Stay open while something inside it is being used or the pointer is still over it.
+    if (isOverlayActive() || isPointerOverPeek()) return;
     peekSidebar.classList.add('peek-leaving');
   }, 300);
 }
+
+document.addEventListener('mousemove', (e) => {
+  lastPointer = { x: e.clientX, y: e.clientY };
+  if (document.body.dataset.sidebar !== 'floating') return;
+  if (isPointerOverPeek()) keepPeek();
+  else if (peekCloseTimer === undefined && !peekSidebar.classList.contains('peek-leaving')) leavePeek();
+});
+
+// The page is a view of its own over this one: a pointer that goes into it, or off the window,
+// leaves this document, and where it last was here no longer says where it is.
+document.documentElement.addEventListener('mouseleave', () => {
+  lastPointer = undefined;
+});
+
+window.addEventListener('blur', () => {
+  if (document.body.dataset.sidebar !== 'floating' || isOverlayActive()) return;
+  lastPointer = undefined;
+  clearTimeout(peekCloseTimer);
+  peekCloseTimer = undefined;
+  peekSidebar.classList.add('peek-leaving');
+});
+
 peekEdge.addEventListener('mouseenter', () => {
   keepPeek();
   api.setSidebarPeek(true);
@@ -1627,15 +1668,14 @@ peekSidebar.addEventListener('mouseleave', leavePeek);
 
 window.addEventListener('shell-menu-open', keepPeek);
 window.addEventListener('shell-menu-close', () => {
-  if (document.body.dataset.sidebar === 'floating') {
-    const hovering = peekSidebar.matches(':hover') || peekEdge.matches(':hover');
-    if (!hovering) leavePeek();
-  }
+  if (document.body.dataset.sidebar === 'floating' && !isPointerOverPeek()) leavePeek();
 });
 
-// Hidden once it has slid out.
+// Hidden once it has slid out, unless the pointer returned over it.
 peekSidebar.addEventListener('animationend', (e) => {
-  if (e.target === peekSidebar && peekSidebar.classList.contains('peek-leaving')) api.setSidebarPeek(false);
+  if (e.target !== peekSidebar || !peekSidebar.classList.contains('peek-leaving')) return;
+  if (isPointerOverPeek()) keepPeek();
+  else api.setSidebarPeek(false);
 });
 
 // ---- tooltips ---------------------------------------------------------------------
