@@ -1644,6 +1644,12 @@ document.addEventListener('mousemove', (e) => {
   else if (peekCloseTimer === undefined && !peekSidebar.classList.contains('peek-leaving')) leavePeek();
 });
 
+// The page is a view of its own over this one: a pointer that goes into it, or off the window,
+// leaves this document, and where it last was here no longer says where it is.
+document.documentElement.addEventListener('mouseleave', () => {
+  lastPointer = undefined;
+});
+
 window.addEventListener('blur', () => {
   if (document.body.dataset.sidebar !== 'floating' || isOverlayActive()) return;
   lastPointer = undefined;
