@@ -349,6 +349,7 @@ bookmarksFile.addEventListener('change', async () => {
 
 const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElement;
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
+const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
 
@@ -357,6 +358,7 @@ for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
 }
 archiveAfter.addEventListener('change', async () => render(await api.set({ archiveAfterHours: Number(archiveAfter.value) })));
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
+peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
 const showLocalServers = document.getElementById('showLocalServers') as HTMLInputElement;
@@ -528,6 +530,7 @@ function render(view: SettingsView) {
   }
   archiveAfter.value = String(view.archiveAfterHours);
   peekPinnedLinks.checked = view.peekPinnedLinks;
+  peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;
   if (!recordingId) {
     shortcuts = view.shortcuts;
