@@ -255,6 +255,19 @@ if (has('openPeek')) {
 }
 
 /**
+ * The page in a window's Peek, if it has one. The browser is asked each time: the background
+ * can sleep under an open Peek, and wakes to the shortcut.
+ */
+export async function peekIn(windowId: number | undefined): Promise<chrome.flechaPrivate.PeekPage | undefined> {
+  if (windowId === undefined || windowId < 0 || !has('getPeek')) return undefined;
+  return chrome.flechaPrivate.getPeek(windowId).catch(() => undefined);
+}
+
+/** Runs a page shortcut on a window's Peek (lib/peekCommands.ts). */
+export const peekCommand = (command: chrome.flechaPrivate.PeekAction, windowId: number) =>
+  chrome.flechaPrivate.peekCommand(command, windowId);
+
+/**
  * Hub commands openPeek(url), closePeek(), promotePeek() (the shell then adopts the new tab
  * through tabs.onCreated). Links leaving pinned tabs and favorites open in Peek while
  * state.peekPinnedLinks isn't false, natively (setPeekTabs); so do Shift+clicked links while
