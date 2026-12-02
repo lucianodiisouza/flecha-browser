@@ -172,13 +172,19 @@ async function start() {
       if (!window || window.type !== 'normal' || (await isFlechinhaWindow(windowId))) return wins.get(windowId);
       await opening;
       if (wins.has(windowId)) return wins.get(windowId);
+      // Closed while the browser was asked about it: closeWin found nothing to forget, so a
+      // view now would outlive it.
+      if (closed.has(windowId)) return undefined;
       // Flecha's first window after having none takes limbo's place; another one opens in the
       // Space of the window it was opened from, which is the one in front.
       let view: WindowView;
       if (limbo && !store.activeTabOf(limbo.view)) {
         view = limbo.view;
         limbo = undefined;
-      } else view = await viewForNewWindow(windowId);
+      } else {
+        view = await viewForNewWindow(windowId);
+        if (closed.has(windowId)) return undefined;
+      }
       resumed = true;
       const win = makeWin(windowId, view);
       wins.set(windowId, win);
