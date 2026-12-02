@@ -197,6 +197,11 @@ declare namespace chrome.flechaPrivate {
    * promotePeek() moves the page, as it is, into the window's tab strip as the active tab (the
    * shell adopts it through tabs.onCreated). setPeekTabs(tabIds): those tabs' links to a new
    * foreground tab (target=_blank, window.open without a popup) open in Peek instead.
+   *
+   * A Peek isn't a tab, so chrome.tabs can't reach its page. getPeek(windowId?) resolves with
+   * the page in that window's Peek, or nothing when it has none; peekCommand(command,
+   * windowId?) runs a shortcut on that page as chrome.tabs would on a tab (zoom steps a tenth
+   * between 25% and 500%; devTools toggles them), resolving false when there is no Peek.
    */
   interface PeekState {
     url: string;
@@ -208,6 +213,13 @@ declare namespace chrome.flechaPrivate {
   function closePeek(windowId?: number): Promise<void>;
   function promotePeek(windowId?: number): Promise<void>;
   function setPeekTabs(tabIds: number[]): Promise<void>;
+  interface PeekPage {
+    url: string;
+    title: string;
+  }
+  type PeekAction = 'reload' | 'hardReload' | 'back' | 'forward' | 'zoomIn' | 'zoomOut' | 'actualSize' | 'devTools';
+  function getPeek(windowId?: number): Promise<PeekPage | undefined>;
+  function peekCommand(command: PeekAction, windowId?: number): Promise<boolean>;
   /** A window's Peek opened, moved, navigated or closed (`peek` undefined). */
   const onPeekChanged: chrome.events.Event<(windowId: number, peek?: PeekState) => void>;
 

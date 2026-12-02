@@ -23,7 +23,8 @@ import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
-import { defaultBrowserState, isFlechinha, isFlechinhaWindow, registerNative } from './native';
+import { defaultBrowserState, isFlechinha, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
+import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
@@ -1202,6 +1203,19 @@ async function start() {
       // In a Flechinha, its own toolbar answers the few shortcuts it has. The browser is asked:
       // it opens the Flechinhas for links from other apps itself, without telling the shell.
       if (await isFlechinhaWindow(windowId)) return broadcast('flechinha:command', windowId, command);
+      // A Peek is in front but isn't a tab: shortcuts about the page go to it, never to the
+      // tab behind it.
+      const inPeek = peekShortcut(command);
+      const peek = inPeek && (await peekIn(windowId));
+      if (inPeek && peek && windowId !== undefined) {
+        if (inPeek.kind === 'page') return void peekCommand(inPeek.command, windowId);
+        if (inPeek.kind === 'close') return void chrome.flechaPrivate.closePeek(windowId);
+        if (inPeek.kind === 'link') {
+          const markdown = inPeek.command === 'copyMarkdown';
+          void copyToClipboard(markdown ? `[${peek.title || peek.url}](${peek.url})` : peek.url, markdown ? 'Markdown link copied' : 'Link copied');
+        }
+        return;
+      }
       // Settings on a pane, asked for by an incognito window (runInRegularProfile).
       const pane = /^openSettings:(\w+)$/.exec(command);
       if (pane) return void openSettings(pane[1]);
