@@ -43,6 +43,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     tint: (s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0])?.color ?? '#cdd9f7',
     archiveAfterHours: s.archiveAfterHours ?? 12,
     peekPinnedLinks: s.peekPinnedLinks !== false,
+    peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
     restoreWindows: s.restoreWindows !== false,
     shortcuts: shortcutList(s),
@@ -105,8 +106,14 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.monochromeIcons !== undefined || patch.restoreWindows !== undefined) {
-    store.setPreferences({ theme: patch.theme, peekPinnedLinks: patch.peekPinnedLinks, monochromeIcons: patch.monochromeIcons, restoreWindows: patch.restoreWindows });
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.restoreWindows !== undefined) {
+    store.setPreferences({
+      theme: patch.theme,
+      peekPinnedLinks: patch.peekPinnedLinks,
+      peekShiftClick: patch.peekShiftClick,
+      monochromeIcons: patch.monochromeIcons,
+      restoreWindows: patch.restoreWindows,
+    });
     effects.theme(store.state.theme ?? 'system');
   }
   if (patch.openLinksInFlechinha !== undefined) store.setOpenLinksInFlechinha(patch.openLinksInFlechinha);

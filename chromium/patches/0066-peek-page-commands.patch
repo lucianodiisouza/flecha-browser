@@ -1,0 +1,181 @@
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+@@ -4,10 +4,12 @@
+ 
+ #include "chrome/browser/extensions/api/flecha_private/flecha_private_api.h"
+ 
++#include <algorithm>
+ #include <optional>
+ #include <string>
+ 
+ #include "base/strings/string_number_conversions.h"
++#include "base/strings/utf_string_conversions.h"
+ #include "base/auto_reset.h"
+ #include "chrome/browser/devtools/devtools_toggle_action.h"
+ #include "chrome/browser/devtools/devtools_window.h"
+@@ -30,7 +32,10 @@
+ #include "chrome/browser/flecha/flecha_shell_events.h"
+ #include "chrome/browser/flecha/flecha_spaces.h"
+ #include "chrome/browser/ui/tabs/tab_enums.h"
++#include "content/public/browser/host_zoom_map.h"
+ #include "content/public/browser/navigation_controller.h"
++#include "content/public/browser/reload_type.h"
++#include "third_party/blink/public/common/page/page_zoom.h"
+ #include "content/public/browser/site_instance.h"
+ #include "content/public/browser/storage_partition.h"
+ #include "services/network/public/mojom/clear_data_filter.mojom.h"
+@@ -510,8 +515,80 @@
+     host->ClosePeek();
+   }
+   return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction FlechaPrivateGetPeekFunction::Run() {
++  auto params = flecha_private::GetPeek::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  FlechaFrameHost* host = PeekHost(params->window_id, browser_context());
++  content::WebContents* contents = host ? host->GetPeekContents() : nullptr;
++  if (!contents) {
++    return RespondNow(NoArguments());
++  }
++  flecha_private::PeekPage page;
++  page.url = contents->GetLastCommittedURL().is_empty()
++                 ? contents->GetVisibleURL().spec()
++                 : contents->GetLastCommittedURL().spec();
++  page.title = base::UTF16ToUTF8(contents->GetTitle());
++  return RespondNow(WithArguments(page.ToValue()));
+ }
+ 
++ExtensionFunction::ResponseAction FlechaPrivatePeekCommandFunction::Run() {
++  auto params = flecha_private::PeekCommand::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  FlechaFrameHost* host = PeekHost(params->window_id, browser_context());
++  content::WebContents* contents = host ? host->GetPeekContents() : nullptr;
++  if (!contents) {
++    return RespondNow(WithArguments(false));
++  }
++  content::NavigationController& controller = contents->GetController();
++  // The shell's zoom for a tab: a tenth at a time, between 25% and 500%.
++  const auto zoom = [contents](double step) {
++    const double factor = blink::ZoomLevelToZoomFactor(
++        content::HostZoomMap::GetZoomLevel(contents));
++    content::HostZoomMap::SetZoomLevel(
++        contents, blink::ZoomFactorToZoomLevel(
++                      std::clamp(factor + step, 0.25, 5.0)));
++  };
++  switch (params->command) {
++    case flecha_private::PeekAction::kReload:
++      controller.Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
++      break;
++    case flecha_private::PeekAction::kHardReload:
++      controller.Reload(content::ReloadType::BYPASSING_CACHE,
++                        /*check_for_repost=*/true);
++      break;
++    case flecha_private::PeekAction::kBack:
++      if (controller.CanGoBack()) {
++        controller.GoBack();
++      }
++      break;
++    case flecha_private::PeekAction::kForward:
++      if (controller.CanGoForward()) {
++        controller.GoForward();
++      }
++      break;
++    case flecha_private::PeekAction::kZoomIn:
++      zoom(0.1);
++      break;
++    case flecha_private::PeekAction::kZoomOut:
++      zoom(-0.1);
++      break;
++    case flecha_private::PeekAction::kActualSize:
++      content::HostZoomMap::SetZoomLevel(contents,
++                                         blink::ZoomFactorToZoomLevel(1.0));
++      break;
++    case flecha_private::PeekAction::kDevTools:
++      DevToolsWindow::OpenDevToolsWindow(
++          contents, DevToolsToggleAction::Toggle(),
++          DevToolsOpenedByAction::kMainMenuOrMainShortcut);
++      break;
++    case flecha_private::PeekAction::kNone:
++      break;
++  }
++  return RespondNow(WithArguments(true));
++}
++
+ ExtensionFunction::ResponseAction FlechaPrivatePromotePeekFunction::Run() {
+   auto params = flecha_private::PromotePeek::Params::Create(args());
+   EXTENSION_FUNCTION_VALIDATE(params);
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+@@ -122,6 +122,24 @@
+ 
+  protected:
+   ~FlechaPrivateClosePeekFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class FlechaPrivateGetPeekFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.getPeek", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateGetPeekFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class FlechaPrivatePeekCommandFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.peekCommand", UNKNOWN)
++
++ protected:
++  ~FlechaPrivatePeekCommandFunction() override = default;
+   ResponseAction Run() override;
+ };
+ 
+--- a/chrome/common/extensions/api/flecha_private.idl
++++ b/chrome/common/extensions/api/flecha_private.idl
+@@ -71,6 +71,26 @@
+     Bounds bounds;
+   };
+ 
++  // The page in a window's Peek (getPeek()).
++  dictionary PeekPage {
++    DOMString url;
++    DOMString title;
++  };
++  callback PeekPageCallback = void(optional PeekPage peek);
++
++  // What a keyboard shortcut does to the page in a Peek (peekCommand()).
++  enum PeekAction {
++    reload,
++    hardReload,
++    back,
++    forward,
++    zoomIn,
++    zoomOut,
++    actualSize,
++    devTools
++  };
++  callback PeekCommandCallback = void(boolean done);
++
+   // Whether Flecha is the default browser, and whether it can make itself so.
+   dictionary DefaultBrowserState {
+     boolean isDefault;
+@@ -238,6 +258,17 @@
+         optional long windowId,
+         optional DoneCallback callback);
+     static void closePeek(optional long windowId, optional DoneCallback callback);
++    // The page in the given window's Peek (default: Flecha's main window),
++    // or nothing when it has none. A Peek isn't a tab, so the shell asks
++    // before it runs a shortcut that is about the page in front.
++    static void getPeek(optional long windowId, PeekPageCallback callback);
++    // Runs <code>command</code> on the page in that window's Peek, as
++    // chrome.tabs would on a tab. <code>done</code> is false when the window
++    // has no Peek.
++    static void peekCommand(
++        PeekAction command,
++        optional long windowId,
++        optional PeekCommandCallback callback);
+     // The Peek's page, as it is, becomes a normal tab of its window.
+     static void promotePeek(
+         optional long windowId,

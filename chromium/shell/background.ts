@@ -23,7 +23,8 @@ import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
-import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, registerNative } from './native';
+import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
+import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
@@ -34,6 +35,7 @@ import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
+import { nextZoom } from './lib/zoom';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 
 const STATE_KEY = 'state';
@@ -48,6 +50,8 @@ const BEGUN_KEY = 'sessionBegun';
 /** How long Flecha must outlive a closed window before it is forgotten: quitting closes them all first. */
 const FORGET_CLOSED_MS = 3000;
 const ARCHIVE_ALARM = 'archive-stale';
+/** Shortcuts that mean the same in a Flechinha as in a main window: they are about no window's tabs. */
+const ANYWHERE: ReadonlySet<string> = new Set(['settings', 'shortcuts', 'newFlechinha']);
 
 const live = new Map<string, number>();
 const flechaIdFor = (chromeId: number) => [...live].find(([, c]) => c === chromeId)?.[0];
@@ -1082,6 +1086,7 @@ async function start() {
     const name = tab.customTitle ?? tab.title;
     const otherSpaces = store.state.spaces.filter((s) => s.id !== store.locate(tabId)?.space?.id);
     const tabSpace = store.locate(tabId)?.space ?? space;
+    const drifted = !!tab.homeUrl && tab.homeUrl !== tab.url;
     return [
       ...split,
       ...(split.length ? [SEPARATOR] : []),
@@ -1103,6 +1108,15 @@ async function start() {
         ? []
         : [
             { label: zone === 'today' ? 'Pin Tab' : 'Unpin Tab', run: does('togglePin', tabId) },
+            // The pin and its address, together. Both address items stay in view on a tab that
+            // has one, greyed out while the tab is at it, so the menu keeps its shape.
+            ...(tab.homeUrl
+              ? [
+                  { label: 'Go Back to Pinned URL', enabled: drifted, run: does('goHome', tabId) },
+                  { label: 'Set Pinned URL to Current Page', enabled: drifted, run: does('setHome', tabId) },
+                ]
+              : []),
+            SEPARATOR,
             { label: 'Move to New Folder', enabled: zone !== 'favorites', run: does('moveToNewFolder', tabId) },
             ...(zone !== 'favorites' && folderChoices(tabSpace).length
               ? [{ label: 'Move to Folder', submenu: folderChoices(tabSpace).map((f) => ({ label: f.label, run: does('moveToFolder', tabId, f.id) })) }]
@@ -1117,7 +1131,6 @@ async function start() {
           ]),
       { label: 'Reload', enabled: live.has(tabId), run: does('reloadTab', tabId) },
       { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', run: does('toggleMute', tabId) },
-      ...(tab.homeUrl && tab.homeUrl !== tab.url ? [{ label: 'Go Back to Pinned URL', run: does('goHome', tabId) }] : []),
       SEPARATOR,
       { label: zone === 'today' ? 'Close Tab' : 'Unload Tab', run: does('close', tabId) },
       ...(zone === 'today'
@@ -1161,19 +1174,26 @@ async function start() {
 
   function folderMenu(folderId: string): MenuEntry<MenuRun>[] | undefined {
     if (incognito) return undefined;
-    const folder = findFolder(store.activeSpaceOf(here().view).pinned, folderId);
+    const space = store.activeSpaceOf(here().view);
+    const folder = findFolder(space.pinned, folderId);
     if (!folder) return undefined;
     const tabs = pinnedTabIds(folder.children)
       .map((id) => store.state.tabs[id])
       .filter(Boolean);
     const links = tabs.map((t) => t.url);
     const markdown = tabs.map((t) => `- [${t.customTitle ?? t.title}](${t.url})`);
+    const otherSpaces = store.state.spaces.filter((s) => s.id !== space.id);
     return [
       { label: 'Rename…', run: { rename: folderId } },
       { label: 'Change Icon…', run: { rename: `icon:${folderId}` } },
       ...(folder.emoji ? [{ label: 'Remove Icon', run: does('setFolderEmoji', folderId, '') }] : []),
       { label: 'New Folder Inside', run: does('newFolderIn', folderId) },
       { label: folder.open ? 'Collapse' : 'Expand', run: does('toggleFolder', folderId) },
+      {
+        label: 'Move to Space',
+        enabled: otherSpaces.length > 0,
+        submenu: otherSpaces.map((s) => ({ ...spaceMenuLabel(s, store.state.monochromeIcons), run: does('moveFolderToSpace', folderId, s.id) })),
+      },
       SEPARATOR,
       { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
       { label: 'Copy as Markdown List', enabled: links.length > 0, run: { copy: markdown.join('\n'), message: 'Markdown list copied' } },
@@ -1322,6 +1342,8 @@ async function start() {
     togglePin: spacesOnly((id: string) => store.togglePin(here().view, id)),
     toggleFavorite: spacesOnly((id: string) => store.toggleFavorite(here().view, id)),
     moveToSpace: spacesOnly((id: string, spaceId: string) => store.moveToSpace(id, spaceId)),
+    // The folder, with all that is in it, goes to the end of the other Space's pinned tabs.
+    moveFolderToSpace: spacesOnly((id: string, spaceId: string) => void store.moveFolder(String(id), { spaceId: String(spaceId) })),
     reloadTab: (id: string) => {
       const chromeId = live.get(id);
       if (chromeId !== undefined) void chrome.tabs.reload(chromeId);
@@ -1334,6 +1356,11 @@ async function start() {
       if (!home || home === tab.url) return;
       if (chromeId !== undefined) void navigateTab(chromeId, home);
       else store.updateTab(id, { url: home });
+    },
+    /** The page a pinned tab or favorite is on becomes its pinned address. */
+    setHome: (id: string) => {
+      const tab = store.state.tabs[id];
+      if (tab?.homeUrl) store.updateTab(id, { homeUrl: tab.url });
     },
     closeTabs: (id: string, which: string) => void unload(store.closeTodayTabs(id, which === 'others' ? 'others' : 'below')),
     updateSpace: (id: string, patch: { name?: string; emoji?: string; color?: string }) => store.updateSpace(id, patch ?? {}),
@@ -1406,7 +1433,7 @@ async function start() {
         // The new tab page is the shell's, as is the sidebar: zooming one zoomed both.
         if (isStartPage(tab) || isShellPage(tab)) return;
         const zoom = await chrome.tabs.getZoom(chromeId);
-        const next = step === 0 ? 1 : Math.min(5, Math.max(0.25, zoom + (step > 0 ? 0.1 : -0.1)));
+        const next = nextZoom(zoom, step);
         return chrome.tabs.setZoom(chromeId, next).then(() => refreshNav(win).then(sendState));
       });
     },
@@ -1622,6 +1649,7 @@ async function start() {
     nextEnvironment: () => call('nextEnvironment'),
     editBoost: () => call('editBoost'),
     closePeek: () => call('closePeek'),
+    openPeekAsTab: () => call('promotePeek'),
     viewSource: withTab((tab, win) => isWebPage(tab.url) && addTab(win.view, `view-source:${tab.url}`, { activate: true })),
     shortcuts: () => showSettings('shortcuts'),
   };
@@ -1713,9 +1741,26 @@ async function start() {
     run: async (command, windowId) => {
       // Next window is the same from any window, a Flechinha too.
       if (command === 'nextWindow' || command === 'previousWindow') return void cycleWindow(command === 'nextWindow' ? 1 : -1, windowId !== undefined && windowId >= 0 ? windowId : undefined);
-      // In a Flechinha, its own toolbar answers the few shortcuts it has. The browser is asked:
-      // it opens the Flechinhas for links from other apps itself, without telling the shell.
-      if (await isFlechinhaWindow(windowId)) return broadcast('flechinha:command', windowId, command);
+      // In a Flechinha, its own toolbar answers the shortcuts that are about its page; those
+      // about no window in particular (ANYWHERE) run as they do elsewhere, and the rest, about
+      // tabs and Spaces, do nothing there. The browser is asked: it opens the Flechinhas for
+      // links from other apps itself, without telling the shell.
+      if (!ANYWHERE.has(command) && (await isFlechinhaWindow(windowId))) return broadcast('flechinha:command', windowId, command);
+      // The Peek of the window the keys were pressed in, which need not be the main one.
+      if (command === 'openPeekAsTab') return void call('promotePeek', windowId);
+      // A Peek is in front but isn't a tab: shortcuts about the page go to it, never to the
+      // tab behind it.
+      const inPeek = peekShortcut(command);
+      const peek = inPeek && (await peekIn(windowId));
+      if (inPeek && peek && windowId !== undefined) {
+        if (inPeek.kind === 'page') return void peekCommand(inPeek.command, windowId);
+        if (inPeek.kind === 'close') return void chrome.flechaPrivate.closePeek(windowId);
+        if (inPeek.kind === 'link') {
+          const markdown = inPeek.command === 'copyMarkdown';
+          void copyToClipboard(markdown ? `[${peek.title || peek.url}](${peek.url})` : peek.url, markdown ? 'Markdown link copied' : 'Link copied');
+        }
+        return;
+      }
       // Settings on a pane, asked for by an incognito window (runInRegularProfile).
       const pane = /^openSettings:(\w+)$/.exec(command);
       if (pane) return void openSettings(pane[1]);
