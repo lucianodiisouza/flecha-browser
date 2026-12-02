@@ -18,7 +18,6 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
-import { setAutoPictureInPicture } from './features/autoPip';
 
 export interface FeaturesContext {
   store: Store;
@@ -61,14 +60,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
-  // ---- automatic Picture-in-Picture: follows state.autoPictureInPicture ----
-  const autoPipOn = () => store.state.autoPictureInPicture !== false;
-  void setAutoPictureInPicture(autoPipOn());
-
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
-    void setAutoPictureInPicture(autoPipOn());
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));

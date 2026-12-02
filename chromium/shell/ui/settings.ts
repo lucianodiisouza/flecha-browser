@@ -366,11 +366,6 @@ const showLocalServers = document.getElementById('showLocalServers') as HTMLInpu
 showLocalServers.addEventListener('change', async () => render(await api.set({ showLocalServers: showLocalServers.checked })));
 document.getElementById('showIgnoredPorts')!.addEventListener('click', async () => render(await api.set({ ignoredLocalPorts: [] })));
 autoPictureInPicture.addEventListener('change', async () => render(await api.set({ autoPictureInPicture: autoPictureInPicture.checked })));
-document.getElementById('openChromiumPip')?.addEventListener('click', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  chrome?.tabs?.create({ url: 'chrome://settings/content/autoPictureInPicture' });
-});
 
 // ---- keyboard shortcuts: click a key cap, press the new keys --------------------------
 
