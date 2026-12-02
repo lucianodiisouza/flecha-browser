@@ -6,8 +6,8 @@ import { flechaMenus } from '../lib/menus.ts';
 
 const fresh = () => new Store({ load: () => undefined, save: () => undefined });
 const keys = (id: string) => ({ pinTab: 'CmdOrCtrl+D', newSpace: 'Ctrl+Shift+N' })[id];
-const menu = (store: Store, title: string, stayOnTop = false) =>
-  flechaMenus(store.state, { stayOnTop, keys, spaceModifier: 'Ctrl' }).find((m) => m.title === title)!;
+const menu = (store: Store, title: string, stayOnTop = false, peek = false) =>
+  flechaMenus(store.state, { stayOnTop, peek, keys, spaceModifier: 'Ctrl' }).find((m) => m.title === title)!;
 const labelled = (store: Store, title: string, label: string) => menu(store, title).items.find((i) => i.text === label);
 
 test('Spaces lists every Space, checks the active one and numbers the first nine', () => {
@@ -31,6 +31,10 @@ test('Tabs follows the active tab: Pin or Unpin, and split items only in a split
   const a = store.addTab('https://a.example/').id;
   assert.equal(labelled(store, 'Tabs', 'Pin Tab')?.enabled, true);
   assert.equal(labelled(store, 'Tabs', 'Exit Split View')?.enabled, false);
+  assert.equal(labelled(store, 'Tabs', 'Open Peek as Tab')?.enabled, false);
+  const withPeek = menu(store, 'Tabs', false, true).items.find((i) => i.text === 'Open Peek as Tab');
+  assert.equal(withPeek?.command, 'openPeekAsTab');
+  assert.equal(withPeek?.enabled, true);
   store.addTab('https://b.example/');
   store.splitWith(a, 'left');
   assert.equal(labelled(store, 'Tabs', 'Swap Split Sides')?.enabled, true);

@@ -8,6 +8,7 @@ import { resolveInput } from './lib/url';
 import { spaceTint } from './lib/spaceTint';
 import { tabHistory, type TabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
+import { nextZoom } from './lib/zoom';
 import { cmd, on } from './client';
 
 const windowId = chrome.flechaPrivate.getWindowId();
@@ -140,10 +141,33 @@ const api: FlechinhaApi = {
   close: () => void windowId.then((id) => chrome.windows.remove(id)),
 };
 
+// What the shortcuts about a page do here, where the toolbar has no button for them.
+const zoom = (step: number) =>
+  onPage(async (id) => {
+    // An empty Flechinha shows the shell's own page, as a main window's new tab does.
+    if (isBlank(tab?.pendingUrl || tab?.url)) return;
+    await chrome.tabs.setZoom(id, nextZoom(await chrome.tabs.getZoom(id), step));
+  })();
+const pageCommands: Record<string, () => unknown> = {
+  zoomIn: () => zoom(1),
+  zoomOut: () => zoom(-1),
+  actualSize: () => zoom(0),
+  hardReload: onPage((id) => chrome.tabs.reload(id, { bypassCache: true })),
+  find: () => windowId.then((id) => chrome.flechaPrivate.showFindBar(id)),
+  devTools: onPage((id) => chrome.flechaPrivate.openDevTools(id, { toggle: true })),
+  muteTab: onPage((id) => chrome.tabs.update(id, { muted: !tab?.mutedInfo?.muted })),
+  copyMarkdown: () => {
+    const url = tab?.url;
+    if (!url || isBlank(url)) return;
+    return writeClipboard(`[${tab?.title || url}](${url})`).then(() => flash('Markdown link copied'));
+  },
+};
+
 // The few shortcuts a Flechinha answers itself; the background sends them to its window.
 on('flechinha:command', async (target: number, command: string) => {
   if (target !== (await windowId)) return;
-  if (command === 'openInFlecha') api.openInFlecha();
+  // openPeekAsTab is the main window's name for the same keys: a Flechinha has no Peek.
+  if (command === 'openInFlecha' || command === 'openPeekAsTab') api.openInFlecha();
   else if (command === 'openLocation') {
     // The shortcut leaves the page focused: the field takes keys once the toolbar has the focus.
     await chrome.flechaPrivate.focus('frame', target).catch(() => undefined);
@@ -154,6 +178,7 @@ on('flechinha:command', async (target: number, command: string) => {
   else if (command === 'reload') api.reload();
   else if (command === 'back') api.back();
   else if (command === 'forward') api.forward();
+  else void Promise.resolve(pageCommands[command]?.()).catch((err) => console.error(`Flecha shell: "${command}" failed in a Flechinha`, err));
 });
 
 window.flechinha = api;
