@@ -166,7 +166,8 @@ const pageCommands: Record<string, () => unknown> = {
 // The few shortcuts a Flechinha answers itself; the background sends them to its window.
 on('flechinha:command', async (target: number, command: string) => {
   if (target !== (await windowId)) return;
-  if (command === 'openInFlecha') api.openInFlecha();
+  // openPeekAsTab is the main window's name for the same keys: a Flechinha has no Peek.
+  if (command === 'openInFlecha' || command === 'openPeekAsTab') api.openInFlecha();
   else if (command === 'openLocation') {
     // The shortcut leaves the page focused: the field takes keys once the toolbar has the focus.
     await chrome.flechaPrivate.focus('frame', target).catch(() => undefined);

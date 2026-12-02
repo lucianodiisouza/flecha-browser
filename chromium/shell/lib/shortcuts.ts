@@ -36,6 +36,7 @@ export const SHORTCUTS = [
   { id: 'newSpace', group: 'Spaces', label: 'New Space', keys: 'Ctrl+Shift+N' },
   { id: 'splitNew', group: 'Split & Peek', label: 'Split with a new tab', keys: 'Ctrl+Shift+=' },
   { id: 'exitSplit', group: 'Split & Peek', label: 'Exit split view', keys: 'Ctrl+Shift+-' },
+  { id: 'openPeekAsTab', group: 'Split & Peek', label: 'Open Peek as a tab', keys: 'CmdOrCtrl+O' },
   { id: 'zoomIn', group: 'View', label: 'Zoom in', keys: 'CmdOrCtrl+=' },
   { id: 'zoomOut', group: 'View', label: 'Zoom out', keys: 'CmdOrCtrl+-' },
   { id: 'actualSize', group: 'View', label: 'Actual size', keys: 'CmdOrCtrl+0' },

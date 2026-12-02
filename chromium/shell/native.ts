@@ -9,7 +9,7 @@ import type { Store } from '../shared/store';
 import { SHORTCUTS, SPACE_MODIFIER, keysFor } from './lib/shortcuts';
 import { broadcast, handle, run as runHub } from './hub';
 import { flechaMenus } from './lib/menus';
-import { incognito } from './incognito';
+import { incognito, sessionKey } from './incognito';
 import { PHONE } from './features/responsive';
 import { SETTINGS_PAGE } from './settingsHandlers';
 
@@ -108,6 +108,7 @@ function registerMenus(ctx: NativeContext) {
     const state = ctx.store.state;
     const menus = flechaMenus(state, {
       stayOnTop: focusedWindow !== undefined && (onTop.has(focusedWindow) || (focusedWindow === settingsWindow && onTop.size > 0)),
+      peek: focusedWindow !== undefined && peekWindows.has(focusedWindow),
       keys: (id) => keysFor(state, id),
       spaceModifier: SPACE_MODIFIER,
     });
@@ -232,6 +233,27 @@ if (has('openPeek')) {
   );
 }
 
+// The windows with a Peek open, for the menu bar's Open Peek as Tab. The browser can't be
+// asked, and the background can sleep under an open Peek, so the list lives in session storage.
+const PEEKS_KEY = sessionKey('peekWindows');
+const peekWindows = new Set<number>();
+const peeksLoaded = chrome.storage.session.get(PEEKS_KEY).then((saved) => {
+  for (const id of (saved[PEEKS_KEY] as number[] | undefined) ?? []) peekWindows.add(id);
+  refreshMenus();
+});
+const setPeek = async (windowId: number, open: boolean) => {
+  await peeksLoaded;
+  if (peekWindows.has(windowId) === open) return;
+  if (open) peekWindows.add(windowId);
+  else peekWindows.delete(windowId);
+  refreshMenus();
+  await chrome.storage.session.set({ [PEEKS_KEY]: [...peekWindows] });
+};
+if (has('openPeek')) {
+  chrome.flechaPrivate.onPeekChanged.addListener((windowId, peek) => void setPeek(windowId, !!peek));
+  chrome.windows.onRemoved.addListener((windowId) => void setPeek(windowId, false));
+}
+
 /**
  * Hub commands openPeek(url), closePeek(), promotePeek() (the shell then adopts the new tab
  * through tabs.onCreated). Links leaving pinned tabs and favorites open in Peek while
@@ -243,7 +265,7 @@ function registerPeek(ctx: NativeContext) {
   handle({
     openPeek: (url: string) => void chrome.flechaPrivate.openPeek(String(url)),
     closePeek: () => void chrome.flechaPrivate.closePeek(),
-    promotePeek: () => void chrome.flechaPrivate.promotePeek(),
+    promotePeek: (windowId?: number) => void chrome.flechaPrivate.promotePeek(typeof windowId === 'number' && windowId >= 0 ? windowId : undefined),
   });
 
   // The browser keeps one switch for every window, incognito ones too: the regular shell's.
@@ -445,6 +467,7 @@ export function shortcutMap(state: Store['state']): Record<string, string> {
     map[`${SPACE_MODIFIER}+${i}`] = `selectSpace:${i}`;
   }
   // ⌘O in a Flechinha: Open in Flecha, as in the Electron spike (the toolbar's button says so).
+  // It stays so when openPeekAsTab, which has the same keys by default, is given others.
   map['CmdOrCtrl+O'] = 'openInFlecha';
   // Chromium's other zoom keys, ⌘⇧= (⌘+) and ⌘⇧−, are a slip away from split's ⌃⇧= and ⌃⇧−,
   // which the welcome tour asks for. Left to Chromium, they zoomed the new tab page, and with
