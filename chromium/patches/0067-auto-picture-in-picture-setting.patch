@@ -1,0 +1,84 @@
+--- a/chrome/browser/extensions/api/flecha_private/BUILD.gn
++++ b/chrome/browser/extensions/api/flecha_private/BUILD.gn
+@@ -21,6 +21,8 @@ source_set("flecha_private") {
+ 
+   deps = [
+     "//base",
++    "//chrome/browser/content_settings:content_settings_factory",
++    "//components/content_settings/core/browser",
+     "//chrome/browser/flecha:flecha_frame_host",
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/themes",
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+@@ -11,6 +11,7 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/auto_reset.h"
++#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+ #include "chrome/browser/devtools/devtools_toggle_action.h"
+ #include "chrome/browser/devtools/devtools_window.h"
+ #include "chrome/browser/extensions/api/tabs/tabs_util.h"
+@@ -47,6 +48,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "components/content_settings/core/browser/host_content_settings_map.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "chrome/common/extensions/api/flecha_private.h"
+ #include "content/public/browser/web_contents.h"
+@@ -612,6 +614,19 @@ ExtensionFunction::ResponseAction FlechaPrivateSetShiftClickPeekFunction::Run()
+   return RespondNow(NoArguments());
+ }
+ 
++ExtensionFunction::ResponseAction
++FlechaPrivateSetAutoPictureInPictureFunction::Run() {
++  auto params = flecha_private::SetAutoPictureInPicture::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  // The original profile's default; incognito inherits a block.
++  HostContentSettingsMapFactory::GetForProfile(
++      Profile::FromBrowserContext(browser_context())->GetOriginalProfile())
++      ->SetDefaultContentSetting(ContentSettingsType::AUTO_PICTURE_IN_PICTURE,
++                                 params->enabled ? CONTENT_SETTING_ALLOW
++                                                 : CONTENT_SETTING_BLOCK);
++  return RespondNow(NoArguments());
++}
++
+ ExtensionFunction::ResponseAction FlechaPrivateOpenDevToolsFunction::Run() {
+   auto params = flecha_private::OpenDevTools::Params::Create(args());
+   EXTENSION_FUNCTION_VALIDATE(params);
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+@@ -170,6 +170,15 @@ class FlechaPrivateSetShiftClickPeekFunction : public ExtensionFunction {
+   ResponseAction Run() override;
+ };
+ 
++class FlechaPrivateSetAutoPictureInPictureFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.setAutoPictureInPicture", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateSetAutoPictureInPictureFunction() override = default;
++  ResponseAction Run() override;
++};
++
+ class FlechaPrivateOpenDevToolsFunction : public ExtensionFunction {
+  public:
+   DECLARE_EXTENSION_FUNCTION("flechaPrivate.openDevTools", UNKNOWN)
+--- a/chrome/common/extensions/api/flecha_private.idl
++++ b/chrome/common/extensions/api/flecha_private.idl
+@@ -265,6 +265,14 @@ namespace flechaPrivate {
+         boolean enabled,
+         optional DoneCallback callback);
+ 
++    // Flecha: whether a playing video or call pops out into Picture-in-Picture
++    // on its own when you switch tabs. Sets the default of Chromium's
++    // automatic Picture-in-Picture content setting; sites the person set in
++    // chrome://settings keep their own choice.
++    static void setAutoPictureInPicture(
++        boolean enabled,
++        optional DoneCallback callback);
++
+     // Opens Developer Tools for a tab, docked or in their own window as last
+     // time.
+     static void openDevTools(
