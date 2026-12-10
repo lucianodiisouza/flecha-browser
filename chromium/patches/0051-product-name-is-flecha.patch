@@ -1,6 +1,8 @@
+diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
+index f8147fdf6a..9456a027ed 100644
 --- a/chrome/app/chromium_strings.grd
 +++ b/chrome/app/chromium_strings.grd
-@@ -294,10 +294,10 @@
+@@ -294,10 +294,10 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
          </then>
          <else>
            <message name="IDS_PRODUCT_NAME" desc="The Chrome application name" translateable="false">
@@ -13,7 +15,7 @@
            </message>
          </else>
        </if>
-@@ -576,7 +576,7 @@
+@@ -578,7 +578,7 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
          </message>
        </if>
        <message name="IDS_ACCNAME_APP" desc="The accessible name for the app menu." translateable="false">
@@ -22,16 +24,16 @@
        </message>
        <!-- Hung Browser Detector -->
        <if expr="is_win">
-@@ -687,7 +687,7 @@
-         Chromium lets you know if your passwords are ever compromised
-       </message>
+@@ -681,7 +681,7 @@ Chromium is unable to recover your settings.
+ 
+       <!-- Password manager onboarding strings -->
        <message name="IDS_PASSWORD_MANAGER_TITLE_BRAND" desc="The product name used in the title of the password bubble." translateable="false">
 -        Chromium
 +        Flecha
        </message>
        <message name="IDS_PASSWORD_MANAGER_BRAND_NAME" desc="This string is used both as a standalone label and injected into sentences. Please translate this as a standalone noun in the Nominative case to ensure it looks correct in titles. Sentence structures surrounding it may read slightly awkwardly.">
          Password Manager
-@@ -1183,7 +1183,7 @@
+@@ -1159,7 +1159,7 @@ Chromium is unable to recover your settings.
  
        <if expr="is_macosx">
          <message name="IDS_APP_MENU_PRODUCT_NAME" desc="The application's short name, used for the Mac's application menu, activity monitor, etc. This should be less than 16 characters. Example: Chrome, not Google Chrome." translateable="false">
@@ -40,7 +42,7 @@
          </message>
          <message name="IDS_HELPER_NAME" desc="The helper application's name.  Should contain the Chrome application name (IDS_PRODUCT_NAME). Example: Google Chrome Helper.">
            Chromium Helper
-@@ -1212,7 +1212,7 @@
+@@ -1185,7 +1185,7 @@ Chromium is unable to recover your settings.
  
        <!-- Chrome sign-in page -->
        <message name="IDS_CHROME_SIGNIN_TITLE" desc="Title on the about:chrome-signin page" translateable="false">
@@ -48,4 +50,4 @@
 +        Flecha
        </message>
  
-       <!-- DICE sign-in promo strings -->
+       <!-- One click sign-in infobar -->

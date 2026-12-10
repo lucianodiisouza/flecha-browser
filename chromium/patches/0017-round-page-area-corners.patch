@@ -1,6 +1,8 @@
+diff --git a/chrome/browser/flecha/flecha_frame_host.h b/chrome/browser/flecha/flecha_frame_host.h
+index c3fc94def0..6eb03ef84c 100644
 --- a/chrome/browser/flecha/flecha_frame_host.h
 +++ b/chrome/browser/flecha/flecha_frame_host.h
-@@ -46,6 +46,9 @@
+@@ -46,6 +46,9 @@ inline constexpr int kFlechaTrafficLightsX = 16;
  inline constexpr int kFlechaTrafficLightsY = 18;
  // The gap around the page area.
  inline constexpr int kFlechaGap = 8;
@@ -10,9 +12,11 @@
  
  struct FlechaFrameState {
    enum class Sidebar { kDocked, kHidden, kFloating };
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 140fd2a563..401f5952b3 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-@@ -30,6 +30,7 @@
+@@ -31,6 +31,7 @@
  #include "chrome/browser/ui/views/animations/side_panel_animations.h"
  #include "chrome/browser/ui/views/animations/tab_strip_animations.h"
  #include "chrome/browser/ui/views/bookmarks/bookmark_bar_view.h"
@@ -20,7 +24,7 @@
  #include "chrome/browser/ui/views/frame/custom_corners.h"
  #include "chrome/browser/ui/views/frame/custom_corners_background.h"
  #include "chrome/browser/ui/views/frame/custom_floating_corner.h"
-@@ -1245,8 +1246,11 @@
+@@ -1245,8 +1246,11 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
    // especially obvious in split view, where turning the separator off provides
    // the required top padding.
    const auto& separator_info = layout_data_->separator_info;
@@ -33,12 +37,10 @@
  
    // Updating the top, left and right insets for contents container view when
    // in split view. This is dependent on a number of other browser states.
-@@ -1650,6 +1654,18 @@
-       }
-     }
+@@ -1652,6 +1656,18 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      views().multi_contents_view->SetBackgroundRadii(content_corners);
-+  }
-+
+   }
+ 
 +  // Flecha: while the shell's frame draws the window, the page area has round
 +  // corners, like the window and the shell's page-shaped card. Each pane of a
 +  // split rounds its own (MultiContentsView::kSplitViewContentCornerRadius).
@@ -49,12 +51,16 @@
 +    } else if (!in_glass_mode()) {
 +      views().multi_contents_view->SetBackgroundRadii(gfx::RoundedCornersF());
 +    }
-   }
- 
++  }
++
    // Want to cut the vertical tabstrip and its decorations out of the top
+   // container in transparency mode.
+   CustomCornersBackground::Cutouts top_container_cutout_views;
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.h b/chrome/browser/ui/views/frame/multi_contents_view.h
+index 68df9668f7..b55768cc18 100644
 --- a/chrome/browser/ui/views/frame/multi_contents_view.h
 +++ b/chrome/browser/ui/views/frame/multi_contents_view.h
-@@ -65,7 +65,9 @@
+@@ -66,7 +66,9 @@ class MultiContentsView
    };
  
    static constexpr int kSplitViewContentInset = 8;
@@ -65,6 +71,8 @@
    static constexpr gfx::RoundedCornersF kSplitViewContentRoundedCorners{
        kSplitViewContentCornerRadius};
  
+diff --git a/ui/views/controls/native/native_view_host_mac.h b/ui/views/controls/native/native_view_host_mac.h
+index c2989e44bd..9b287f5e8b 100644
 --- a/ui/views/controls/native/native_view_host_mac.h
 +++ b/ui/views/controls/native/native_view_host_mac.h
 @@ -7,6 +7,7 @@
@@ -75,7 +83,7 @@
  #include "ui/views/controls/native/native_view_host_wrapper.h"
  #include "ui/views/views_export.h"
  
-@@ -73,6 +74,12 @@
+@@ -71,6 +72,12 @@ class NativeViewHostMac : public NativeViewHostWrapper,
    // Return the NativeWidgetMacNSWindowHost for this hosted view.
    NativeWidgetMacNSWindowHost* GetNSWindowHost() const;
  
@@ -88,20 +96,21 @@
    // Our associated NativeViewHost. Owns this.
    raw_ptr<NativeViewHost> host_;
  
+diff --git a/ui/views/controls/native/native_view_host_mac.mm b/ui/views/controls/native/native_view_host_mac.mm
+index 7d480ddb51..d21a6d8bf4 100644
 --- a/ui/views/controls/native/native_view_host_mac.mm
 +++ b/ui/views/controls/native/native_view_host_mac.mm
-@@ -5,7 +5,10 @@
+@@ -5,6 +5,9 @@
  #include "ui/views/controls/native/native_view_host_mac.h"
  
  #import <Cocoa/Cocoa.h>
 +#import <QuartzCore/QuartzCore.h>
- 
-+#include <algorithm>
 +
++#include <algorithm>
+ 
  #include "base/apple/foundation_util.h"
  #include "base/notimplemented.h"
- #import "ui/accessibility/platform/ax_platform_node_mac.h"
-@@ -162,6 +165,7 @@
+@@ -169,6 +172,7 @@ void NativeViewHostMac::AttachNativeView() {
    }
  
    window_host->OnNativeViewHostAttach(host_, native_view_);
@@ -109,8 +118,8 @@
  }
  
  void NativeViewHostMac::NativeViewDetaching(bool destroyed) {
-@@ -237,9 +241,48 @@
-   DCHECK(layer);
+@@ -244,9 +248,48 @@ bool NativeViewHostMac::SetNativeViewCornerRadii(
+   CHECK(layer, base::NotFatalUntil::M163);
    layer->SetRoundedCornerRadius(corner_radii);
    layer->SetIsFastRoundedCorner(true);
 +  corner_radii_ = corner_radii;

@@ -1,18 +1,5 @@
-Flecha: a shortcut with Option matches the key Option was held on.
-
-Chromium names a key by the character it types (KeyboardCodeFromNSEvent),
-and Option changes that character. On US International, Option-N types "~",
-so Cmd-Option-N reached the focus manager as Cmd-Option-grave: Flecha's
-Cmd-Option-N (new Flechinha) never matched, and the main menu then took the
-"~" as Cmd-Shift-grave (Previous Window). Flecha's shortcuts name the key
-itself, as the shortcut recorder in Settings does.
-
-When nothing took the key as typed, prePerformKeyEquivalent: asks again with
-the character typed without Option (charactersIgnoringModifiers, so Dvorak
-and other layouts still name their own keys) and runs the Flecha shortcut
-for it in that window, a Settings popup too. DispatchFlechaShortcut() is the
-flechaPrivate.onShortcut dispatch of the shell's frame, for any window.
-
+diff --git a/chrome/browser/flecha/flecha_shell_commands.h b/chrome/browser/flecha/flecha_shell_commands.h
+index 658c052082..d6c9dd313f 100644
 --- a/chrome/browser/flecha/flecha_shell_commands.h
 +++ b/chrome/browser/flecha/flecha_shell_commands.h
 @@ -10,6 +10,7 @@
@@ -31,7 +18,7 @@ flechaPrivate.onShortcut dispatch of the shell's frame, for any window.
  
  // Browser commands that Flecha hands to the shell (chromium/shell) instead of
  // Chromium's own UI. Each is one of the "commands" in the shell's manifest,
-@@ -43,4 +45,35 @@
+@@ -43,4 +45,35 @@ inline void DispatchFlechaShellCommand(Profile* profile,
        kFlechaShellExtensionId, std::move(event));
  }
  
@@ -67,6 +54,8 @@ flechaPrivate.onShortcut dispatch of the shell's frame, for any window.
 +}
 +
  #endif  // CHROME_BROWSER_FLECHA_FLECHA_SHELL_COMMANDS_H_
+diff --git a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
+index 956e1d988b..a49c60aab2 100644
 --- a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
 +++ b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
 @@ -7,7 +7,10 @@
@@ -82,7 +71,7 @@ flechaPrivate.onShortcut dispatch of the shell's frame, for any window.
  #include "components/remote_cocoa/common/native_widget_ns_window_host.mojom.h"
 @@ -15,6 +18,7 @@
  #import "ui/base/cocoa/nsmenu_additions.h"
- #include "ui/base/window_open_disposition.h"
+ #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
  #include "ui/content_accelerators/accelerator_util.h"
 +#include "ui/events/keycodes/keyboard_code_conversion_mac.h"
  #include "ui/gfx/native_ui_types.h"

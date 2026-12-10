@@ -1,3 +1,5 @@
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 1abba747aa..6ea68b3c66 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -10,6 +10,7 @@
@@ -13,13 +15,14 @@
  #include "base/profiler/thread_group_profiler.h"
  #include "base/rand_util.h"
 +#include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
  #include "base/strings/string_util.h"
  #include "base/strings/sys_string_conversions.h"
- #include "base/strings/utf_string_conversions.h"
-@@ -1244,6 +1246,31 @@
+@@ -1283,6 +1285,31 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
+   }
  #endif  // !defined(BUILDING_CHROME_RENDERER)
  
- #if !defined(BUILDING_CHROME_RENDERER)
++#if !defined(BUILDING_CHROME_RENDERER)
 +  // Flecha: a video that's playing goes picture-in-picture when you switch to
 +  // another tab or Space, as in Arc, on any site (Chromium's own automatic
 +  // picture-in-picture only covers sites that ask for it). Turned on through
@@ -44,13 +47,14 @@
 +  }
 +#endif  // !defined(BUILDING_CHROME_RENDERER)
 +
-+#if !defined(BUILDING_CHROME_RENDERER)
+ #if !defined(BUILDING_CHROME_RENDERER)
    const bool is_browser = !command_line.HasSwitch(switches::kProcessType);
  #if BUILDFLAG(IS_WIN)
-   if (is_browser) {
+diff --git a/components/content_settings/core/browser/content_settings_registry.cc b/components/content_settings/core/browser/content_settings_registry.cc
+index a49200fbeb..1b6ea2b52e 100644
 --- a/components/content_settings/core/browser/content_settings_registry.cc
 +++ b/components/content_settings/core/browser/content_settings_registry.cc
-@@ -640,8 +640,10 @@
+@@ -643,8 +643,10 @@ void ContentSettingsRegistry::Init() {
             ContentSettingsInfo::INHERIT_IN_INCOGNITO,
             PermissionSettingsInfo::EXCEPTIONS_ON_SECURE_ORIGINS_ONLY);
  
