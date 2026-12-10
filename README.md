@@ -103,7 +103,7 @@ You need:
 
 - macOS on Apple Silicon, with Xcode (and its command line tools)
 - [depot_tools](https://commondatastorage.googleapis.com/chrome-infra-docs/flat/depot_tools/docs/html/depot_tools_tutorial.html) on your `PATH`
-- a Chromium checkout at the version Flecha targets (158), with plenty of disk (100 GB or more) and several hours for a first build
+- a Chromium checkout at the version Flecha targets (160), with plenty of disk (100 GB or more) and several hours for a first build
 - Node 22.5 or newer (the native host uses `node:sqlite`) and `npm ci` at the repo root
 
 Fetching the Chromium checkout isn't scripted here; follow Chromium's [macOS build instructions](https://chromium.googlesource.com/chromium/src/+/main/docs/mac_build_instructions.md). Build on an APFS volume: `env.sh` expects the checkout on APFS because siso treats every output as stale on HFS+ (one-second file times) and rebuilds everything.
