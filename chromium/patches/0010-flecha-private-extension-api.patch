@@ -1,315 +1,8 @@
---- /dev/null
-+++ b/chrome/browser/flecha/BUILD.gn
-@@ -0,0 +1,18 @@
-+# Copyright 2026 The Flecha Authors
-+# Use of this source code is governed by a BSD-style license that can be
-+# found in the LICENSE file.
-+
-+# The browser's side of Flecha's window frame, shared by the extension API
-+# (chrome.flechaPrivate) and the browser views. The other headers in this
-+# directory are header-only and belong to no target.
-+source_set("flecha_frame_host") {
-+  sources = [
-+    "flecha_frame_host.cc",
-+    "flecha_frame_host.h",
-+  ]
-+  public_deps = [
-+    "//skia",
-+    "//ui/gfx/geometry",
-+  ]
-+  deps = [ "//base" ]
-+}
---- /dev/null
-+++ b/chrome/browser/flecha/flecha_frame_host.h
-@@ -0,0 +1,118 @@
-+// Copyright 2026 The Flecha Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+#ifndef CHROME_BROWSER_FLECHA_FLECHA_FRAME_HOST_H_
-+#define CHROME_BROWSER_FLECHA_FLECHA_FRAME_HOST_H_
-+
-+#include <algorithm>
-+#include <optional>
-+#include <vector>
-+
-+#include "third_party/skia/include/core/SkColor.h"
-+#include "ui/gfx/geometry/insets.h"
-+#include "ui/gfx/geometry/point.h"
-+#include "ui/gfx/geometry/rect.h"
-+
-+namespace content {
-+class BrowserContext;
-+class WebContents;
-+}
-+
-+// Flecha's window frame: the shell's frame page (window.html) is a transparent
-+// view over each normal window, and the browser lays the page area and the
-+// window controls out around it, the way the Electron spike's Browser.layout()
-+// did (src/main/main.ts in the Flecha repo). chrome.flechaPrivate drives it;
-+// the contract is chromium/shell/flechaPrivate.d.ts.
-+//
-+// This target (chrome/browser/flecha:flecha_frame_host) has no dependencies on
-+// views so that the extension API can reach the frames, which live in the
-+// browser views (chrome/browser/ui/views/frame/flecha_frame_view.h).
-+
-+// The spike's layout constants.
-+inline constexpr int kFlechaSidebarWidth = 260;
-+// With the sidebar hidden, this strip at the left edge brings it back on hover.
-+inline constexpr int kFlechaEdgeWidth = 8;
-+// The floating sidebar's inset from the window edge, and the room on its right
-+// for its shadow.
-+inline constexpr int kFlechaFloatMargin = 10;
-+inline constexpr int kFlechaFloatShadow = 28;
-+// Where the traffic lights sit (top-left of the close button) to line up with
-+// the sidebar's toolbar.
-+inline constexpr int kFlechaTrafficLightsX = 16;
-+inline constexpr int kFlechaTrafficLightsY = 18;
-+// The gap around the page area.
-+inline constexpr int kFlechaGap = 8;
-+
-+struct FlechaFrameState {
-+  enum class Sidebar { kDocked, kHidden, kFloating };
-+
-+  Sidebar sidebar = Sidebar::kDocked;
-+  bool overlay = false;
-+  SkColor background = SkColorSetRGB(0xe9, 0xec, 0xf2);
-+
-+  bool operator==(const FlechaFrameState&) const = default;
-+
-+  // The frame view's width, from the window's left edge; it is as tall as the
-+  // window.
-+  int FrameWidth(int window_width) const {
-+    if (overlay) {
-+      return window_width;
-+    }
-+    switch (sidebar) {
-+      case Sidebar::kDocked:
-+        return std::min(window_width, kFlechaSidebarWidth);
-+      case Sidebar::kHidden:
-+        return std::min(window_width, kFlechaEdgeWidth);
-+      case Sidebar::kFloating:
-+        return std::min(window_width, kFlechaFloatMargin + kFlechaSidebarWidth +
-+                                          kFlechaFloatShadow);
-+    }
-+  }
-+
-+  // The page area, as insets from the window's edges.
-+  gfx::Insets PageInsets() const {
-+    return gfx::Insets::TLBR(
-+        kFlechaGap,
-+        sidebar == Sidebar::kDocked ? kFlechaSidebarWidth : kFlechaGap,
-+        kFlechaGap, kFlechaGap);
-+  }
-+
-+  bool TrafficLightsVisible() const { return sidebar != Sidebar::kHidden; }
-+
-+  // Top-left of the close button, from the window's top-left corner.
-+  gfx::Point TrafficLightsOrigin() const {
-+    const int inset = sidebar == Sidebar::kFloating ? kFlechaFloatMargin : 0;
-+    return gfx::Point(kFlechaTrafficLightsX + inset,
-+                      kFlechaTrafficLightsY + inset);
-+  }
-+};
-+
-+// One per normal browser window that shows the frame (FlechaFrameView).
-+class FlechaFrameHost {
-+ public:
-+  // Every live frame host, oldest first.
-+  static const std::vector<FlechaFrameHost*>& All();
-+
-+  // The state that setFrame() last gave every window, for windows opened
-+  // after it.
-+  static std::optional<FlechaFrameState>& DefaultState();
-+
-+  // The extension window ID (the window's session ID) of this host's window.
-+  virtual int GetWindowId() const = 0;
-+  // The profile of this host's window.
-+  virtual content::BrowserContext* GetBrowserContext() = 0;
-+  // The frame page's contents, or null before the shell is loaded.
-+  virtual content::WebContents* GetFrameContents() = 0;
-+  // Whether the window was the last one active (among this profile's).
-+  virtual bool IsActiveWindow() const = 0;
-+  virtual void SetFrameState(const FlechaFrameState& state) = 0;
-+  virtual void FocusFrame() = 0;
-+  virtual void FocusPage() = 0;
-+
-+ protected:
-+  FlechaFrameHost();
-+  virtual ~FlechaFrameHost();
-+};
-+
-+#endif  // CHROME_BROWSER_FLECHA_FLECHA_FRAME_HOST_H_
---- /dev/null
-+++ b/chrome/browser/flecha/flecha_frame_host.cc
-@@ -0,0 +1,35 @@
-+// Copyright 2026 The Flecha Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+#include "chrome/browser/flecha/flecha_frame_host.h"
-+
-+#include "base/no_destructor.h"
-+
-+namespace {
-+
-+std::vector<FlechaFrameHost*>& Hosts() {
-+  static base::NoDestructor<std::vector<FlechaFrameHost*>> hosts;
-+  return *hosts;
-+}
-+
-+}  // namespace
-+
-+// static
-+const std::vector<FlechaFrameHost*>& FlechaFrameHost::All() {
-+  return Hosts();
-+}
-+
-+// static
-+std::optional<FlechaFrameState>& FlechaFrameHost::DefaultState() {
-+  static std::optional<FlechaFrameState> state;
-+  return state;
-+}
-+
-+FlechaFrameHost::FlechaFrameHost() {
-+  Hosts().push_back(this);
-+}
-+
-+FlechaFrameHost::~FlechaFrameHost() {
-+  std::erase(Hosts(), this);
-+}
---- /dev/null
-+++ b/chrome/common/extensions/api/flecha_private.idl
-@@ -0,0 +1,59 @@
-+// Copyright 2026 The Flecha Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+// Use the <code>chrome.flechaPrivate</code> API to lay out Flecha's browser
-+// window: the shell's frame page (window.html) is a transparent view over the
-+// window, and the browser places the page area and the window controls (the
-+// macOS traffic lights) around it. Only Flecha's shell may use it; the
-+// contract is chromium/shell/flechaPrivate.d.ts in the Flecha repo.
-+namespace flechaPrivate {
-+  // Where the sidebar is.
-+  enum SidebarMode {
-+    // A strip at the window's left edge; the page area is beside it.
-+    docked,
-+    // Out of the way; a thin strip at the left edge brings it back on hover.
-+    hidden,
-+    // Floating over the page, which stays where it is with the sidebar hidden.
-+    floating
-+  };
-+
-+  // What keyboard focus moves to.
-+  enum FocusTarget {
-+    // The frame page (for its command bar).
-+    frame,
-+    // The active page.
-+    page
-+  };
-+
-+  dictionary FrameState {
-+    SidebarMode sidebar;
-+    // The frame page covers the whole window (command bar, Peek, tour, tab
-+    // drag); the page area doesn't move.
-+    boolean overlay;
-+    // The window's colour behind the page area, as #rrggbb.
-+    DOMString background;
-+  };
-+
-+  callback DoneCallback = void();
-+  callback WindowIdCallback = void(long windowId);
-+
-+  interface Functions {
-+    // Lays out a window's frame. Applies to every normal window (and to the
-+    // windows opened later) when <code>windowId</code> is omitted.
-+    static void setFrame(
-+        FrameState state,
-+        optional long windowId,
-+        optional DoneCallback callback);
-+
-+    // Moves keyboard focus to the frame page or back to the active page, in
-+    // the given window, the caller's window or the last active window.
-+    static void focus(
-+        FocusTarget target,
-+        optional long windowId,
-+        optional DoneCallback callback);
-+
-+    // The window the calling frame page belongs to.
-+    static void getWindowId(WindowIdCallback callback);
-+  };
-+};
---- a/chrome/common/extensions/api/api_sources.gni
-+++ b/chrome/common/extensions/api/api_sources.gni
-@@ -85,6 +85,9 @@
-     "enterprise_reporting_private.webidl",
-     "experimental_actor.webidl",
-     "experimental_ai_data.webidl",
-+
-+    # Flecha: what the browser gives Flecha's shell (chromium/shell).
-+    "flecha_private.idl",
-     "image_writer_private.webidl",
-     "indigo_private.webidl",
-     "language_settings_private.webidl",
---- a/chrome/common/extensions/api/_api_features.json
-+++ b/chrome/common/extensions/api/_api_features.json
-@@ -536,6 +536,12 @@
-   "identity.getAccounts": {
-     "channel": "dev",
-     "dependencies": ["permission:identity"],
-+    "contexts": ["privileged_extension"]
-+  },
-+  // Flecha: what the browser gives Flecha's shell (chromium/shell), and only
-+  // the shell (see the permission's allowlist).
-+  "flechaPrivate": {
-+    "dependencies": ["permission:flechaPrivate"],
-     "contexts": ["privileged_extension"]
-   },
-   "indigoPrivate": {
---- a/chrome/common/extensions/api/_permission_features.json
-+++ b/chrome/common/extensions/api/_permission_features.json
-@@ -477,6 +477,13 @@
-     "channel": "stable",
-     "extension_types": ["extension", "platform_app"]
-   },
-+  // Flecha: only Flecha's shell, abdiaepfgbbhdjaecjipmaailijaaide (see
-+  // chrome/browser/flecha/flecha_shell.h), which is loaded unpacked.
-+  "flechaPrivate": {
-+    "channel": "stable",
-+    "extension_types": ["extension"],
-+    "allowlist": ["86CDD29044F07A0EC108E49C73F9C1E7FF53C62E"]
-+  },
-   "indigoPrivate": {
-     "channel": "stable",
-     "extension_types": ["extension"],
---- a/extensions/common/mojom/api_permission_id.mojom
-+++ b/extensions/common/mojom/api_permission_id.mojom
-@@ -300,6 +300,9 @@
-   kPublicSuffix = 273,
-   kEnterpriseWebrtc = 274,
-   kMimeTypesHandlerPdf = 275,
-+  // Flecha: chrome.flechaPrivate, for Flecha's shell. On a rebase, keep it
-+  // last (after any new Chromium entry).
-+  kFlechaPrivate = 276,
- 
-   // Add new entries at the end of the enum and be sure to update the
-   // "ExtensionPermission3" enum in
---- a/chrome/common/extensions/permissions/chrome_api_permissions.cc
-+++ b/chrome/common/extensions/permissions/chrome_api_permissions.cc
-@@ -167,6 +167,9 @@
-      APIPermissionInfo::kFlagCannotBeOptional},
-     {APIPermissionID::kPdfViewerPrivate, "pdfViewerPrivate"},
-     {APIPermissionID::kIndigoPrivate, "indigoPrivate"},
-+    // Flecha: chrome.flechaPrivate, for Flecha's shell.
-+    {APIPermissionID::kFlechaPrivate, "flechaPrivate",
-+     APIPermissionInfo::kFlagCannotBeOptional},
-     {APIPermissionID::kProxyOverrideRulesPrivate, "proxyOverrideRulesPrivate",
-      APIPermissionInfo::kFlagCannotBeOptional},
-     {APIPermissionID::kResourcesPrivate, "resourcesPrivate",
+diff --git a/chrome/browser/extensions/api/BUILD.gn b/chrome/browser/extensions/api/BUILD.gn
+index 3178cc7061..0be0ee1d5e 100644
 --- a/chrome/browser/extensions/api/BUILD.gn
 +++ b/chrome/browser/extensions/api/BUILD.gn
-@@ -112,6 +112,7 @@
+@@ -114,6 +114,7 @@ group("api_implementations") {
    if (!is_android) {
      public_deps += [
        "//chrome/browser/extensions/api/contextual_tasks_private",
@@ -317,6 +10,9 @@
        "//chrome/browser/extensions/api/indigo_private",
      ]
    }
+diff --git a/chrome/browser/extensions/api/flecha_private/BUILD.gn b/chrome/browser/extensions/api/flecha_private/BUILD.gn
+new file mode 100644
+index 0000000000..f6d2657b6d
 --- /dev/null
 +++ b/chrome/browser/extensions/api/flecha_private/BUILD.gn
 @@ -0,0 +1,20 @@
@@ -340,54 +36,9 @@
 +    "//extensions/browser",
 +  ]
 +}
---- /dev/null
-+++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
-@@ -0,0 +1,45 @@
-+// Copyright 2026 The Flecha Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+#ifndef CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
-+#define CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
-+
-+#include "extensions/browser/extension_function.h"
-+
-+namespace extensions {
-+
-+// chrome.flechaPrivate: what Flecha's browser gives its shell, and only the
-+// shell (see flecha_frame_host.h). Its functions use the UNKNOWN histogram
-+// value so that Flecha's patches stay off Chromium's histogram enums.
-+
-+class FlechaPrivateSetFrameFunction : public ExtensionFunction {
-+ public:
-+  DECLARE_EXTENSION_FUNCTION("flechaPrivate.setFrame", UNKNOWN)
-+
-+ protected:
-+  ~FlechaPrivateSetFrameFunction() override = default;
-+  ResponseAction Run() override;
-+};
-+
-+class FlechaPrivateFocusFunction : public ExtensionFunction {
-+ public:
-+  DECLARE_EXTENSION_FUNCTION("flechaPrivate.focus", UNKNOWN)
-+
-+ protected:
-+  ~FlechaPrivateFocusFunction() override = default;
-+  ResponseAction Run() override;
-+};
-+
-+class FlechaPrivateGetWindowIdFunction : public ExtensionFunction {
-+ public:
-+  DECLARE_EXTENSION_FUNCTION("flechaPrivate.getWindowId", UNKNOWN)
-+
-+ protected:
-+  ~FlechaPrivateGetWindowIdFunction() override = default;
-+  ResponseAction Run() override;
-+};
-+
-+}  // namespace extensions
-+
-+#endif  // CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
+diff --git a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+new file mode 100644
+index 0000000000..66133f768f
 --- /dev/null
 +++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
 @@ -0,0 +1,164 @@
@@ -555,3 +206,385 @@
 +}
 +
 +}  // namespace extensions
+diff --git a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+new file mode 100644
+index 0000000000..c3f991f304
+--- /dev/null
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+@@ -0,0 +1,45 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
++#define CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++// chrome.flechaPrivate: what Flecha's browser gives its shell, and only the
++// shell (see flecha_frame_host.h). Its functions use the UNKNOWN histogram
++// value so that Flecha's patches stay off Chromium's histogram enums.
++
++class FlechaPrivateSetFrameFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.setFrame", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateSetFrameFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class FlechaPrivateFocusFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.focus", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateFocusFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class FlechaPrivateGetWindowIdFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.getWindowId", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateGetWindowIdFunction() override = default;
++  ResponseAction Run() override;
++};
++
++}  // namespace extensions
++
++#endif  // CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
+diff --git a/chrome/browser/flecha/BUILD.gn b/chrome/browser/flecha/BUILD.gn
+new file mode 100644
+index 0000000000..22be6973dc
+--- /dev/null
++++ b/chrome/browser/flecha/BUILD.gn
+@@ -0,0 +1,18 @@
++# Copyright 2026 The Flecha Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++# The browser's side of Flecha's window frame, shared by the extension API
++# (chrome.flechaPrivate) and the browser views. The other headers in this
++# directory are header-only and belong to no target.
++source_set("flecha_frame_host") {
++  sources = [
++    "flecha_frame_host.cc",
++    "flecha_frame_host.h",
++  ]
++  public_deps = [
++    "//skia",
++    "//ui/gfx/geometry",
++  ]
++  deps = [ "//base" ]
++}
+diff --git a/chrome/browser/flecha/flecha_frame_host.cc b/chrome/browser/flecha/flecha_frame_host.cc
+new file mode 100644
+index 0000000000..ac94853861
+--- /dev/null
++++ b/chrome/browser/flecha/flecha_frame_host.cc
+@@ -0,0 +1,35 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/flecha/flecha_frame_host.h"
++
++#include "base/no_destructor.h"
++
++namespace {
++
++std::vector<FlechaFrameHost*>& Hosts() {
++  static base::NoDestructor<std::vector<FlechaFrameHost*>> hosts;
++  return *hosts;
++}
++
++}  // namespace
++
++// static
++const std::vector<FlechaFrameHost*>& FlechaFrameHost::All() {
++  return Hosts();
++}
++
++// static
++std::optional<FlechaFrameState>& FlechaFrameHost::DefaultState() {
++  static std::optional<FlechaFrameState> state;
++  return state;
++}
++
++FlechaFrameHost::FlechaFrameHost() {
++  Hosts().push_back(this);
++}
++
++FlechaFrameHost::~FlechaFrameHost() {
++  std::erase(Hosts(), this);
++}
+diff --git a/chrome/browser/flecha/flecha_frame_host.h b/chrome/browser/flecha/flecha_frame_host.h
+new file mode 100644
+index 0000000000..eca0588e51
+--- /dev/null
++++ b/chrome/browser/flecha/flecha_frame_host.h
+@@ -0,0 +1,118 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_FLECHA_FLECHA_FRAME_HOST_H_
++#define CHROME_BROWSER_FLECHA_FLECHA_FRAME_HOST_H_
++
++#include <algorithm>
++#include <optional>
++#include <vector>
++
++#include "third_party/skia/include/core/SkColor.h"
++#include "ui/gfx/geometry/insets.h"
++#include "ui/gfx/geometry/point.h"
++#include "ui/gfx/geometry/rect.h"
++
++namespace content {
++class BrowserContext;
++class WebContents;
++}
++
++// Flecha's window frame: the shell's frame page (window.html) is a transparent
++// view over each normal window, and the browser lays the page area and the
++// window controls out around it, the way the Electron spike's Browser.layout()
++// did (src/main/main.ts in the Flecha repo). chrome.flechaPrivate drives it;
++// the contract is chromium/shell/flechaPrivate.d.ts.
++//
++// This target (chrome/browser/flecha:flecha_frame_host) has no dependencies on
++// views so that the extension API can reach the frames, which live in the
++// browser views (chrome/browser/ui/views/frame/flecha_frame_view.h).
++
++// The spike's layout constants.
++inline constexpr int kFlechaSidebarWidth = 260;
++// With the sidebar hidden, this strip at the left edge brings it back on hover.
++inline constexpr int kFlechaEdgeWidth = 8;
++// The floating sidebar's inset from the window edge, and the room on its right
++// for its shadow.
++inline constexpr int kFlechaFloatMargin = 10;
++inline constexpr int kFlechaFloatShadow = 28;
++// Where the traffic lights sit (top-left of the close button) to line up with
++// the sidebar's toolbar.
++inline constexpr int kFlechaTrafficLightsX = 16;
++inline constexpr int kFlechaTrafficLightsY = 18;
++// The gap around the page area.
++inline constexpr int kFlechaGap = 8;
++
++struct FlechaFrameState {
++  enum class Sidebar { kDocked, kHidden, kFloating };
++
++  Sidebar sidebar = Sidebar::kDocked;
++  bool overlay = false;
++  SkColor background = SkColorSetRGB(0xe9, 0xec, 0xf2);
++
++  bool operator==(const FlechaFrameState&) const = default;
++
++  // The frame view's width, from the window's left edge; it is as tall as the
++  // window.
++  int FrameWidth(int window_width) const {
++    if (overlay) {
++      return window_width;
++    }
++    switch (sidebar) {
++      case Sidebar::kDocked:
++        return std::min(window_width, kFlechaSidebarWidth);
++      case Sidebar::kHidden:
++        return std::min(window_width, kFlechaEdgeWidth);
++      case Sidebar::kFloating:
++        return std::min(window_width, kFlechaFloatMargin + kFlechaSidebarWidth +
++                                          kFlechaFloatShadow);
++    }
++  }
++
++  // The page area, as insets from the window's edges.
++  gfx::Insets PageInsets() const {
++    return gfx::Insets::TLBR(
++        kFlechaGap,
++        sidebar == Sidebar::kDocked ? kFlechaSidebarWidth : kFlechaGap,
++        kFlechaGap, kFlechaGap);
++  }
++
++  bool TrafficLightsVisible() const { return sidebar != Sidebar::kHidden; }
++
++  // Top-left of the close button, from the window's top-left corner.
++  gfx::Point TrafficLightsOrigin() const {
++    const int inset = sidebar == Sidebar::kFloating ? kFlechaFloatMargin : 0;
++    return gfx::Point(kFlechaTrafficLightsX + inset,
++                      kFlechaTrafficLightsY + inset);
++  }
++};
++
++// One per normal browser window that shows the frame (FlechaFrameView).
++class FlechaFrameHost {
++ public:
++  // Every live frame host, oldest first.
++  static const std::vector<FlechaFrameHost*>& All();
++
++  // The state that setFrame() last gave every window, for windows opened
++  // after it.
++  static std::optional<FlechaFrameState>& DefaultState();
++
++  // The extension window ID (the window's session ID) of this host's window.
++  virtual int GetWindowId() const = 0;
++  // The profile of this host's window.
++  virtual content::BrowserContext* GetBrowserContext() = 0;
++  // The frame page's contents, or null before the shell is loaded.
++  virtual content::WebContents* GetFrameContents() = 0;
++  // Whether the window was the last one active (among this profile's).
++  virtual bool IsActiveWindow() const = 0;
++  virtual void SetFrameState(const FlechaFrameState& state) = 0;
++  virtual void FocusFrame() = 0;
++  virtual void FocusPage() = 0;
++
++ protected:
++  FlechaFrameHost();
++  virtual ~FlechaFrameHost();
++};
++
++#endif  // CHROME_BROWSER_FLECHA_FLECHA_FRAME_HOST_H_
+diff --git a/chrome/common/extensions/api/_api_features.json b/chrome/common/extensions/api/_api_features.json
+index de51bdc488..fe0a115cdb 100644
+--- a/chrome/common/extensions/api/_api_features.json
++++ b/chrome/common/extensions/api/_api_features.json
+@@ -537,6 +537,12 @@
+     "dependencies": ["permission:identity"],
+     "contexts": ["privileged_extension"]
+   },
++  // Flecha: what the browser gives Flecha's shell (chromium/shell), and only
++  // the shell (see the permission's allowlist).
++  "flechaPrivate": {
++    "dependencies": ["permission:flechaPrivate"],
++    "contexts": ["privileged_extension"]
++  },
+   "indigoPrivate": {
+     "dependencies": ["permission:indigoPrivate"],
+     "contexts": [
+diff --git a/chrome/common/extensions/api/_permission_features.json b/chrome/common/extensions/api/_permission_features.json
+index 76e228b040..027014f6e5 100644
+--- a/chrome/common/extensions/api/_permission_features.json
++++ b/chrome/common/extensions/api/_permission_features.json
+@@ -477,6 +477,13 @@
+     "channel": "stable",
+     "extension_types": ["extension", "platform_app"]
+   },
++  // Flecha: only Flecha's shell, abdiaepfgbbhdjaecjipmaailijaaide (see
++  // chrome/browser/flecha/flecha_shell.h), which is loaded unpacked.
++  "flechaPrivate": {
++    "channel": "stable",
++    "extension_types": ["extension"],
++    "allowlist": ["86CDD29044F07A0EC108E49C73F9C1E7FF53C62E"]
++  },
+   "indigoPrivate": {
+     "channel": "stable",
+     "extension_types": ["extension"],
+diff --git a/chrome/common/extensions/api/api_sources.gni b/chrome/common/extensions/api/api_sources.gni
+index deb0594b58..14955488c6 100644
+--- a/chrome/common/extensions/api/api_sources.gni
++++ b/chrome/common/extensions/api/api_sources.gni
+@@ -86,6 +86,9 @@ if (enable_extensions) {
+     "enterprise_reporting_private.webidl",
+     "experimental_actor.webidl",
+     "experimental_ai_data.webidl",
++
++    # Flecha: what the browser gives Flecha's shell (chromium/shell).
++    "flecha_private.idl",
+     "indigo_private.webidl",
+     "language_settings_private.webidl",
+     "passwords_private.webidl",
+diff --git a/chrome/common/extensions/api/flecha_private.idl b/chrome/common/extensions/api/flecha_private.idl
+new file mode 100644
+index 0000000000..4109ecb6bb
+--- /dev/null
++++ b/chrome/common/extensions/api/flecha_private.idl
+@@ -0,0 +1,59 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Use the <code>chrome.flechaPrivate</code> API to lay out Flecha's browser
++// window: the shell's frame page (window.html) is a transparent view over the
++// window, and the browser places the page area and the window controls (the
++// macOS traffic lights) around it. Only Flecha's shell may use it; the
++// contract is chromium/shell/flechaPrivate.d.ts in the Flecha repo.
++namespace flechaPrivate {
++  // Where the sidebar is.
++  enum SidebarMode {
++    // A strip at the window's left edge; the page area is beside it.
++    docked,
++    // Out of the way; a thin strip at the left edge brings it back on hover.
++    hidden,
++    // Floating over the page, which stays where it is with the sidebar hidden.
++    floating
++  };
++
++  // What keyboard focus moves to.
++  enum FocusTarget {
++    // The frame page (for its command bar).
++    frame,
++    // The active page.
++    page
++  };
++
++  dictionary FrameState {
++    SidebarMode sidebar;
++    // The frame page covers the whole window (command bar, Peek, tour, tab
++    // drag); the page area doesn't move.
++    boolean overlay;
++    // The window's colour behind the page area, as #rrggbb.
++    DOMString background;
++  };
++
++  callback DoneCallback = void();
++  callback WindowIdCallback = void(long windowId);
++
++  interface Functions {
++    // Lays out a window's frame. Applies to every normal window (and to the
++    // windows opened later) when <code>windowId</code> is omitted.
++    static void setFrame(
++        FrameState state,
++        optional long windowId,
++        optional DoneCallback callback);
++
++    // Moves keyboard focus to the frame page or back to the active page, in
++    // the given window, the caller's window or the last active window.
++    static void focus(
++        FocusTarget target,
++        optional long windowId,
++        optional DoneCallback callback);
++
++    // The window the calling frame page belongs to.
++    static void getWindowId(WindowIdCallback callback);
++  };
++};
+diff --git a/chrome/common/extensions/permissions/chrome_api_permissions.cc b/chrome/common/extensions/permissions/chrome_api_permissions.cc
+index 3d2d44a77d..3299c62722 100644
+--- a/chrome/common/extensions/permissions/chrome_api_permissions.cc
++++ b/chrome/common/extensions/permissions/chrome_api_permissions.cc
+@@ -162,6 +162,9 @@ constexpr APIPermissionInfo::InitInfo permissions_to_register[] = {
+      APIPermissionInfo::kFlagCannotBeOptional},
+     {APIPermissionID::kPdfViewerPrivate, "pdfViewerPrivate"},
+     {APIPermissionID::kIndigoPrivate, "indigoPrivate"},
++    // Flecha: chrome.flechaPrivate, for Flecha's shell.
++    {APIPermissionID::kFlechaPrivate, "flechaPrivate",
++     APIPermissionInfo::kFlagCannotBeOptional},
+     {APIPermissionID::kProxyOverrideRulesPrivate, "proxyOverrideRulesPrivate",
+      APIPermissionInfo::kFlagCannotBeOptional},
+     {APIPermissionID::kResourcesPrivate, "resourcesPrivate",
+diff --git a/extensions/common/mojom/api_permission_id.mojom b/extensions/common/mojom/api_permission_id.mojom
+index 6552fb8834..8d3083e83f 100644
+--- a/extensions/common/mojom/api_permission_id.mojom
++++ b/extensions/common/mojom/api_permission_id.mojom
+@@ -300,6 +300,9 @@ enum APIPermissionID {
+   kPublicSuffix = 273,
+   kEnterpriseWebrtc = 274,
+   kMimeTypesHandlerPdf = 275,
++  // Flecha: chrome.flechaPrivate, for Flecha's shell. On a rebase, keep it
++  // last (after any new Chromium entry).
++  kFlechaPrivate = 276,
+ 
+   // Add new entries at the end of the enum and be sure to update the
+   // "ExtensionPermission3" enum in

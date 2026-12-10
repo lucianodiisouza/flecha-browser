@@ -1,0 +1,27 @@
+# Fails once a week when chromium/CHROMIUM_VERSION is behind the Chrome stable release for
+# Mac, so a Chromium that is missing security fixes doesn't go unnoticed.
+name: Chromium version
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+jobs:
+  behind-stable:
+    name: CHROMIUM_VERSION is Chrome stable
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with Chrome stable
+        run: |
+          ours="$(tr -d '[:space:]' <chromium/CHROMIUM_VERSION)"
+          stable="$(curl -fsS --retry 3 \
+            'https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions?pageSize=1' |
+            jq -r '.versions[0].version')"
+          echo "CHROMIUM_VERSION: $ours, Chrome stable: $stable"
+          newest="$(printf '%s\n%s\n' "$ours" "$stable" | sort -V | tail -n1)"
+          if [ "$newest" != "$ours" ]; then
+            echo "::error file=chromium/CHROMIUM_VERSION::Chromium $ours is behind Chrome stable $stable: update CHROMIUM_VERSION and run chromium/scripts/check-patches.sh"
+            exit 1
+          fi

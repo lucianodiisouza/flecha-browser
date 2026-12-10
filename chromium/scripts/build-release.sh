@@ -61,10 +61,14 @@ if [ ! -f "$here/shell/dist/manifest.json" ]; then
   echo "error: the shell build left no $here/shell/dist/manifest.json" >&2
   exit 1
 fi
-rules="$here/shell/dist/rules/easylist.json"
-if [ ! -f "$rules" ] || [ "$(wc -c <"$rules")" -lt 10000 ]; then
-  echo "warning: the ad blocker's rules look empty (no network for build-adblock.mjs?)" >&2
-fi
+for list in easylist easyprivacy; do
+  rules="$here/shell/dist/rules/$list.json"
+  if [ ! -f "$rules" ] || [ "$(wc -c <"$rules")" -lt 10000 ]; then
+    # Nobody using the release would be told that it blocks nothing.
+    echo "error: the ad blocker's $list rules look empty (no network for build-adblock.mjs?)" >&2
+    exit 1
+  fi
+done
 
 step "patches"
 mkdir -p "$out"
