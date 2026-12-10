@@ -18,16 +18,22 @@ const cases: Record<string, Record<string, string | undefined>> = {
     '192.168.0.10': 'http://192.168.0.10',
     '192.168.0.10:3000': 'http://192.168.0.10:3000',
     '10.0.0.5/admin': 'http://10.0.0.5/admin',
+    'localhost:3000?debug=1': 'http://localhost:3000?debug=1',
+    'localhost:3000#/login': 'http://localhost:3000#/login',
     'myapp.localhost:3000': 'http://myapp.localhost:3000',
   },
   'domains get https': {
     'github.com': 'https://github.com',
     'github.com/a/b': 'https://github.com/a/b',
     'app.test:8000': 'https://app.test:8000',
+    'github.com?tab=stars': 'https://github.com?tab=stars',
+    'github.com#readme': 'https://github.com#readme',
   },
   'everything else is a search': {
     'how to center.div': undefined,
     '1.2.3': undefined,
+    'what?is.this': undefined,
+    'c#.net': undefined,
     react: undefined,
   },
 };
