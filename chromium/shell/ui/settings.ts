@@ -352,6 +352,7 @@ const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputE
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
+const favoritesPerSpace = document.getElementById('favoritesPerSpace') as HTMLInputElement;
 
 for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
   card.addEventListener('click', async () => render(await api.set({ theme: card.dataset.theme as SettingsView['theme'] })));
@@ -361,6 +362,7 @@ peekPinnedLinks.addEventListener('change', async () => render(await api.set({ pe
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
+favoritesPerSpace.addEventListener('change', async () => render(await api.set({ favoritesPerSpace: favoritesPerSpace.checked })));
 const showLocalServers = document.getElementById('showLocalServers') as HTMLInputElement;
 showLocalServers.addEventListener('change', async () => render(await api.set({ showLocalServers: showLocalServers.checked })));
 document.getElementById('showIgnoredPorts')!.addEventListener('click', async () => render(await api.set({ ignoredLocalPorts: [] })));
@@ -537,6 +539,7 @@ function render(view: SettingsView) {
     renderShortcuts();
   }
   openLinksInFlechinha.checked = view.openLinksInFlechinha;
+  favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;

@@ -51,6 +51,8 @@ export interface Space {
   splitRatio?: number;
   /** The Pinned section is folded away in the sidebar. */
   pinnedCollapsed?: boolean;
+  /** This Space's own favorites, used instead of the shared row when `favoritesPerSpace` is on. */
+  favorites?: string[];
 }
 
 export interface ArchivedTab {
@@ -144,7 +146,10 @@ export type SearchEngineId = 'google' | 'duckduckgo' | 'bing' | 'brave' | 'kagi'
 export interface BrowserState {
   spaces: Space[];
   activeSpaceId: string;
+  /** The favorites every Space shows; empty while `favoritesPerSpace` is on. */
   favorites: string[];
+  /** Each Space has favorites of its own (Space.favorites) instead of sharing one row. Default off. */
+  favoritesPerSpace?: boolean;
   tabs: Record<string, TabInfo>;
   archive: ArchivedTab[];
   sidebarVisible: boolean;
@@ -253,7 +258,8 @@ export type DropTarget =
  * in that list; without it, or when it isn't there, the item goes at the end.
  */
 export type TabPlacement =
-  | { zone: 'favorites'; beforeId?: string }
+  /** `spaceId` says whose favorites when each Space has its own; the active Space's without it. */
+  | { zone: 'favorites'; spaceId?: string; beforeId?: string }
   | { zone: 'today'; spaceId: string; beforeId?: string }
   | { zone: 'pinned'; spaceId: string; folderId?: string; beforeId?: string };
 
@@ -316,6 +322,7 @@ export interface SettingsView {
   peekPinnedLinks: boolean;
   peekShiftClick: boolean;
   monochromeIcons: boolean;
+  favoritesPerSpace: boolean;
   shortcuts: ShortcutInfo[];
   /** Set after recording a shortcut another command had, which lost it. */
   notice?: string;
@@ -348,8 +355,10 @@ export interface RecordedKey {
 
 /** Settings → Tabs & Spaces: favorites and every Space at once, for editing like a bookmarks manager. */
 export interface TabsView {
+  /** The shared favorites; empty while each Space has its own (then in `spaces`). */
   favorites: string[];
-  spaces: Array<Pick<Space, 'id' | 'name' | 'emoji' | 'color' | 'pinned' | 'today' | 'isolated'>>;
+  favoritesPerSpace: boolean;
+  spaces: Array<Pick<Space, 'id' | 'name' | 'emoji' | 'color' | 'pinned' | 'today' | 'isolated'> & { favorites: string[] }>;
   activeSpaceId: string;
   tabs: Record<string, Pick<TabInfo, 'id' | 'url' | 'title' | 'customTitle' | 'favicon' | 'homeUrl'> & { open: boolean }>;
   /** Hosts whose icon is cached and served as `favicon://<host>`. */

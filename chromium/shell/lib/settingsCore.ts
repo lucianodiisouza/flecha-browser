@@ -45,6 +45,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     peekPinnedLinks: s.peekPinnedLinks !== false,
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
+    favoritesPerSpace: !!s.favoritesPerSpace,
     shortcuts: shortcutList(s),
     openLinksInFlechinha: s.openLinksInFlechinha !== false,
     showLocalServers: s.showLocalServers !== false,
@@ -115,6 +116,8 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
     effects.theme(store.state.theme ?? 'system');
   }
   if (patch.openLinksInFlechinha !== undefined) store.setOpenLinksInFlechinha(patch.openLinksInFlechinha);
+  // Favorites that go away (copies merged back into one row) close with the next sync.
+  if (patch.favoritesPerSpace !== undefined) store.setFavoritesPerSpace(!!patch.favoritesPerSpace);
   if (patch.showLocalServers !== undefined || patch.ignoredLocalPorts !== undefined) {
     store.setLocalServers({ show: patch.showLocalServers, ignoredPorts: patch.ignoredLocalPorts });
   }
