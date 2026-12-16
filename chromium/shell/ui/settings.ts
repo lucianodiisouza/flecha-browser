@@ -351,8 +351,10 @@ const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElemen
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
+const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
 const favoritesPerSpace = document.getElementById('favoritesPerSpace') as HTMLInputElement;
+const autoPictureInPicture = document.getElementById('autoPictureInPicture') as HTMLInputElement;
 
 for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
   card.addEventListener('click', async () => render(await api.set({ theme: card.dataset.theme as SettingsView['theme'] })));
@@ -361,11 +363,13 @@ archiveAfter.addEventListener('change', async () => render(await api.set({ archi
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
+restoreWindows.addEventListener('change', async () => render(await api.set({ restoreWindows: restoreWindows.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
 favoritesPerSpace.addEventListener('change', async () => render(await api.set({ favoritesPerSpace: favoritesPerSpace.checked })));
 const showLocalServers = document.getElementById('showLocalServers') as HTMLInputElement;
 showLocalServers.addEventListener('change', async () => render(await api.set({ showLocalServers: showLocalServers.checked })));
 document.getElementById('showIgnoredPorts')!.addEventListener('click', async () => render(await api.set({ ignoredLocalPorts: [] })));
+autoPictureInPicture.addEventListener('change', async () => render(await api.set({ autoPictureInPicture: autoPictureInPicture.checked })));
 
 // ---- keyboard shortcuts: click a key cap, press the new keys --------------------------
 
@@ -534,6 +538,7 @@ function render(view: SettingsView) {
   peekPinnedLinks.checked = view.peekPinnedLinks;
   peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;
+  restoreWindows.checked = view.restoreWindows;
   if (!recordingId) {
     shortcuts = view.shortcuts;
     renderShortcuts();
@@ -547,6 +552,7 @@ function render(view: SettingsView) {
   showLocalServers.checked = view.showLocalServers;
   document.getElementById('ignoredPortsRow')!.hidden = !view.ignoredLocalPorts.length;
   document.getElementById('ignoredPorts')!.textContent = view.ignoredLocalPorts.map((p) => `:${p}`).join(', ');
+  autoPictureInPicture.checked = view.autoPictureInPicture;
   agent = view.agent;
   agentEnabled.checked = agent.enabled;
   for (const row of document.querySelectorAll<HTMLElement>('[data-agent-only]')) row.hidden = !agent.enabled;

@@ -66,6 +66,9 @@
   display: flex;
   flex-direction: column;
   padding: 26px 40px 32px 48px;
+  /* A grid item's min-height is its content by default: a long import list would grow the
+     column past the window, where #onboarding clips it, and the list would never scroll. */
+  min-height: 0;
   -webkit-app-region: no-drag;
 }
 
@@ -261,6 +264,27 @@
   flex-direction: column;
   gap: 8px;
   overflow: auto;
+}
+
+/* macOS overlays its scrollbars; elsewhere the native bar would sit on the tour like a foreign
+   object, so draw a thin one in the tour's own colors. */
+.tour-browsers::-webkit-scrollbar,
+.tour-challenges::-webkit-scrollbar,
+.tour-features::-webkit-scrollbar {
+  width: 6px;
+}
+
+.tour-browsers::-webkit-scrollbar-thumb,
+.tour-challenges::-webkit-scrollbar-thumb,
+.tour-features::-webkit-scrollbar-thumb {
+  background: var(--tour-text-3);
+  border-radius: 3px;
+}
+
+.tour-browsers::-webkit-scrollbar-thumb:hover,
+.tour-challenges::-webkit-scrollbar-thumb:hover,
+.tour-features::-webkit-scrollbar-thumb:hover {
+  background: var(--tour-text-2);
 }
 
 .tour-browser,

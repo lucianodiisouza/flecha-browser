@@ -5,15 +5,16 @@ import { Store, favoritesOf } from '../../shared/store.ts';
 
 function setup() {
   const store = new Store({ load: () => undefined, save: () => undefined });
-  const home = store.activeSpace;
-  const mail = store.addTab('https://mail.test/');
-  const docs = store.addTab('https://docs.test/');
-  store.toggleFavorite(mail.id);
-  store.toggleFavorite(docs.id);
-  const work = store.newSpace(false);
-  const favs = (space = store.activeSpace) => favoritesOf(store.state, space);
-  const urls = (space = store.activeSpace) => favs(space).map((id) => store.state.tabs[id].homeUrl);
-  return { store, home, work, mail, docs, favs, urls };
+  const view = store.attachView(store.createView({ resume: true }));
+  const home = store.activeSpaceOf(view);
+  const mail = store.addTab(view, 'https://mail.test/');
+  const docs = store.addTab(view, 'https://docs.test/');
+  store.toggleFavorite(view, mail.id);
+  store.toggleFavorite(view, docs.id);
+  const work = store.newSpace();
+  const favs = (space = store.activeSpaceOf(view)) => favoritesOf(store.state, space);
+  const urls = (space = store.activeSpaceOf(view)) => favs(space).map((id) => store.state.tabs[id].homeUrl);
+  return { store, view, home, work, mail, docs, favs, urls };
 }
 
 test('off by default: every Space shows the same favorites', () => {
@@ -35,33 +36,34 @@ test('turning it on copies the favorites into every Space; the active one keeps 
 });
 
 test('a Space showing a shared favorite goes on showing its own copy', () => {
-  const { store, work, favs, mail } = setup();
-  store.switchSpace(work.id);
-  store.activate(mail.id);
-  store.switchSpace(store.state.spaces[0].id);
+  const { store, view, home, work, favs, mail } = setup();
+  store.switchSpace(view, work.id);
+  store.activate(view, mail.id);
+  store.switchSpace(view, home.id);
   store.setFavoritesPerSpace(true);
   assert.equal(work.activeTabId, favs(work)[0]);
+  assert.equal(view.activeTabs[work.id], favs(work)[0]);
   assert.notEqual(work.activeTabId, mail.id);
 });
 
 test('with it on, favorites added in one Space stay in it', () => {
-  const { store, home, work, urls } = setup();
+  const { store, view, home, work, urls } = setup();
   store.setFavoritesPerSpace(true);
-  store.switchSpace(work.id);
-  const jira = store.addTab('https://jira.test/');
-  store.toggleFavorite(jira.id);
+  store.switchSpace(view, work.id);
+  const jira = store.addTab(view, 'https://jira.test/');
+  store.toggleFavorite(view, jira.id);
   assert.deepEqual(urls(work), ['https://mail.test/', 'https://docs.test/', 'https://jira.test/']);
   assert.deepEqual(urls(home), ['https://mail.test/', 'https://docs.test/']);
   // Picking it from elsewhere (the command bar) goes to its Space.
-  store.switchSpace(home.id);
-  store.activate(jira.id);
-  assert.equal(store.activeSpace, work);
+  store.switchSpace(view, home.id);
+  store.activate(view, jira.id);
+  assert.equal(store.activeSpaceOf(view), work);
 });
 
 test('removing a favorite in one Space leaves the others alone', () => {
-  const { store, home, work, urls, mail } = setup();
+  const { store, view, home, work, urls, mail } = setup();
   store.setFavoritesPerSpace(true);
-  store.toggleFavorite(mail.id);
+  store.toggleFavorite(view, mail.id);
   assert.deepEqual(urls(home), ['https://docs.test/']);
   assert.deepEqual(urls(work), ['https://mail.test/', 'https://docs.test/']);
 });
@@ -93,13 +95,13 @@ test('Settings places a favorite in the Space it names', () => {
 });
 
 test('turning it off brings them back into one row, the active Space’s first, one per address', () => {
-  const { store, home, work, mail, docs } = setup();
+  const { store, view, home, work, mail, docs } = setup();
   store.setFavoritesPerSpace(true);
-  store.switchSpace(work.id);
-  const jira = store.addTab('https://jira.test/');
-  store.toggleFavorite(jira.id);
+  store.switchSpace(view, work.id);
+  const jira = store.addTab(view, 'https://jira.test/');
+  store.toggleFavorite(view, jira.id);
   const workCopies = favoritesOf(store.state, work).filter((id) => id !== jira.id);
-  store.switchSpace(home.id);
+  store.switchSpace(view, home.id);
   const removed = store.setFavoritesPerSpace(false);
   assert.deepEqual(store.state.favorites, [mail.id, docs.id, jira.id]);
   assert.deepEqual(removed.sort(), workCopies.sort());
@@ -124,3 +126,4 @@ test('Arc’s favorites go to each imported Space when each has its own', () => 
   for (const space of imported) assert.deepEqual(favoritesOf(store.state, space).map((id) => store.state.tabs[id].url), ['https://arc.test/']);
   assert.deepEqual(store.state.favorites, []);
 });
+
