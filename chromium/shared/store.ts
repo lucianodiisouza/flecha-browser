@@ -859,8 +859,12 @@ export class Store {
     const pristine = this.dropPristineSpace();
 
     const added: Space[] = [];
+    // A Space imported before: same name, and cookies kept apart or not as before (Arc's other
+    // profiles can have a Space of the same name). Each takes in one imported Space at most.
+    const filled = new Set<Space>();
     for (const imported of data.spaces) {
-      const existing = s.spaces.find((sp) => sp.name === imported.name);
+      const existing = s.spaces.find((sp) => !filled.has(sp) && sp.name === imported.name && !!sp.isolated === !!imported.isolated);
+      if (existing) filled.add(existing);
       if (existing) {
         const known = this.spaceUrls(existing);
         this.mergeNodes(existing.pinned, imported.pinned, known);

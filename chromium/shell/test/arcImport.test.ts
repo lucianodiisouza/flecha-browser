@@ -97,6 +97,24 @@ test('importing Arc again adds only what is new', () => {
   assert.equal(store.state.favorites.length, more.favorites.length);
 });
 
+test('importing Arc again keeps a profile\'s Space apart from a Space of the same name', () => {
+  const store = new Store({ load: () => undefined, save: () => undefined });
+  const data = () => ({
+    spaces: [
+      { name: 'Personal', pinned: [], today: [{ url: 'https://a.example/', title: 'A' }] },
+      { name: 'Personal', isolated: true, pinned: [], today: [{ url: 'https://b.example/', title: 'B' }] },
+    ],
+    favorites: [],
+  });
+  store.importArc(data());
+  store.importArc(data());
+  const personal = store.state.spaces.filter((s) => s.name === 'Personal');
+  assert.equal(personal.length, 2);
+  const urls = (s: (typeof personal)[number]) => s.today.map((id) => store.state.tabs[id].url);
+  assert.deepEqual(urls(personal.find((s) => !s.isolated)!), ['https://a.example/']);
+  assert.deepEqual(urls(personal.find((s) => s.isolated)!), ['https://b.example/']);
+});
+
 test('importing a browser\'s bookmarks again fills its Space', () => {
   const store = new Store({ load: () => undefined, save: () => undefined });
   const nodes = [
