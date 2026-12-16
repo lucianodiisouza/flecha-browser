@@ -52,6 +52,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     linkRules: s.linkRules ?? [],
     spaces: s.spaces.map((sp) => ({ id: sp.id, name: sp.name, emoji: sp.emoji })),
     blockThirdPartyCookies: !!s.blockThirdPartyCookies,
+    autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
       endpoint: env.agentEndpoint,
@@ -118,6 +119,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.showLocalServers !== undefined || patch.ignoredLocalPorts !== undefined) {
     store.setLocalServers({ show: patch.showLocalServers, ignoredPorts: patch.ignoredLocalPorts });
   }
+  if (patch.autoPictureInPicture !== undefined) store.setAutoPictureInPicture(patch.autoPictureInPicture);
   if (typeof patch.archiveAfterHours === 'number') store.setArchiveAfter(patch.archiveAfterHours);
   if (patch.linkRules !== undefined) store.setLinkRules(patch.linkRules);
   if (patch.blockThirdPartyCookies !== undefined) {

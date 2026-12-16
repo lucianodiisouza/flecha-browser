@@ -163,6 +163,8 @@ export interface BrowserState {
   localServersCollapsed?: boolean;
   /** Dev server ports left out of the sidebar, the new tab page and the tour. */
   ignoredLocalPorts?: number[];
+  /** Automatically enter Picture-in-Picture when switching away from a playing video or call. Default on. */
+  autoPictureInPicture?: boolean;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
   /** Remembered answers to site permission prompts, by origin then permission. */
@@ -326,6 +328,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  autoPictureInPicture: boolean;
 }
 
 /** The downloads folder is only changed through the folder picker, never set directly. */

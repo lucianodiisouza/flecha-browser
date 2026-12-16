@@ -82,6 +82,7 @@ export function registerNative(ctx: NativeContext) {
   registerSplitRatio(ctx);
   registerFlechinha(ctx);
   registerPeek(ctx);
+  registerAutoPictureInPicture(ctx);
   registerDevToolsAndDefaultBrowser();
   registerMenus(ctx);
   resolveCtx(ctx);
@@ -266,6 +267,25 @@ export async function peekIn(windowId: number | undefined): Promise<chrome.flech
 /** Runs a page shortcut on a window's Peek (lib/peekCommands.ts). */
 export const peekCommand = (command: chrome.flechaPrivate.PeekAction, windowId: number) =>
   chrome.flechaPrivate.peekCommand(command, windowId);
+
+/**
+ * Settings -> Tabs -> Automatic Picture-in-Picture: while state.autoPictureInPicture is false,
+ * a playing video or call no longer pops out when you switch tabs (setAutoPictureInPicture
+ * sets Chromium's own content setting, so open pages follow at once).
+ */
+function registerAutoPictureInPicture(ctx: NativeContext) {
+  // One setting for the profile, incognito included: the regular shell's.
+  if (!has('setAutoPictureInPicture') || incognito) return;
+  let sent: boolean | undefined;
+  const apply = () => {
+    const enabled = ctx.store.state.autoPictureInPicture !== false;
+    if (enabled === sent) return;
+    sent = enabled;
+    void chrome.flechaPrivate.setAutoPictureInPicture(enabled);
+  };
+  apply();
+  ctx.store.onChange(apply);
+}
 
 /**
  * Hub commands openPeek(url), closePeek(), promotePeek() (the shell then adopts the new tab
