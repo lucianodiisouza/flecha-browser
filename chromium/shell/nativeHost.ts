@@ -13,6 +13,7 @@
 import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
+import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
 import { broadcast, handle } from './hub';
@@ -438,6 +439,62 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const t = await target(tabId, 'running JavaScript');
       const result = await evaluate(t.chromeId, String(expression));
       return text(result === undefined ? 'undefined' : result);
+    },
+    list_extensions: async () => {
+      showActivity(undefined, 'listing extensions');
+      const all = await chrome.management.getAll();
+      return text(
+        all
+          .filter((e) => e.type === 'extension' && e.id !== chrome.runtime.id)
+          .map((e) => ({ id: e.id, name: e.name, version: e.version, enabled: e.enabled })),
+      );
+    },
+    install_extension: async ({ extension, timeoutMs: asked = 60000 }) => {
+      // Long enough to confirm, not so long that a tab and a promise wait for ever.
+      const timeoutMs = Math.min(Math.max(Number(asked) || 60000, 1000), 300000);
+      const id = extensionId(String(extension));
+      if (!id) return fail(`${extension} is neither an extension id nor a Web Store URL`);
+      const installed = async () => (await chrome.management.get(id).catch(() => undefined)) !== undefined;
+      if (await installed()) return text({ id, installed: true, note: 'Already installed' });
+
+      const tabId = ctx.tabs.open(`https://chromewebstore.google.com/detail/${id}`, true);
+      showActivity(tabId, 'installing an extension');
+      const chromeId = await ctx.tabs.chromeTab(tabId);
+      if (chromeId === undefined) return fail('The Web Store page couldn’t be opened');
+      try {
+        await settle(chromeId);
+        let label = '';
+        for (const deadline = Date.now() + 10000; Date.now() < deadline; await wait(300)) {
+          label = String((await evaluate(chromeId, FIND_WEBSTORE_BUTTON).catch(() => '')) ?? '');
+          if (label) break;
+        }
+        if (label === 'installed') return text({ id, installed: true, note: 'Already installed' });
+        if (!label) return fail(`The Web Store has no Add button for ${id}: it may have been taken down`);
+
+        // "pending": an earlier install already waits for its confirmation, so there is nothing to press.
+        if (label !== 'pending') {
+          await bringForward(tabId, chromeId);
+          const point = (await evaluate(chromeId, centerOf('[data-flecha-install]'))) as { x: number; y: number } | undefined;
+          if (!point) return fail('The Add button went away before it could be pressed');
+          for (const type of ['mousePressed', 'mouseReleased']) {
+            await debug(chromeId, 'Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
+          }
+        }
+
+        // Chromium asks the person to confirm ("Add extension?") before it installs one from
+        // the Web Store; this never answers that dialog for them, it only waits.
+        let asked = false;
+        for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await wait(500)) {
+          if (await installed()) return text({ id, installed: true });
+          if (!asked && Date.now() > deadline - timeoutMs + 4000) {
+            asked = true;
+            showActivity(tabId, 'waiting for you to confirm the extension');
+          }
+        }
+        return fail(`${id} isn’t installed yet: if Flecha shows “Add extension?”, confirm it there, then check with list_extensions`);
+      } finally {
+        if (await installed()) ctx.tabs.close(tabId);
+      }
     },
     wait_for: async ({ tabId, selector, timeoutMs = 10000 }) => {
       const t = await target(tabId, `waiting for ${selector ?? 'the page'}`);

@@ -1,11 +1,11 @@
+diff --git a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+index 9f66e731a2..3f34b4eb2c 100644
 --- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
 +++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
-@@ -400,8 +400,64 @@
-   target->GetWindow()->Activate();
-   // Empty now, so Chromium closes it; any other tabs it had stay with it.
+@@ -402,6 +402,62 @@ ExtensionFunction::ResponseAction FlechaPrivateOpenInFlechaFunction::Run() {
    return RespondNow(WithArguments(tab_id));
-+}
-+
+ }
+ 
 +namespace {
 +
 +// The window a Peek call is about: `window_id`, or Flecha's main window.
@@ -34,8 +34,8 @@
 +  }
 +  host->OpenPeek(url);
 +  return RespondNow(NoArguments());
- }
- 
++}
++
 +ExtensionFunction::ResponseAction FlechaPrivateClosePeekFunction::Run() {
 +  auto params = flecha_private::ClosePeek::Params::Create(args());
 +  EXTENSION_FUNCTION_VALIDATE(params);
@@ -65,9 +65,11 @@
  ExtensionFunction::ResponseAction FlechaPrivateGetFlechinhasFunction::Run() {
    base::ListValue ids;
    for (FlechaFrameHost* host : FlechaFrameHost::All()) {
+diff --git a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+index 90bce37277..a6256d7ab8 100644
 --- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
 +++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
-@@ -97,6 +97,42 @@
+@@ -97,6 +97,42 @@ class FlechaPrivateSetOpenLinksInFlechinhaFunction : public ExtensionFunction {
    ResponseAction Run() override;
  };
  
@@ -110,9 +112,11 @@
  // Whether links from other apps open in a Flechinha (setOpenLinksInFlechinha).
  bool& FlechaLinksOpenInFlechinha();
  
+diff --git a/chrome/browser/flecha/flecha_frame_host.cc b/chrome/browser/flecha/flecha_frame_host.cc
+index bd94f3de1e..b95784b9f6 100644
 --- a/chrome/browser/flecha/flecha_frame_host.cc
 +++ b/chrome/browser/flecha/flecha_frame_host.cc
-@@ -63,6 +63,12 @@
+@@ -63,6 +63,12 @@ bool& FlechaFrameHost::CreatingFlechinha() {
    return creating;
  }
  
@@ -125,6 +129,8 @@
  FlechaFrameHost::FlechaFrameHost() {
    Hosts().push_back(this);
  }
+diff --git a/chrome/browser/flecha/flecha_frame_host.h b/chrome/browser/flecha/flecha_frame_host.h
+index fdb9ae6242..09c34c59ce 100644
 --- a/chrome/browser/flecha/flecha_frame_host.h
 +++ b/chrome/browser/flecha/flecha_frame_host.h
 @@ -7,7 +7,9 @@
@@ -145,7 +151,7 @@
  
  namespace content {
  class BrowserContext;
-@@ -55,6 +58,16 @@
+@@ -55,6 +58,16 @@ inline constexpr float kFlechaWindowCornerRadius = 20;
  inline constexpr float kFlechaPageCornerRadius =
      kFlechaWindowCornerRadius - kFlechaGap;
  
@@ -162,7 +168,7 @@
  // Flechinha (src/main/flechinha.ts): the frame page is a toolbar this tall
  // across the top, and the page sits under it, kFlechaGap from the other edges.
  inline constexpr int kFlechinhaToolbarHeight = 44;
-@@ -148,6 +161,23 @@
+@@ -148,6 +161,23 @@ class FlechaFrameHost {
    // frame made meanwhile is that Flechinha's.
    static bool& CreatingFlechinha();
  
@@ -186,9 +192,11 @@
    // The extension window ID (the window's session ID) of this host's window.
    virtual int GetWindowId() const = 0;
    // The profile of this host's window.
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 34121254e5..7672bb8da1 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -20,6 +20,7 @@
+@@ -21,6 +21,7 @@
  #include "chrome/browser/devtools/devtools_window.h"
  #include "chrome/browser/file_select_helper.h"
  #include "chrome/browser/flecha/flecha_frame_host.h"
@@ -196,18 +204,16 @@
  #include "chrome/browser/headless/headless_mode_util.h"
  #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
  #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
-@@ -147,6 +148,22 @@
-   }
-   FlechaFrameHost* main = FlechaFrameHost::Main(browser.GetProfile());
+@@ -148,6 +149,22 @@ BrowserWindowInterface* FlechinhaMainWindow(BrowserWindowInterface& browser) {
    return main ? main->GetBrowserWindowInterface() : nullptr;
-+}
-+
+ }
+ 
 +// Flecha: the window frame that opens `source`'s new foreground tabs in Peek
 +// (a pinned tab's links, chrome.flechaPrivate.setPeekTabs()), or null.
 +FlechaFrameHost* FlechaPeekHostFor(BrowserWindowInterface& browser,
 +                                   content::WebContents* source,
-+                                   WindowOpenDisposition disposition) {
-+  if (!source || disposition != WindowOpenDisposition::kNewForegroundTab ||
++                                   ui::mojom::WindowOpenDisposition disposition) {
++  if (!source || disposition != ui::mojom::WindowOpenDisposition::kNewForegroundTab ||
 +      FlechaFrameHost::PeekTabs().empty() ||
 +      !FlechaFrameHost::PeekTabs().contains(
 +          sessions::SessionTabHelper::IdForTab(source).id())) {
@@ -216,10 +222,12 @@
 +  FlechaFrameHost* host =
 +      FlechaFrameHost::ForWindow(browser.GetSessionID().id());
 +  return host && !host->IsFlechinha() ? host : nullptr;
- }
- 
++}
++
  const extensions::Extension* GetExtensionForOrigin(
-@@ -599,6 +616,13 @@
+     Profile* profile,
+     const GURL& security_origin) {
+@@ -635,6 +652,13 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
                                    std::move(navigation_handle_callback));
    }
  
@@ -233,7 +241,7 @@
    // Flecha: a Flechinha is about its one page; the tabs it opens are Flecha's.
    if (source && IsFlechaNewTab(params.disposition)) {
      if (BrowserWindowInterface* main = FlechinhaMainWindow(*browser_)) {
-@@ -810,6 +834,14 @@
+@@ -836,6 +860,14 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
      }
    }
  
@@ -248,9 +256,11 @@
    // Flecha: a Flechinha's new tabs open in Flecha's main window (real popups,
    // which need window.opener, stay popups).
    if (IsFlechaNewTab(disposition)) {
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index a3044aa247..3f41c78b81 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -5169,6 +5169,7 @@
+@@ -5047,6 +5047,7 @@ void BrowserView::AddedToWidget() {
    if (FlechaFrameView* flecha_frame = FlechaFrameView::MaybeCreate(this)) {
      layout_views.flecha_frame = flecha_frame;
      layout_views.flecha_frame_background = flecha_frame->background_view();
@@ -258,6 +268,8 @@
    }
  
    SetLayoutManager(BrowserViewLayout::CreateLayout(
+diff --git a/chrome/browser/ui/views/frame/flecha_frame_view.cc b/chrome/browser/ui/views/frame/flecha_frame_view.cc
+index 82250b3d5b..4c826776ec 100644
 --- a/chrome/browser/ui/views/frame/flecha_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/flecha_frame_view.cc
 @@ -15,6 +15,15 @@
@@ -276,7 +288,7 @@
  #include "content/public/browser/navigation_controller.h"
  #include "content/public/browser/site_instance.h"
  #include "content/public/browser/web_contents.h"
-@@ -54,8 +63,135 @@
+@@ -54,8 +63,135 @@ END_METADATA
  // Wide enough to cover any window, for an overlay.
  constexpr int kOverlayWidth = 1 << 20;
  
@@ -339,7 +351,7 @@
 +      const content::OpenURLParams& params,
 +      base::OnceCallback<void(content::NavigationHandle&)>
 +          navigation_handle_callback) override {
-+    if (params.disposition == WindowOpenDisposition::kCurrentTab) {
++    if (params.disposition == ui::mojom::WindowOpenDisposition::kCurrentTab) {
 +      source->GetController().LoadURLWithParams(
 +          content::NavigationController::LoadURLParams(params));
 +      return source;
@@ -351,14 +363,14 @@
 +      content::WebContents* source,
 +      std::unique_ptr<content::WebContents> new_contents,
 +      const GURL& target_url,
-+      WindowOpenDisposition disposition,
++      ui::mojom::WindowOpenDisposition disposition,
 +      const blink::mojom::WindowFeatures& window_features,
 +      bool user_gesture,
 +      bool* was_blocked) override {
 +    // Real popups (OAuth, payment) stay popups; anything else is a tab.
-+    if (disposition != WindowOpenDisposition::kNewPopup &&
-+        disposition != WindowOpenDisposition::kNewBackgroundTab) {
-+      disposition = WindowOpenDisposition::kNewForegroundTab;
++    if (disposition != ui::mojom::WindowOpenDisposition::kNewPopup &&
++        disposition != ui::mojom::WindowOpenDisposition::kNewBackgroundTab) {
++      disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
 +    }
 +    return chrome::AddWebContents(frame_->browser_view_->browser(), source,
 +                                  std::move(new_contents), target_url,
@@ -412,7 +424,7 @@
  #if !BUILDFLAG(IS_MAC)
  void SetFlechaTrafficLights(views::Widget* widget,
                              const FlechaFrameState* state) {}
-@@ -67,8 +203,15 @@
+@@ -67,8 +203,15 @@ FlechaFrameView* FlechaFrameView::MaybeCreate(BrowserView* browser_view) {
        browser_view->browser()->GetProfile()->IsOffTheRecord()) {
      return nullptr;
    }
@@ -429,7 +441,7 @@
  }
  
  // static
-@@ -109,7 +252,111 @@
+@@ -109,9 +252,113 @@ FlechaFrameView::FlechaFrameView(BrowserView* browser_view)
  
  FlechaFrameView::~FlechaFrameView() {
    UnregisterShortcuts();
@@ -438,8 +450,8 @@
 +  }
 +  peek_.reset();
    SetWebContents(nullptr);
-+}
-+
+ }
+ 
 +void FlechaFrameView::OpenPeek(const GURL& url) {
 +  content::BrowserContext* context = GetBrowserContext();
 +  std::unique_ptr<content::WebContents> contents =
@@ -538,10 +550,12 @@
 +  DispatchFlechaShellEvent(
 +      Profile::FromBrowserContext(GetBrowserContext()),
 +      "flechaPrivate.onPeekChanged", std::move(args));
- }
- 
++}
++
  void FlechaFrameView::AddedToWidget() {
-@@ -180,9 +427,12 @@
+   views::WebView::AddedToWidget();
+   ApplyState();
+@@ -180,9 +427,12 @@ gfx::Size FlechaFrameView::CalculatePreferredSize(
      const views::SizeBounds& available_size) const {
    // The browser view layout reads the frame's size from here (it doesn't know
    // this class); a height of 0 is as tall as the window.
@@ -557,7 +571,7 @@
                         : 0);
  }
  
-@@ -288,6 +538,11 @@
+@@ -288,6 +538,11 @@ int FlechaFrameView::NonClientHitTest(const gfx::Point& point) const {
    if (!IsActive()) {
      return HTNOWHERE;
    }
@@ -569,6 +583,8 @@
    if (bounds().Contains(point)) {
      const gfx::Point local = point - bounds().OffsetFromOrigin();
      return draggable_region_.contains(local.x(), local.y()) ? HTCAPTION
+diff --git a/chrome/browser/ui/views/frame/flecha_frame_view.h b/chrome/browser/ui/views/frame/flecha_frame_view.h
+index 6e1d5745ef..ef5c367e13 100644
 --- a/chrome/browser/ui/views/frame/flecha_frame_view.h
 +++ b/chrome/browser/ui/views/frame/flecha_frame_view.h
 @@ -8,6 +8,7 @@
@@ -579,7 +595,7 @@
  #include "base/scoped_observation.h"
  #include "chrome/browser/flecha/flecha_frame_host.h"
  #include "content/public/browser/web_contents_delegate.h"
-@@ -63,6 +64,9 @@
+@@ -63,6 +64,9 @@ class FlechaFrameView : public views::WebView,
    // insets from the window's edges.
    views::View* background_view() { return background_view_.view(); }
  
@@ -589,7 +605,7 @@
    const FlechaFrameState& state() const { return state_; }
  
    // Whether the frame lays out the window (the shell is loaded).
-@@ -91,7 +95,16 @@
+@@ -91,6 +95,15 @@ class FlechaFrameView : public views::WebView,
    void FocusFrame() override;
    void FocusPage() override;
    void UpdateShortcuts() override;
@@ -599,14 +615,13 @@
 +  void ClosePeek() override;
 +  void PromotePeek() override;
 +  bool HasPeek() const override;
- 
++
 +  // Tells the shell about the Peek (chrome.flechaPrivate.onPeekChanged).
 +  void SendPeekChanged();
-+
+ 
    // content::WebContentsDelegate (through views::WebView):
    content::WebContents* OpenURLFromTab(
-       content::WebContents* source,
-@@ -137,9 +150,15 @@
+@@ -137,9 +150,15 @@ class FlechaFrameView : public views::WebView,
    };
    void UnregisterShortcuts();
  
@@ -622,7 +637,7 @@
    std::unique_ptr<content::WebContents> frame_contents_;
    FlechaFrameState state_;
    // The frame page's -webkit-app-region: drag areas, in this view's
-@@ -153,6 +172,8 @@
+@@ -153,6 +172,8 @@ class FlechaFrameView : public views::WebView,
    base::ScopedObservation<extensions::ExtensionRegistry,
                            extensions::ExtensionRegistryObserver>
        registry_observation_{this};
@@ -631,9 +646,11 @@
  };
  
  #endif  // CHROME_BROWSER_UI_VIEWS_FRAME_FLECHA_FRAME_VIEW_H_
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_layout.h b/chrome/browser/ui/views/frame/layout/browser_view_layout.h
+index 143674dd9b..b9b3bb3839 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_layout.h
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_layout.h
-@@ -98,6 +98,9 @@
+@@ -98,6 +98,9 @@ struct BrowserViewLayoutViews {
    // in the background's insets.
    raw_ptr<views::View> flecha_frame = nullptr;
    raw_ptr<views::View> flecha_frame_background = nullptr;
@@ -643,9 +660,11 @@
  };
  
  // The layout manager used in chrome browser.
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index a1df7e19c3..134a94eb30 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-@@ -1485,6 +1485,12 @@
+@@ -1485,6 +1485,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
      layout.AddChild(views().flecha_frame,
                      gfx::Rect(window.x(), window.y(), frame_width,
                                frame_height));
@@ -658,9 +677,11 @@
    }
  
    return layout;
+diff --git a/chrome/common/extensions/api/flecha_private.idl b/chrome/common/extensions/api/flecha_private.idl
+index d81f566889..8fd5c2b57f 100644
 --- a/chrome/common/extensions/api/flecha_private.idl
 +++ b/chrome/common/extensions/api/flecha_private.idl
-@@ -49,6 +49,21 @@
+@@ -49,6 +49,21 @@ namespace flechaPrivate {
    callback TabIdCallback = void(long tabId);
    callback WindowIdsCallback = void(long[] windowIds);
  
@@ -682,7 +703,7 @@
    // What a new Flechinha shows.
    dictionary FlechinhaOptions {
      // A page to open (default: the new tab page).
-@@ -115,6 +130,22 @@
+@@ -115,6 +130,22 @@ namespace flechaPrivate {
          boolean enabled,
          optional DoneCallback callback);
  
@@ -705,7 +726,7 @@
      // The open Flechinhas' window ids.
      static void getFlechinhas(WindowIdsCallback callback);
    };
-@@ -127,5 +158,9 @@
+@@ -127,5 +158,9 @@ namespace flechaPrivate {
      // <code>tabId</code> is the first (left) pane's tab, <code>ratio</code>
      // the share of the width it now takes.
      static void onSplitRatioChanged(long tabId, double ratio);
@@ -715,14 +736,16 @@
 +    static void onPeekChanged(long windowId, optional PeekState peek);
    };
  };
+diff --git a/ui/views/controls/native/native_view_host_mac.mm b/ui/views/controls/native/native_view_host_mac.mm
+index d21a6d8bf4..a7f0ddc17c 100644
 --- a/ui/views/controls/native/native_view_host_mac.mm
 +++ b/ui/views/controls/native/native_view_host_mac.mm
-@@ -237,10 +237,12 @@
+@@ -244,10 +244,12 @@ void NativeViewHostMac::RemovedFromWidget() {
  
  bool NativeViewHostMac::SetNativeViewCornerRadii(
      const gfx::RoundedCornersF& corner_radii) {
 -  ui::Layer* layer = GetUiLayer();
--  DCHECK(layer);
+-  CHECK(layer, base::NotFatalUntil::M163);
 -  layer->SetRoundedCornerRadius(corner_radii);
 -  layer->SetIsFastRoundedCorner(true);
 +  // Flecha: a host without a views layer (a plain WebView) still rounds its

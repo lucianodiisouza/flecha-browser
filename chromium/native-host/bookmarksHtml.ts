@@ -64,7 +64,8 @@ const ENTITIES: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"'
 
 function decodeHtml(s: string) {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
-    if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? whole;
+    // hasOwn: `&constructor;` is text, not Object.prototype's constructor.
+    if (e[0] !== '#') return Object.hasOwn(ENTITIES, e.toLowerCase()) ? ENTITIES[e.toLowerCase()] : whole;
     const hex = e[1].toLowerCase() === 'x';
     const code = parseInt(e.slice(hex ? 2 : 1), hex ? 16 : 10);
     return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : whole;

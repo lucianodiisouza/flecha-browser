@@ -1,8 +1,8 @@
 diff --git a/chrome/common/chrome_paths_linux.cc b/chrome/common/chrome_paths_linux.cc
-index 5575c049b2..5d7eb904b2 100644
+index e8dd514..909df2d 100644
 --- a/chrome/common/chrome_paths_linux.cc
 +++ b/chrome/common/chrome_paths_linux.cc
-@@ -95,7 +95,8 @@
+@@ -96,7 +96,8 @@ bool GetDefaultUserDataDirectory(base::FilePath* result) {
  #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
    std::string data_dir_basename = "google-chrome";
  #else
@@ -10,13 +10,13 @@ index 5575c049b2..5d7eb904b2 100644
 +  // Flecha: its own folder, so it never shares a profile with Chromium.
 +  std::string data_dir_basename = "flecha-browser";
  #endif
+   // LINT.ThenChange(//chrome/installer/linux/snap/build.py:ConfigDirName)
    *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
-   return true;
 diff --git a/chrome/common/chrome_paths_mac.mm b/chrome/common/chrome_paths_mac.mm
-index 6829c9cb92..e4f40c7230 100644
+index 6829c9c..e4f40c7 100644
 --- a/chrome/common/chrome_paths_mac.mm
 +++ b/chrome/common/chrome_paths_mac.mm
-@@ -37,7 +37,7 @@
+@@ -37,7 +37,7 @@ char* ProductDirNameForBundle(NSBundle* chrome_bundle) {
  #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
        product_dir_name = "Google/Chrome";
  #else

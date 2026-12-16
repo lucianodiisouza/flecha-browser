@@ -65,6 +65,15 @@ export const AGENT_TOOLS = {
     description: 'Wait until an element matching a selector exists (or the page finishes loading when no selector is given).',
     inputSchema: { tabId, selector: z.string().optional(), timeoutMs: z.number().optional() },
   },
+  list_extensions: { description: 'List the extensions installed in Flecha: id, name, version and whether each is enabled.' },
+  install_extension: {
+    description:
+      "Install an extension from the Chrome Web Store, by its id or its Web Store URL. Opens its page, presses Add and waits for it to be installed. The person confirms the install in Flecha's own dialog, which the tool never answers: it says so and keeps waiting until timeoutMs.",
+    inputSchema: {
+      extension: z.string().describe('The extension id (32 letters a-p) or its chromewebstore.google.com URL'),
+      timeoutMs: z.number().optional().describe('How long to wait for the install, confirmation included (default 60000, at most 300000)'),
+    },
+  },
 } as const;
 
 export type AgentToolName = keyof typeof AGENT_TOOLS;

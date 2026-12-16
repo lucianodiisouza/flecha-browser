@@ -1,6 +1,8 @@
+diff --git a/chrome/browser/ui/side_panel/side_panel_prefs.cc b/chrome/browser/ui/side_panel/side_panel_prefs.cc
+index f3c693711f..92633faae1 100644
 --- a/chrome/browser/ui/side_panel/side_panel_prefs.cc
 +++ b/chrome/browser/ui/side_panel/side_panel_prefs.cc
-@@ -37,8 +37,10 @@
+@@ -41,8 +41,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
    // Otherwise, the side panel should default to the right side of the screen.
    // TODO(dljames): Add enum values kAlternateSide / kDefaultSide that will
    // replace false and true respectively.
@@ -10,5 +12,5 @@
 -                                !base::i18n::IsRTL());
 +                                base::i18n::IsRTL());
    registry->RegisterBooleanPref(prefs::kGoogleSearchSidePanelEnabled, true);
-   registry->RegisterDictionaryPref(prefs::kSidePanelIdToWidth);
  
+   base::DictValue alignment_overrides;

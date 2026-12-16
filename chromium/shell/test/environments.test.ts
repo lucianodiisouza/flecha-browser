@@ -58,3 +58,9 @@ test('a local target without a scheme matches the page it names', () => {
   const targets = parseTargets('local localhost:3000');
   assert.ok(findEnvironment('http://localhost:3000/a', [{ id: '1', name: 'Project', targets }]));
 });
+
+test('an address without an origin of its own is in no environment', () => {
+  assert.deepEqual(parseTargets('mine about://blank'), []);
+  const targets = [{ label: 'old', origin: 'null' }];
+  assert.equal(findEnvironment('about:blank', [{ id: '1', name: 'Project', targets }]), undefined);
+});

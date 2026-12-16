@@ -14,8 +14,9 @@
 // rule count far under Chromium's guaranteed 30,000 static rules.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const cacheDir = path.join(here, '.cache', 'adblock');
 const MAX_AGE_MS = 4 * 24 * 60 * 60 * 1000;
 
@@ -228,6 +229,6 @@ export async function buildAdblock(out, { refresh = false } = {}) {
   );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   await buildAdblock(path.join(here, 'dist'), { refresh: process.argv.includes('--refresh') });
 }

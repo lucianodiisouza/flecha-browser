@@ -850,12 +850,27 @@ export class Store {
     this.changed(view);
   }
 
+  /**
+   * Arc's Spaces and favourites. Importing again adds only what is new: a Space with the same name
+   * takes the tabs and folders it doesn't have yet, and a favourite already there isn't added twice.
+   */
   importArc(data: ArcImport) {
     const s = this.state;
     const pristine = this.dropPristineSpace();
 
     const added: Space[] = [];
+    // A Space imported before: same name, and cookies kept apart or not as before (Arc's other
+    // profiles can have a Space of the same name). Each takes in one imported Space at most.
+    const filled = new Set<Space>();
     for (const imported of data.spaces) {
+      const existing = s.spaces.find((sp) => !filled.has(sp) && sp.name === imported.name && !!sp.isolated === !!imported.isolated);
+      if (existing) filled.add(existing);
+      if (existing) {
+        const known = this.spaceUrls(existing);
+        this.mergeNodes(existing.pinned, imported.pinned, known);
+        for (const t of imported.today) if (!known.has(t.url)) (known.add(t.url), existing.today.push(this.importTab(t, false)));
+        continue;
+      }
       const n = s.spaces.length;
       added.push({
         id: randomUUID(),
@@ -870,9 +885,13 @@ export class Store {
     }
     s.spaces.push(...added);
     // Arc's favorites are on every Space, so with favorites per Space each imported Space gets
-    // them (the active Space, when the import brought none).
-    if (!s.favoritesPerSpace) for (const fav of data.favorites) s.favorites.push(this.importTab(fav, true));
-    else for (const space of added.length ? added : [this.frontSpace]) this.favoritesList(space).push(...data.favorites.map((fav) => this.importTab(fav, true)));
+    // them (the Space in front, when the import brought none). One already there isn't added twice.
+    const addFavorites = (list: string[]) => {
+      const known = new Set(list.map((id) => this.tabUrl(id)));
+      for (const fav of data.favorites) if (!known.has(fav.url)) (known.add(fav.url), list.push(this.importTab(fav, true)));
+    };
+    if (!s.favoritesPerSpace) addFavorites(s.favorites);
+    else for (const space of added.length ? added : [this.frontSpace]) addFavorites(this.favoritesList(space));
     if (pristine || !s.spaces.some((sp) => sp.id === s.activeSpaceId)) s.activeSpaceId = s.spaces[0].id;
     if (pristine) for (const view of this.views) view.activeSpaceId = s.activeSpaceId;
     this.changed();
@@ -881,6 +900,13 @@ export class Store {
   /** Another browser's bookmarks become the pinned tabs and folders of a new Space named `name`. */
   importBookmarks(name: string, nodes: ImportNode[]): Space {
     const s = this.state;
+    // Importing the same browser again fills in its Space rather than making a second one.
+    const existing = s.spaces.find((sp) => sp.name === name);
+    if (existing) {
+      this.mergeNodes(existing.pinned, nodes, this.spaceUrls(existing));
+      this.changed();
+      return existing;
+    }
     const pristine = this.dropPristineSpace();
     const n = s.spaces.length;
     const space: Space = {
@@ -1088,6 +1114,37 @@ export class Store {
         ? { kind: 'tab', tabId: this.importTab(n, true) }
         : { kind: 'folder', id: randomUUID(), name: n.name, open: false, children: this.importNodes(n.children) },
     );
+  }
+
+  /** The address a tab stands for: a pinned tab's home, or where it is. */
+  private tabUrl(tabId: string) {
+    const tab = this.state.tabs[tabId];
+    return tab?.homeUrl ?? tab?.url ?? '';
+  }
+
+  /** Every address already in a Space, pinned (folders included) or Today. */
+  private spaceUrls(space: Space) {
+    return new Set([...pinnedTabIds(space.pinned), ...space.today].map((id) => this.tabUrl(id)));
+  }
+
+  /** Adds to `target` the tabs whose address isn't in `known` yet, filling folders of the same name. */
+  private mergeNodes(target: PinnedNode[], nodes: ImportNode[], known: Set<string>) {
+    for (const n of nodes) {
+      if (n.kind === 'tab') {
+        if (known.has(n.url)) continue;
+        known.add(n.url);
+        target.push({ kind: 'tab', tabId: this.importTab(n, true) });
+        continue;
+      }
+      const folder = target.find((t): t is Extract<PinnedNode, { kind: 'folder' }> => t.kind === 'folder' && t.name === n.name);
+      if (folder) {
+        this.mergeNodes(folder.children, n.children, known);
+        continue;
+      }
+      const children: PinnedNode[] = [];
+      this.mergeNodes(children, n.children, known);
+      if (children.length) target.push({ kind: 'folder', id: randomUUID(), name: n.name, open: false, children });
+    }
   }
 
   private archive(tab: TabInfo | undefined) {

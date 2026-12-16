@@ -79,3 +79,53 @@ test('the theme color becomes a pastel, and another profile keeps its own cookie
   assert.equal(s.isolated, true);
   assert.ok(s.emoji);
 });
+
+test('importing Arc again adds only what is new', () => {
+  const store = new Store({ load: () => undefined, save: () => undefined });
+  store.importArc(parseArcSidebar(sidebar));
+  const before = JSON.stringify({ spaces: store.state.spaces.map((s) => [s.name, store.allTabIds(s).length]), favorites: store.state.favorites.length });
+  store.importArc(parseArcSidebar(sidebar));
+  assert.equal(JSON.stringify({ spaces: store.state.spaces.map((s) => [s.name, store.allTabIds(s).length]), favorites: store.state.favorites.length }), before);
+
+  const more = parseArcSidebar(sidebar);
+  more.spaces[0].today.push({ url: 'https://new.example/', title: 'New' });
+  more.favorites.push({ url: 'https://fav2.example/', title: 'Fav 2' });
+  store.importArc(more);
+  const work = store.state.spaces.find((s) => s.name === more.spaces[0].name)!;
+  assert.ok(work.today.some((id) => store.state.tabs[id].url === 'https://new.example/'));
+  assert.equal(store.state.spaces.length, more.spaces.length);
+  assert.equal(store.state.favorites.length, more.favorites.length);
+});
+
+test('importing Arc again keeps a profile\'s Space apart from a Space of the same name', () => {
+  const store = new Store({ load: () => undefined, save: () => undefined });
+  const data = () => ({
+    spaces: [
+      { name: 'Personal', pinned: [], today: [{ url: 'https://a.example/', title: 'A' }] },
+      { name: 'Personal', isolated: true, pinned: [], today: [{ url: 'https://b.example/', title: 'B' }] },
+    ],
+    favorites: [],
+  });
+  store.importArc(data());
+  store.importArc(data());
+  const personal = store.state.spaces.filter((s) => s.name === 'Personal');
+  assert.equal(personal.length, 2);
+  const urls = (s: (typeof personal)[number]) => s.today.map((id) => store.state.tabs[id].url);
+  assert.deepEqual(urls(personal.find((s) => !s.isolated)!), ['https://a.example/']);
+  assert.deepEqual(urls(personal.find((s) => s.isolated)!), ['https://b.example/']);
+});
+
+test('importing a browser\'s bookmarks again fills its Space', () => {
+  const store = new Store({ load: () => undefined, save: () => undefined });
+  const nodes = [
+    { kind: 'tab' as const, url: 'https://a.example/', title: 'A' },
+    { kind: 'folder' as const, name: 'Docs', children: [{ kind: 'tab' as const, url: 'https://b.example/', title: 'B' }] },
+  ];
+  const first = store.importBookmarks('Chrome', nodes);
+  const again = store.importBookmarks('Chrome', [...nodes, { kind: 'folder', name: 'Docs', children: [{ kind: 'tab', url: 'https://c.example/', title: 'C' }] }]);
+  assert.equal(again.id, first.id);
+  assert.equal(store.state.spaces.filter((s) => s.name === 'Chrome').length, 1);
+  assert.equal(again.pinned.length, 2);
+  const docs = again.pinned[1];
+  assert.ok(docs.kind === 'folder' && docs.children.length === 2);
+});

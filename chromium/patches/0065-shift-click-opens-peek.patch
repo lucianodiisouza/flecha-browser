@@ -79,10 +79,10 @@
 +FlechaFrameHost* FlechaShiftClickPeekHostFor(
 +    BrowserWindowInterface& browser,
 +    content::WebContents* source,
-+    WindowOpenDisposition disposition,
++    ui::mojom::WindowOpenDisposition disposition,
 +    bool from_click) {
 +  if (!source || !from_click ||
-+      disposition != WindowOpenDisposition::kNewWindow ||
++      disposition != ui::mojom::WindowOpenDisposition::kNewWindow ||
 +      !FlechaFrameHost::ShiftClickPeek()) {
      return nullptr;
    }

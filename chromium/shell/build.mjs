@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { featureEntries, copyFeatureStatic } from './build-features.mjs';
 import { buildAdblock } from './build-adblock.mjs';
+import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const out = path.join(here, 'dist');
 const ui = path.join(here, 'ui');

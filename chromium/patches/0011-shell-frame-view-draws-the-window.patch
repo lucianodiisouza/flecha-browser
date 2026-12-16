@@ -261,15 +261,15 @@
 +    base::OnceCallback<void(content::NavigationHandle&)>
 +        navigation_handle_callback) {
 +  // The frame page stays the shell's; anything else it opens goes to a tab.
-+  WindowOpenDisposition disposition = params.disposition;
-+  if (disposition == WindowOpenDisposition::kCurrentTab) {
++  ui::mojom::WindowOpenDisposition disposition = params.disposition;
++  if (disposition == ui::mojom::WindowOpenDisposition::kCurrentTab) {
 +    if (params.url.SchemeIs(extensions::kExtensionScheme) &&
 +        IsFlechaShell(params.url.host())) {
 +      source->GetController().LoadURLWithParams(
 +          content::NavigationController::LoadURLParams(params));
 +      return source;
 +    }
-+    disposition = WindowOpenDisposition::kNewForegroundTab;
++    disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
 +  }
 +  browser_view_->browser()->OpenGURL(params.url, disposition);
 +  return nullptr;

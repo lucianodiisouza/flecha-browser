@@ -13,6 +13,8 @@ export function findEnvironment(url: string, environments: Environment[] = []) {
   } catch {
     return undefined;
   }
+  // about:, data: and the like all have the same opaque origin, "null": no project lives there.
+  if (origin === 'null') return undefined;
   for (const env of environments) {
     const index = env.targets.findIndex((t) => t.origin === origin);
     if (index >= 0) return { env, index };
@@ -67,6 +69,7 @@ export function parseTargets(text: string): EnvironmentTarget[] {
       // Dev servers and devices on the network speak plain http, so these don't get https.
       const scheme = /^(localhost|[a-z0-9.-]+\.localhost|(\d{1,3}\.){3}\d{1,3}|\[::1\])(:\d+)?(\/|$)/i.test(raw) ? 'http' : 'https';
       const origin = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `${scheme}://${raw}`).origin;
+      if (origin === 'null') continue;
       const label = parts.length > 1 ? parts.slice(0, -1).join(' ') : new URL(origin).host;
       targets.push({ label, origin });
     } catch {
