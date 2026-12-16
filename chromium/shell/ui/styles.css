@@ -419,6 +419,24 @@ body {
   font-size: 12px;
 }
 
+/* Compact favorites (Settings › Appearance): smaller tiles, more to a row. */
+#favorites.compact {
+  grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
+  gap: 4px;
+}
+
+#favorites.compact .fav {
+  height: 32px;
+  border-radius: var(--radius-md);
+}
+
+#favorites.compact .fav .favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 9px;
+}
+
 /* Favorites reorder left and right (app.ts acceptTabDrops): the drop line stands up. */
 .fav.drop-before::before,
 .fav.drop-after::before {
