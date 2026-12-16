@@ -178,6 +178,12 @@ async function start() {
       // Flecha's first window after having none takes limbo's place; another one opens in the
       // Space of the window it was opened from, which is the one in front.
       let view: WindowView;
+      // The last session's windows still to open: this one takes the place of the one that was
+      // on its desktop, as a window Chromium begins with does, and limbo, empty, makes way.
+      if (limbo && !store.activeTabOf(limbo.view) && lastSession.length) {
+        store.detachView(limbo.view);
+        limbo = undefined;
+      }
       if (limbo && !store.activeTabOf(limbo.view)) {
         view = limbo.view;
         limbo = undefined;
