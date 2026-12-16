@@ -127,3 +127,27 @@ test('Arc’s favorites go to each imported Space when each has its own', () => 
   assert.deepEqual(store.state.favorites, []);
 });
 
+test('turning it off archives the copies it removes, and a window showing one shows the favorite kept', () => {
+  const { store, view, home, work, favs, mail } = setup();
+  store.setFavoritesPerSpace(true);
+  const copy = favs(work)[0];
+  store.switchSpace(view, work.id);
+  store.activate(view, copy);
+  store.switchSpace(view, home.id);
+  const archived = store.state.archive.length;
+  assert.ok(store.setFavoritesPerSpace(false).includes(copy));
+  assert.equal(store.state.archive.length, archived + 2);
+  // Back in that Space, the window shows the favorite that stayed.
+  assert.equal(view.activeTabs[work.id], mail.id);
+  assert.equal(work.activeTabId, mail.id);
+});
+
+test('with two windows, turning it on keeps the tabs in the Space of the window in front', () => {
+  const { store, view, home, work, favs, mail } = setup();
+  const second = store.attachView(store.createView({ from: view }));
+  store.switchSpace(second, work.id);
+  store.focusView(second);
+  store.setFavoritesPerSpace(true);
+  assert.equal(favs(work)[0], mail.id);
+  assert.ok(!favoritesOf(store.state, home).includes(mail.id));
+});
