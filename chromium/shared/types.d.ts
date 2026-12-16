@@ -51,6 +51,23 @@ export interface Space {
   splitRatio?: number;
   /** The Pinned section is folded away in the sidebar. */
   pinnedCollapsed?: boolean;
+  /** This Space's own favorites, used instead of the shared row when `favoritesPerSpace` is on. */
+  favorites?: string[];
+}
+
+/**
+ * What one window shows of the shared Spaces and tabs: its Space, the tab it has open in each
+ * Space it has been in, and its own history. A tab's page is on screen in one window at most.
+ */
+export interface WindowView {
+  activeSpaceId: string;
+  /** By Space id. `null`: the window was there and shows no tab; no entry: it hasn't been there yet. */
+  activeTabs: Record<string, string | null>;
+  /** When this window last showed each tab, for Recent Tab. */
+  recent: Record<string, number>;
+  sidebarVisible: boolean;
+  /** The window the session began with also knows the tabs' use before it (`TabInfo.lastActive`). */
+  inheritsHistory?: boolean;
 }
 
 export interface ArchivedTab {
@@ -141,10 +158,18 @@ export interface LocalServer {
 
 export type SearchEngineId = 'google' | 'duckduckgo' | 'bing' | 'brave' | 'kagi' | 'ecosia';
 
+/**
+ * The saved state. `activeSpaceId`, each Space's `activeTabId` and `sidebarVisible` are those of
+ * the window last in front (store.ts, WindowView): what a window starts from, and what pages
+ * that belong to no window (Settings, a Flechinha) show.
+ */
 export interface BrowserState {
   spaces: Space[];
   activeSpaceId: string;
+  /** The favorites every Space shows; empty while `favoritesPerSpace` is on. */
   favorites: string[];
+  /** Each Space has favorites of its own (Space.favorites) instead of sharing one row. Default off. */
+  favoritesPerSpace?: boolean;
   tabs: Record<string, TabInfo>;
   archive: ArchivedTab[];
   sidebarVisible: boolean;
@@ -156,6 +181,8 @@ export interface BrowserState {
   peekShiftClick?: boolean;
   /** Space icons are drawn as line icons in the text colour instead of emoji. */
   monochromeIcons?: boolean;
+  /** A new session opens the windows the last one had, each where it was. Default on. */
+  restoreWindows?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
   openLinksInFlechinha?: boolean;
   /** The sidebar's "Running locally" section. Default on. */
@@ -163,6 +190,8 @@ export interface BrowserState {
   localServersCollapsed?: boolean;
   /** Dev server ports left out of the sidebar, the new tab page and the tour. */
   ignoredLocalPorts?: number[];
+  /** Automatically enter Picture-in-Picture when switching away from a playing video or call. Default on. */
+  autoPictureInPicture?: boolean;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
   /** Remembered answers to site permission prompts, by origin then permission. */
@@ -253,7 +282,8 @@ export type DropTarget =
  * in that list; without it, or when it isn't there, the item goes at the end.
  */
 export type TabPlacement =
-  | { zone: 'favorites'; beforeId?: string }
+  /** `spaceId` says whose favorites when each Space has its own; the active Space's without it. */
+  | { zone: 'favorites'; spaceId?: string; beforeId?: string }
   | { zone: 'today'; spaceId: string; beforeId?: string }
   | { zone: 'pinned'; spaceId: string; folderId?: string; beforeId?: string };
 
@@ -316,6 +346,8 @@ export interface SettingsView {
   peekPinnedLinks: boolean;
   peekShiftClick: boolean;
   monochromeIcons: boolean;
+  favoritesPerSpace: boolean;
+  restoreWindows: boolean;
   shortcuts: ShortcutInfo[];
   /** Set after recording a shortcut another command had, which lost it. */
   notice?: string;
@@ -326,6 +358,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  autoPictureInPicture: boolean;
 }
 
 /** The downloads folder is only changed through the folder picker, never set directly. */
@@ -348,8 +381,10 @@ export interface RecordedKey {
 
 /** Settings → Tabs & Spaces: favorites and every Space at once, for editing like a bookmarks manager. */
 export interface TabsView {
+  /** The shared favorites; empty while each Space has its own (then in `spaces`). */
   favorites: string[];
-  spaces: Array<Pick<Space, 'id' | 'name' | 'emoji' | 'color' | 'pinned' | 'today' | 'isolated'>>;
+  favoritesPerSpace: boolean;
+  spaces: Array<Pick<Space, 'id' | 'name' | 'emoji' | 'color' | 'pinned' | 'today' | 'isolated'> & { favorites: string[] }>;
   activeSpaceId: string;
   tabs: Record<string, Pick<TabInfo, 'id' | 'url' | 'title' | 'customTitle' | 'favicon' | 'homeUrl'> & { open: boolean }>;
   /** Hosts whose icon is cached and served as `favicon://<host>`. */

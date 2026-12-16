@@ -132,8 +132,9 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     const searching = !!query.trim();
     const groups: HTMLElement[] = [];
 
+    // With favorites per Space, each Space's group has its own Favorites section instead.
     const favorites = view.favorites.filter(matches);
-    if (!searching || favorites.length) {
+    if (!view.favoritesPerSpace && (!searching || favorites.length)) {
       groups.push(
         el(
           'div',
@@ -152,10 +153,11 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     }
 
     for (const space of view.spaces) {
+      const favs = space.favorites.filter(matches).map((id) => tabRow(id, 0));
       const pinned = pinnedRows(space, space.pinned, 0);
       const today = space.today.filter(matches).map((id) => tabRow(id, 0));
-      if (searching && !pinned.length && !today.length) continue;
-      groups.push(spaceGroup(space, pinned, today));
+      if (searching && !favs.length && !pinned.length && !today.length) continue;
+      groups.push(spaceGroup(space, favs, pinned, today));
     }
 
     if (searching && !groups.length) groups.push(el('p', { class: 'tm-none' }, `No tabs match “${query.trim()}”.`));
@@ -170,7 +172,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     focusEditor();
   }
 
-  function spaceGroup(space: Space, pinned: HTMLElement[], today: HTMLElement[]) {
+  function spaceGroup(space: Space, favs: HTMLElement[], pinned: HTMLElement[], today: HTMLElement[]) {
     const open = !collapsed.has(space.id) || !!query.trim();
     const pinnedCount = tabCount(space.pinned);
     const name =
@@ -189,7 +191,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
       name,
       space.isolated ? el('span', { class: 'tm-tag', title: 'Separate cookies and logins' }, icon('lock')) : null,
       space.id === view!.activeSpaceId ? el('span', { class: 'tm-tag text' }, 'Current') : null,
-      el('span', { class: 'tm-count' }, String(pinnedCount + space.today.length)),
+      el('span', { class: 'tm-count' }, String(space.favorites.length + pinnedCount + space.today.length)),
       el(
         'span',
         { class: 'tm-head-actions' },
@@ -203,6 +205,12 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
       ? el(
           'div',
           { class: 'card tm-card' },
+          view!.favoritesPerSpace &&
+            (!searching || favs.length > 0) &&
+            sectionLabel('Favorites', space.favorites.length, `v:${space.id}`, iconButton('plus', 'Add a favorite', () => startAdd(`v:${space.id}`))),
+          view!.favoritesPerSpace &&
+            (!searching || favs.length > 0) &&
+            list(`v:${space.id}`, { zone: 'favorites', spaceId: space.id }, favs, 0, 'This Space’s favorites. Drag tabs here.'),
           (!searching || pinned.length > 0) &&
             sectionLabel(
               'Pinned',
@@ -416,7 +424,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   }
 
   function startAdd(listKey: string) {
-    if (listKey.startsWith('p:') || listKey.startsWith('d:')) collapsed.delete(listKey.slice(2));
+    if (/^[pdv]:/.test(listKey)) collapsed.delete(listKey.slice(2));
     startEditing({ kind: 'add', list: listKey });
   }
 

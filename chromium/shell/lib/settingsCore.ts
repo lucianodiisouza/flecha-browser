@@ -45,6 +45,8 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     peekPinnedLinks: s.peekPinnedLinks !== false,
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
+    favoritesPerSpace: !!s.favoritesPerSpace,
+    restoreWindows: s.restoreWindows !== false,
     shortcuts: shortcutList(s),
     openLinksInFlechinha: s.openLinksInFlechinha !== false,
     showLocalServers: s.showLocalServers !== false,
@@ -52,6 +54,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     linkRules: s.linkRules ?? [],
     spaces: s.spaces.map((sp) => ({ id: sp.id, name: sp.name, emoji: sp.emoji })),
     blockThirdPartyCookies: !!s.blockThirdPartyCookies,
+    autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
       endpoint: env.agentEndpoint,
@@ -105,19 +108,23 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined) {
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,
       peekPinnedLinks: patch.peekPinnedLinks,
       peekShiftClick: patch.peekShiftClick,
       monochromeIcons: patch.monochromeIcons,
+      restoreWindows: patch.restoreWindows,
     });
     effects.theme(store.state.theme ?? 'system');
   }
   if (patch.openLinksInFlechinha !== undefined) store.setOpenLinksInFlechinha(patch.openLinksInFlechinha);
+  // Favorites that go away (copies merged back into one row) close with the next sync.
+  if (patch.favoritesPerSpace !== undefined) store.setFavoritesPerSpace(!!patch.favoritesPerSpace);
   if (patch.showLocalServers !== undefined || patch.ignoredLocalPorts !== undefined) {
     store.setLocalServers({ show: patch.showLocalServers, ignoredPorts: patch.ignoredLocalPorts });
   }
+  if (patch.autoPictureInPicture !== undefined) store.setAutoPictureInPicture(patch.autoPictureInPicture);
   if (typeof patch.archiveAfterHours === 'number') store.setArchiveAfter(patch.archiveAfterHours);
   if (patch.linkRules !== undefined) store.setLinkRules(patch.linkRules);
   if (patch.blockThirdPartyCookies !== undefined) {
