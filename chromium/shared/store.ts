@@ -624,11 +624,12 @@ export class Store {
     this.changed();
   }
 
-  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; peekShiftClick?: boolean; monochromeIcons?: boolean; restoreWindows?: boolean }) {
+  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; peekShiftClick?: boolean; monochromeIcons?: boolean; compactFavorites?: boolean; restoreWindows?: boolean }) {
     if (prefs.theme && ['system', 'light', 'dark'].includes(prefs.theme)) this.state.theme = prefs.theme;
     if (typeof prefs.peekPinnedLinks === 'boolean') this.state.peekPinnedLinks = prefs.peekPinnedLinks;
     if (typeof prefs.peekShiftClick === 'boolean') this.state.peekShiftClick = prefs.peekShiftClick;
     if (typeof prefs.monochromeIcons === 'boolean') this.state.monochromeIcons = prefs.monochromeIcons;
+    if (typeof prefs.compactFavorites === 'boolean') this.state.compactFavorites = prefs.compactFavorites;
     if (typeof prefs.restoreWindows === 'boolean') this.state.restoreWindows = prefs.restoreWindows;
     this.changed();
   }

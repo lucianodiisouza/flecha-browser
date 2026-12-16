@@ -351,6 +351,7 @@ const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElemen
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
+const compactFavorites = document.getElementById('compactFavorites') as HTMLInputElement;
 const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
 const favoritesPerSpace = document.getElementById('favoritesPerSpace') as HTMLInputElement;
@@ -363,6 +364,7 @@ archiveAfter.addEventListener('change', async () => render(await api.set({ archi
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
+compactFavorites.addEventListener('change', async () => render(await api.set({ compactFavorites: compactFavorites.checked })));
 restoreWindows.addEventListener('change', async () => render(await api.set({ restoreWindows: restoreWindows.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
 favoritesPerSpace.addEventListener('change', async () => {
@@ -543,6 +545,7 @@ function render(view: SettingsView) {
   peekPinnedLinks.checked = view.peekPinnedLinks;
   peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;
+  compactFavorites.checked = view.compactFavorites;
   restoreWindows.checked = view.restoreWindows;
   if (!recordingId) {
     shortcuts = view.shortcuts;

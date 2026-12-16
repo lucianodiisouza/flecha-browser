@@ -181,6 +181,8 @@ export interface BrowserState {
   peekShiftClick?: boolean;
   /** Space icons are drawn as line icons in the text colour instead of emoji. */
   monochromeIcons?: boolean;
+  /** Favorites as small tiles, so the row takes less of the sidebar. */
+  compactFavorites?: boolean;
   /** A new session opens the windows the last one had, each where it was. Default on. */
   restoreWindows?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
@@ -346,6 +348,7 @@ export interface SettingsView {
   peekPinnedLinks: boolean;
   peekShiftClick: boolean;
   monochromeIcons: boolean;
+  compactFavorites: boolean;
   favoritesPerSpace: boolean;
   restoreWindows: boolean;
   shortcuts: ShortcutInfo[];
