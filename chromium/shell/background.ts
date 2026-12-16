@@ -571,6 +571,9 @@ async function start() {
       try {
         const window = (await chrome.windows.create({ focused: true }))!;
         win.id = window.id!;
+        // A window opened for a tab, not one the browser began with: the last session's
+        // windows aren't brought back over it later on (viewForNewWindow, ensureWin).
+        lastSession = [];
         // Its new tab page keeps it open until the tab it was opened for is there.
         win.placeholder = window.tabs?.[0]?.id;
         wins.set(win.id, win);
