@@ -298,10 +298,12 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const tab = store.state.tabs[id];
       if (tab) tabs.push({ id, title: tab.customTitle || tab.title, url: tab.url, space, zone, active: visible.has(id) });
     };
+    // Shared favorites are in no Space; a Space's own favorites are listed with it.
     for (const id of store.state.favorites) add(id, '', 'favorites');
     for (const space of store.state.spaces) {
       for (const id of store.allTabIds(space)) {
-        if (!store.state.favorites.includes(id)) add(id, space.name, space.today.includes(id) ? 'today' : 'pinned');
+        if (store.state.favorites.includes(id)) continue;
+        add(id, space.name, space.favorites?.includes(id) ? 'favorites' : space.today.includes(id) ? 'today' : 'pinned');
       }
     }
     return tabs;

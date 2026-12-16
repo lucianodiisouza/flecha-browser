@@ -29,6 +29,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 **Spaces**
 - Spaces with their own colour and emoji; in dark mode the colour becomes a deep tint of the same hue
 - New Spaces keep their own cookies and logins (a persistent storage partition per Space), so you can be signed in as different users side by side. The switch sits under the Space's name; imported Spaces share logins, so imported cookies still apply
+- Favorites per Space (Settings › Tabs): each Space gets a favorites row of its own, opened with that Space's cookies and logins. Off by default; turning it on copies your favorites into every Space, turning it off brings them back into one row
 - Switch with ⌃1 to ⌃9, or next and previous Space with ⌥⌘← and ⌥⌘→
 - Reset Pinned Tabs puts a Space's pinned tabs back to their URLs; Spaces export to a file and import back (Settings › Tabs & Spaces)
 - Air Traffic Control (Settings › Tabs): rules that send links from other apps to a Space, by site or site and path

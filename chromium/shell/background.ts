@@ -612,7 +612,8 @@ async function start() {
 
   // ---- Spaces with separate cookies and logins, as the spike's sessions.ts ----------
   // Their tabs live in a storage partition of their own, named after the Space (patch 0034);
-  // favorites and the other Spaces share the profile's. A Chromium tab can't change partition,
+  // shared favorites and the other Spaces share the profile's. With favorites per Space, a
+  // Space's own favorites are its tabs like any other, in its partition. A Chromium tab can't change partition,
   // so a tab whose Space changes partition (it moved, or its Space was isolated or joined the
   // rest again) is closed and reopens in the right one, as the spike destroys its view.
 
@@ -1150,7 +1151,8 @@ async function start() {
             { label: zone === 'favorites' ? 'Remove from Favorites' : 'Add to Favorites', run: does('toggleFavorite', tabId) },
             {
               label: 'Move to Space',
-              enabled: zone !== 'favorites' && otherSpaces.length > 0,
+              // A shared favorite is in every Space already; a Space's own one can move.
+              enabled: (zone !== 'favorites' || !!store.state.favoritesPerSpace) && otherSpaces.length > 0,
               submenu: otherSpaces.map((s) => ({ ...spaceMenuLabel(s, store.state.monochromeIcons), run: does('moveToSpace', tabId, s.id) })),
             },
             SEPARATOR,

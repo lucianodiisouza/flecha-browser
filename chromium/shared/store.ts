@@ -126,12 +126,14 @@ export class Store {
   }
 
   allTabIds(space: Space): string[] {
-    return [...this.state.favorites, ...pinnedTabIds(space.pinned), ...space.today];
+    return [...favoritesOf(this.state, space), ...pinnedTabIds(space.pinned), ...space.today];
   }
 
+  /** A shared favorite has no Space; one of a Space's own favorites has that Space. */
   locate(tabId: string): Location | undefined {
     if (this.state.favorites.includes(tabId)) return { zone: 'favorites' };
     for (const space of this.state.spaces) {
+      if (space.favorites?.includes(tabId)) return { space, zone: 'favorites' };
       if (space.today.includes(tabId)) return { space, zone: 'today' };
       if (pinnedTabIds(space.pinned).includes(tabId)) return { space, zone: 'pinned' };
     }
@@ -225,7 +227,7 @@ export class Store {
     };
 
     if (target.zone === 'favorites') {
-      insert(this.state.favorites);
+      insert(this.favoritesList(targetSpace));
     } else if (target.zone === 'today') {
       insert(targetSpace.today);
     } else {
@@ -358,13 +360,14 @@ export class Store {
     return shownWith(space, this.activeTabIdIn(view, space));
   }
 
-  /** Moves a tab into another Space's today list (pinned tabs keep being pinned there). */
+  /** Moves a tab into another Space's today list (pinned tabs and a Space's own favorites keep their place there). */
   moveToSpace(tabId: string, spaceId: string) {
     const from = this.locate(tabId);
     const to = this.state.spaces.find((s) => s.id === spaceId);
     if (!from?.space || !to || from.space === to) return;
     this.detach(tabId, from.space);
     if (from.zone === 'pinned') to.pinned.push({ kind: 'tab', tabId });
+    else if (from.zone === 'favorites') this.favoritesList(to).push(tabId);
     else to.today.unshift(tabId);
     if (from.space.activeTabId === tabId) from.space.activeTabId = from.space.today[0];
     for (const view of this.views) if (view.activeTabs[from.space.id] === tabId) view.activeTabs[from.space.id] = this.nextInToday(view, from.space, 0);
@@ -515,7 +518,7 @@ export class Store {
     if (this.state.spaces.length < 2) return [];
     const space = this.state.spaces.find((s) => s.id === spaceId);
     if (!space) return [];
-    const ids = [...pinnedTabIds(space.pinned), ...space.today];
+    const ids = [...(space.favorites ?? []), ...pinnedTabIds(space.pinned), ...space.today];
     for (const id of ids) delete this.state.tabs[id];
     this.state.spaces = this.state.spaces.filter((s) => s !== space);
     // Its Air Traffic Control rules have nowhere to send links.
@@ -532,7 +535,7 @@ export class Store {
     if (!space) return [];
     space.isolated = isolated;
     this.changed();
-    return [...pinnedTabIds(space.pinned), ...space.today];
+    return [...(space.favorites ?? []), ...pinnedTabIds(space.pinned), ...space.today];
   }
 
   switchSpace(view: WindowView, spaceId: string) {
@@ -633,6 +636,79 @@ export class Store {
   setOnboarded(done: boolean) {
     this.state.onboarded = done;
     this.changed();
+  }
+
+  /**
+   * Gives each Space favorites of its own, or brings them back into one shared row.
+   *
+   * Turning it on copies the shared favorites into every Space, so none goes missing: the Space
+   * of the window in front keeps the tabs themselves (they may be open), the others get copies
+   * at their pinned address. Turning it off gathers every Space's favorites into the shared row,
+   * the front Space's first, keeping one tab per address; the others go to the archive, and a
+   * window or Space that showed one shows the favorite kept. Returns the tabs that went away,
+   * so their pages close.
+   */
+  setFavoritesPerSpace(perSpace: boolean): string[] {
+    const s = this.state;
+    if (!!s.favoritesPerSpace === perSpace) return [];
+    const active = this.frontSpace;
+    const removed: string[] = [];
+    // What each Space shows, wherever it says so: its own saved tab, its split, each window's.
+    const follow = (space: Space, to: (id: string) => string) => {
+      if (space.activeTabId) space.activeTabId = to(space.activeTabId);
+      if (space.split) space.split = [to(space.split[0]), to(space.split[1])];
+      for (const view of this.views) {
+        const shown = view.activeTabs[space.id];
+        if (shown) view.activeTabs[space.id] = to(shown);
+      }
+    };
+    if (perSpace) {
+      const shared = s.favorites.filter((id) => s.tabs[id]);
+      for (const space of s.spaces) {
+        if (space === active) {
+          space.favorites = [...shared];
+          continue;
+        }
+        const copies = new Map(shared.map((id) => [id, this.copyFavorite(s.tabs[id])]));
+        space.favorites = [...copies.values()];
+        // A Space showing a shared favorite goes on showing it: its own copy, now.
+        follow(space, (id) => copies.get(id) ?? id);
+      }
+      s.favorites = [];
+      s.favoritesPerSpace = true;
+    } else {
+      const kept = new Map<string, string>();
+      const instead = new Map<string, string>();
+      const merged: string[] = [];
+      for (const space of [active, ...s.spaces.filter((sp) => sp !== active)]) {
+        for (const id of space.favorites ?? []) {
+          const tab = s.tabs[id];
+          if (!tab) continue;
+          const address = tab.homeUrl ?? tab.url;
+          const keep = kept.get(address);
+          if (keep) {
+            instead.set(id, keep);
+            removed.push(id);
+            this.archive(tab);
+            delete s.tabs[id];
+          } else {
+            kept.set(address, id);
+            merged.push(id);
+          }
+        }
+        delete space.favorites;
+      }
+      for (const space of s.spaces) follow(space, (id) => instead.get(id) ?? id);
+      s.favorites = merged;
+      delete s.favoritesPerSpace;
+    }
+    this.changed();
+    return removed;
+  }
+
+  /** The Space of the window in front; with no window, the one the saved state names. */
+  private get frontSpace(): Space {
+    return this.views[0] ? this.activeSpaceOf(this.views[0]) : (this.state.spaces.find((sp) => sp.id === this.state.activeSpaceId) ?? this.state.spaces[0]);
   }
 
   setOpenLinksInFlechinha(enabled: boolean) {
@@ -778,9 +854,10 @@ export class Store {
     const s = this.state;
     const pristine = this.dropPristineSpace();
 
+    const added: Space[] = [];
     for (const imported of data.spaces) {
       const n = s.spaces.length;
-      s.spaces.push({
+      added.push({
         id: randomUUID(),
         name: imported.name,
         emoji: imported.emoji ?? SPACE_EMOJIS[n % SPACE_EMOJIS.length],
@@ -791,7 +868,11 @@ export class Store {
         today: imported.today.map((t) => this.importTab(t, false)),
       });
     }
-    for (const fav of data.favorites) s.favorites.push(this.importTab(fav, true));
+    s.spaces.push(...added);
+    // Arc's favorites are on every Space, so with favorites per Space each imported Space gets
+    // them (the active Space, when the import brought none).
+    if (!s.favoritesPerSpace) for (const fav of data.favorites) s.favorites.push(this.importTab(fav, true));
+    else for (const space of added.length ? added : [this.frontSpace]) this.favoritesList(space).push(...data.favorites.map((fav) => this.importTab(fav, true)));
     if (pristine || !s.spaces.some((sp) => sp.id === s.activeSpaceId)) s.activeSpaceId = s.spaces[0].id;
     if (pristine) for (const view of this.views) view.activeSpaceId = s.activeSpaceId;
     this.changed();
@@ -926,7 +1007,7 @@ export class Store {
   }
 
   private placementExists(to: TabPlacement) {
-    if (to.zone === 'favorites') return true;
+    if (to.zone === 'favorites') return !this.state.favoritesPerSpace || !to.spaceId || this.state.spaces.some((s) => s.id === to.spaceId);
     const space = this.state.spaces.find((s) => s.id === to.spaceId);
     if (!space) return false;
     return to.zone === 'today' || !to.folderId || !!findFolder(space.pinned, to.folderId);
@@ -938,7 +1019,10 @@ export class Store {
       const i = to.beforeId ? list.indexOf(to.beforeId) : -1;
       return i < 0 ? list.length : i;
     };
-    if (to.zone === 'favorites') return void this.state.favorites.splice(before(this.state.favorites), 0, tabId);
+    if (to.zone === 'favorites') {
+      const list = this.favoritesList((to.spaceId && this.state.spaces.find((s) => s.id === to.spaceId)) || this.frontSpace);
+      return void list.splice(before(list), 0, tabId);
+    }
     const space = this.state.spaces.find((s) => s.id === to.spaceId)!;
     if (to.zone === 'today') return void space.today.splice(before(space.today), 0, tabId);
     const list = to.folderId ? findFolder(space.pinned, to.folderId)!.children : space.pinned;
@@ -954,6 +1038,7 @@ export class Store {
     };
     drop(this.state.favorites);
     for (const space of this.state.spaces) {
+      if (space.favorites) drop(space.favorites);
       drop(space.today);
       removePinned(space.pinned, tabId);
     }
@@ -961,6 +1046,7 @@ export class Store {
 
   private detach(tabId: string, space: Space) {
     this.state.favorites = this.state.favorites.filter((id) => id !== tabId);
+    if (space.favorites) space.favorites = space.favorites.filter((id) => id !== tabId);
     space.today = space.today.filter((id) => id !== tabId);
     removePinned(space.pinned, tabId);
   }
@@ -971,6 +1057,22 @@ export class Store {
     const pristine = s.spaces.length === 1 && this.allTabIds(s.spaces[0]).length === 0;
     if (pristine) s.spaces = [];
     return pristine;
+  }
+
+  /** The list a favorite goes into in `space`: its own when each Space has its own, else the shared one. */
+  private favoritesList(space: Space): string[] {
+    return this.state.favoritesPerSpace ? (space.favorites ??= []) : this.state.favorites;
+  }
+
+  /** Another Space's copy of a favorite: the same site, name and icon, not open yet, at its pinned address. */
+  private copyFavorite(tab: TabInfo): string {
+    const url = tab.homeUrl ?? tab.url;
+    const copy: TabInfo = { id: randomUUID(), url, homeUrl: url, title: tab.title, lastActive: Date.now() };
+    if (tab.favicon) copy.favicon = tab.favicon;
+    if (tab.customTitle) copy.customTitle = tab.customTitle;
+    if (tab.emoji) copy.emoji = tab.emoji;
+    this.state.tabs[copy.id] = copy;
+    return copy.id;
   }
 
   private importTab(t: { url: string; title: string }, pinned: boolean) {
@@ -1003,6 +1105,11 @@ export class Store {
     const space: Space = { id: randomUUID(), name: 'Personal', emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
     return { spaces: [space], activeSpaceId: space.id, favorites: [], tabs: {}, archive: [], sidebarVisible: true };
   }
+}
+
+/** The favorites `space` shows: its own when each Space has its own (Settings › Tabs), else the shared row. */
+export function favoritesOf(state: BrowserState, space: Space): string[] {
+  return state.favoritesPerSpace ? (space.favorites ?? []) : state.favorites;
 }
 
 /** What a Space has on screen when `tabId` is its active tab: that tab, or both halves of its split. */

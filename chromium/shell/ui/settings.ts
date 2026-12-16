@@ -353,6 +353,7 @@ const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputEle
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
 const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
+const favoritesPerSpace = document.getElementById('favoritesPerSpace') as HTMLInputElement;
 const autoPictureInPicture = document.getElementById('autoPictureInPicture') as HTMLInputElement;
 
 for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
@@ -364,6 +365,12 @@ peekShiftClick.addEventListener('change', async () => render(await api.set({ pee
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
 restoreWindows.addEventListener('change', async () => render(await api.set({ restoreWindows: restoreWindows.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
+favoritesPerSpace.addEventListener('change', async () => {
+  // Turning it off keeps one favorite per address: the others, and their names and icons, go.
+  const off = 'Bring every Space’s favorites back into one row?\n\nA site that is a favorite in several Spaces is kept once, the one in this Space first; the other copies close and go to the archive.';
+  if (!favoritesPerSpace.checked && !confirm(off)) return void (favoritesPerSpace.checked = true);
+  render(await api.set({ favoritesPerSpace: favoritesPerSpace.checked }));
+});
 const showLocalServers = document.getElementById('showLocalServers') as HTMLInputElement;
 showLocalServers.addEventListener('change', async () => render(await api.set({ showLocalServers: showLocalServers.checked })));
 document.getElementById('showIgnoredPorts')!.addEventListener('click', async () => render(await api.set({ ignoredLocalPorts: [] })));
@@ -542,6 +549,7 @@ function render(view: SettingsView) {
     renderShortcuts();
   }
   openLinksInFlechinha.checked = view.openLinksInFlechinha;
+  favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;

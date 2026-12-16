@@ -156,8 +156,9 @@ function render(s: UiState) {
   // never draws the empty state, the new tab page always does.
   renderEmptyState(s, space, surface === 'newtab' || (!active && surface !== 'panel'));
 
+  // The Space's own favorites when each Space has its own, else the row every Space shares.
   $('favorites').replaceChildren(
-    ...s.favorites
+    ...(s.favoritesPerSpace ? (space.favorites ?? []) : s.favorites)
       .map((id) => s.tabs[id])
       .filter(Boolean)
       .map((tab) => {

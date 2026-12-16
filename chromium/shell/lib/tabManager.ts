@@ -79,7 +79,11 @@ export class TabManager {
     }
     return {
       favorites: s.favorites,
-      spaces: s.spaces.map(({ id, name, emoji, color, pinned, today, isolated }) => ({ id, name, emoji, color, pinned, today, isolated })),
+      favoritesPerSpace: !!s.favoritesPerSpace,
+      spaces: s.spaces.map((space) => {
+        const { id, name, emoji, color, pinned, today, isolated } = space;
+        return { id, name, emoji, color, pinned, today, isolated, favorites: s.favoritesPerSpace ? (space.favorites ?? []) : [] };
+      }),
       activeSpaceId: s.activeSpaceId,
       tabs,
       faviconHosts: this.host.faviconHosts(),
@@ -270,15 +274,16 @@ export class TabManager {
     ];
   }
 
-  /** Favorites, then each Space's pinned tabs (with its folders) and Today. */
+  /** Favorites, then each Space's pinned tabs (with its folders) and Today; a Space's own favorites first in it. */
   private tabDestinations(tabIds: string[]): TabsMenuItem[] {
     const move = (to: TabPlacement): TabsMenuRun => ({ edit: { op: 'move', tabIds, to } });
+    const perSpace = !!this.store.state.favoritesPerSpace;
     return [
-      { label: 'Favorites', run: move({ zone: 'favorites' }) },
-      SEPARATOR,
+      ...(perSpace ? [] : [{ label: 'Favorites', run: move({ zone: 'favorites' }) }, SEPARATOR]),
       ...this.store.state.spaces.map((space) => ({
         ...spaceMenuLabel(space, this.store.state.monochromeIcons),
         submenu: [
+          ...(perSpace ? [{ label: 'Favorites', run: move({ zone: 'favorites', spaceId: space.id }) }] : []),
           { label: 'Pinned', run: move({ zone: 'pinned', spaceId: space.id }) },
           ...folderItems(space.pinned, 1, (f) => move({ zone: 'pinned', spaceId: space.id, folderId: f.id })),
           SEPARATOR,
@@ -343,8 +348,8 @@ function tabPlacement(raw: unknown): TabPlacement | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
   const beforeId = optionalId(r.beforeId);
-  if (r.zone === 'favorites') return { zone: 'favorites', beforeId };
   const spaceId = optionalId(r.spaceId);
+  if (r.zone === 'favorites') return { zone: 'favorites', spaceId, beforeId };
   if (!spaceId) return undefined;
   if (r.zone === 'today') return { zone: 'today', spaceId, beforeId };
   if (r.zone === 'pinned') return { zone: 'pinned', spaceId, folderId: optionalId(r.folderId), beforeId };
