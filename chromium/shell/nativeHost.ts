@@ -449,7 +449,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
           .map((e) => ({ id: e.id, name: e.name, version: e.version, enabled: e.enabled })),
       );
     },
-    install_extension: async ({ extension, timeoutMs = 60000 }) => {
+    install_extension: async ({ extension, timeoutMs: asked = 60000 }) => {
+      // Long enough to confirm, not so long that a tab and a promise wait for ever.
+      const timeoutMs = Math.min(Math.max(Number(asked) || 60000, 1000), 300000);
       const id = extensionId(String(extension));
       if (!id) return fail(`${extension} is neither an extension id nor a Web Store URL`);
       const installed = async () => (await chrome.management.get(id).catch(() => undefined)) !== undefined;
@@ -479,8 +481,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
           }
         }
 
-        // Most extensions install straight away; those asking for broad permissions wait for
-        // the person to confirm in Chromium's dialog, which this never answers for them.
+        // Chromium asks the person to confirm ("Add extension?") before it installs one from
+        // the Web Store; this never answers that dialog for them, it only waits.
         let asked = false;
         for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await wait(500)) {
           if (await installed()) return text({ id, installed: true });
