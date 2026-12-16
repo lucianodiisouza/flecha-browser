@@ -689,6 +689,7 @@ export class Store {
           if (keep) {
             instead.set(id, keep);
             removed.push(id);
+            this.archive(tab);
             delete s.tabs[id];
           } else {
             kept.set(address, id);
