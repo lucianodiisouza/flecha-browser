@@ -55,7 +55,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Flecha's own menus: **Spaces** (switch, new, edit, separate logins, reset pinned tabs), **Tabs** (pin, folder, copy link, duplicate, mute, split, clear Today) and **Archive** (the last 10 archived tabs, and the whole archive). Chromium's Tab and Bookmarks menus are gone
 - Several windows share your Spaces and tabs, and each is in a Space of its own with its own active tab, sidebar and tab history. A tab is on screen in one window: picking it in another brings its page over, as it is
 - Stay On Top (Window menu or the command bar) keeps the window above other apps' windows; Settings floats with it
-- Automatic picture-in-picture: a video that's playing moves to a floating player when you switch tabs or Spaces, on any site, and comes back when you return
+- Automatic picture-in-picture: a video that's playing moves to a floating player when you switch tabs or Spaces, on any site, and comes back when you return (Settings → Tabs turns it off)
 - ⌘S slides the sidebar out and back in
 
 **Boosts**

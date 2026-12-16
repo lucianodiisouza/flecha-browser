@@ -734,6 +734,11 @@ export class Store {
     this.changed();
   }
 
+  setAutoPictureInPicture(enabled: boolean) {
+    if (typeof enabled === 'boolean') this.state.autoPictureInPicture = enabled;
+    this.changed();
+  }
+
   setArchiveAfter(hours: number) {
     this.state.archiveAfterHours = Math.max(0, hours);
     this.changed();

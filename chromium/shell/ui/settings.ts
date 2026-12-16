@@ -353,6 +353,7 @@ const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputEle
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
 const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
+const autoPictureInPicture = document.getElementById('autoPictureInPicture') as HTMLInputElement;
 
 for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
   card.addEventListener('click', async () => render(await api.set({ theme: card.dataset.theme as SettingsView['theme'] })));
@@ -366,6 +367,7 @@ openLinksInFlechinha.addEventListener('change', async () => render(await api.set
 const showLocalServers = document.getElementById('showLocalServers') as HTMLInputElement;
 showLocalServers.addEventListener('change', async () => render(await api.set({ showLocalServers: showLocalServers.checked })));
 document.getElementById('showIgnoredPorts')!.addEventListener('click', async () => render(await api.set({ ignoredLocalPorts: [] })));
+autoPictureInPicture.addEventListener('change', async () => render(await api.set({ autoPictureInPicture: autoPictureInPicture.checked })));
 
 // ---- keyboard shortcuts: click a key cap, press the new keys --------------------------
 
@@ -547,6 +549,7 @@ function render(view: SettingsView) {
   showLocalServers.checked = view.showLocalServers;
   document.getElementById('ignoredPortsRow')!.hidden = !view.ignoredLocalPorts.length;
   document.getElementById('ignoredPorts')!.textContent = view.ignoredLocalPorts.map((p) => `:${p}`).join(', ');
+  autoPictureInPicture.checked = view.autoPictureInPicture;
   agent = view.agent;
   agentEnabled.checked = agent.enabled;
   for (const row of document.querySelectorAll<HTMLElement>('[data-agent-only]')) row.hidden = !agent.enabled;

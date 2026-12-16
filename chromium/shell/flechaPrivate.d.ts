@@ -299,6 +299,11 @@ declare namespace chrome.flechaPrivate {
   function getWindowDesktop(windowId: number): Promise<string>;
   function createWindow(options: { bounds?: FlechinhaBounds; restoration?: string; focused?: boolean }): Promise<number>;
 
+  /**
+   * Whether a playing video or call enters Picture-in-Picture on its own when you switch tabs
+   * (patch 0067): the default of Chromium's automatic Picture-in-Picture content setting.
+   */
+  function setAutoPictureInPicture(enabled: boolean): Promise<void>;
   /** Keeps a window above other apps' windows (Stay On Top), or not (patch 0045): a Flecha window, or any other of this profile by id (the Settings popup). */
   function setAlwaysOnTop(onTop: boolean, windowId?: number): Promise<void>;
   /**
