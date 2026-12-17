@@ -514,7 +514,7 @@ document.getElementById('copyAgentJson')!.addEventListener('click', (e) => copie
 document.getElementById('newAgentToken')!.addEventListener('click', async (e) => {
   const button = e.currentTarget as HTMLButtonElement;
   render(await api.newAgentToken());
-  flashLabel(button, 'Token Changed');
+  flashLabel(button, 'Changed');
   // The token itself is never shown, and what was copied before has stopped working.
   // `claude mcp add` refuses a name it already has, so the old entry has to go first.
   document.getElementById('agentTokenHint')!.textContent =
