@@ -37,11 +37,16 @@ export PATH="${DEPOT_TOOLS:-$FLECHA_DISK/depot_tools}:$PATH"
 # FLECHA_ARCH=arm64 (Apple silicon, the default) or x64 (Intel, cross-compiled here). Each
 # has its own output folder, dmg name and Sparkle feed, so an Intel Mac is never offered
 # the arm64 app and the other way round. arm64 keeps the names the first releases had.
+# windows-x64 is the Windows release, the default there (build-release-windows.sh); on a Mac
+# it is for make-appcast.sh and publish-release.sh, which sign and publish the installer.
+if [ "$flecha_os" = windows ]; then FLECHA_ARCH="${FLECHA_ARCH:-windows-x64}"; fi
 FLECHA_ARCH="${FLECHA_ARCH:-arm64}"
+release_ext="dmg"
 # The scripts that source this use these; shellcheck can't see that from here.
 # shellcheck disable=SC2034
 case "$FLECHA_ARCH" in
   arm64) release_out="$src/out/Release"; release_suffix=""; release_feed="appcast.xml"; node_arch="arm64" ;;
   x64) release_out="$src/out/Release-x64"; release_suffix="-x64"; release_feed="appcast-x64.xml"; node_arch="x86_64" ;;
-  *) echo "error: FLECHA_ARCH must be arm64 or x64, not $FLECHA_ARCH" >&2; exit 1 ;;
+  windows-x64) release_out="$src/out/Release-windows-x64"; release_suffix="-windows-x64"; release_feed="appcast-windows-x64.xml"; release_ext="exe" ;;
+  *) echo "error: FLECHA_ARCH must be arm64, x64 or windows-x64, not $FLECHA_ARCH" >&2; exit 1 ;;
 esac

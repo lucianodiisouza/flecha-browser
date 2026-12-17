@@ -13,11 +13,14 @@
 #      already there (FLECHA_REAPPLY=1 applies anyway);
 #   3. stages what goes next to chrome.dll at //flecha/windows (patch 0072): the shell in
 #      resources/flecha-shell, and the host, with its own Node, in resources/native-host, where
-#      Flecha looks for both;
-#   4. writes out/Release/args.gn from chromium/build/release.gn, without its Mac lines.
+#      Flecha looks for both, and WinSparkle.dll, the auto-updater (fetch-winsparkle.sh);
+#   4. writes out/Release-windows-x64/args.gn from chromium/build/release.gn, without its Mac
+#      lines, with the update feed, the same public key and Flecha's version (patch 0073).
 #      FLECHA_OFFICIAL=1 adds is_official_build = true;
 #   5. builds mini_installer and copies it to
-#      out/Release/flecha-release/Flecha-<version>-windows-x64.exe.
+#      out/Release-windows-x64/flecha-release/Flecha-<version>-windows-x64.exe.
+# Then, on the Mac with the release key, make-appcast.sh and publish-release.sh sign and
+# publish it, with FLECHA_ARCH=windows-x64.
 #
 # The version folders and the updates go by Chromium's version, and several Flecha releases
 # share a Chromium: the installer takes two builds with one version for a repair, which can't
@@ -35,7 +38,7 @@ if [ "$flecha_os" != windows ]; then
   echo "error: this builds the Windows release; on a Mac use build-release.sh" >&2
   exit 1
 fi
-out="$src/out/Release"
+out="$release_out"
 release="${FLECHA_RELEASE_DIR:-$out/flecha-release}"
 
 step() { printf '\n== %s\n' "$*"; }
@@ -100,6 +103,9 @@ if [ -f "$(dirname "$node")/LICENSE" ]; then
 else
   echo "warning: found no LICENSE next to $node; use the node.exe of Node's zip, which has it" >&2
 fi
+winsparkle="$("$here/scripts/fetch-winsparkle.sh")"
+cp "$winsparkle/x64/Release/WinSparkle.dll" "$fresh/"
+cp "$winsparkle/COPYING" "$fresh/resources/WinSparkle-LICENSE"
 if diff -rq "$fresh" "$staged" >/dev/null 2>&1; then
   rm -rf "$fresh"
   echo "unchanged"
@@ -109,10 +115,15 @@ else
   echo "staged $staged"
 fi
 
-step "Release/args.gn"
+step "$(basename "$out")/args.gn"
+flecha_version="$(cd "$root" && node -p 'require("./package.json").version')"
+public_key="$(sed -n 's/^flecha_sparkle_public_key = "\(.*\)"$/\1/p' "$here/build/release.gn")"
 args="$(grep -Ev '^(target_cpu|flecha_shell_dir|flecha_sparkle_[a-z_]+) = ' "$here/build/release.gn")
 target_cpu = \"x64\"
 flecha_version_dir_files = \"//flecha/windows\"
+flecha_winsparkle_feed_url = \"https://flecha.dev/$release_feed\"
+flecha_winsparkle_public_key = \"$public_key\"
+flecha_winsparkle_app_version = \"$flecha_version\"
 fast_archive_compression = false"
 if [ "${FLECHA_OFFICIAL:-0}" = 1 ]; then
   args="$args
@@ -126,7 +137,6 @@ else
 fi
 
 step "version"
-flecha_version="$(cd "$root" && node -p 'require("./package.json").version')"
 build_number="${FLECHA_BUILD_NUMBER:-$(git -C "$root" rev-list --count HEAD)}"
 if ! [[ "$build_number" =~ ^[0-9]+$ ]] || [ "$build_number" -gt 65535 ]; then
   echo "error: a Windows version's numbers go up to 65535, not $build_number" >&2
@@ -140,13 +150,13 @@ cmp -s "$out/VERSION" chrome/VERSION || cp "$out/VERSION" chrome/VERSION
 echo "Flecha $flecha_version, $(cut -d= -f2 chrome/VERSION | paste -sd.)"
 
 if [ ! -f "$out/build.ninja" ]; then
-  step "gn gen out/Release"
-  gn gen out/Release
+  step "gn gen $out"
+  gn gen "out/$(basename "$out")"
 fi
 
-step "autoninja -C out/Release mini_installer"
-autoninja -C out/Release mini_installer "$@"
+step "autoninja -C $out mini_installer"
+autoninja -C "out/$(basename "$out")" mini_installer "$@"
 
-installer="$release/Flecha-$flecha_version-windows-x64.exe"
+installer="$release/Flecha-$flecha_version$release_suffix.exe"
 cp "$out/mini_installer.exe" "$installer"
 printf '\nMade %s\n' "$installer"

@@ -157,7 +157,9 @@ On Windows, in Git Bash:
 chromium/scripts/build-release-windows.sh
 ```
 
-It builds the same way and packs the app, the shell and the native host with its Node into Chromium's own installer, `out/Release/flecha-release/Flecha-<version>-windows-x64.exe`. The installer needs no administrator rights, installs for the current user into `%LOCALAPPDATA%\Flecha Browser\Application`, and updates an older Flecha in place, even an open one. It isn't signed yet, so SmartScreen warns about it.
+It builds the same way and packs the app, the shell and the native host with its Node into Chromium's own installer, `out/Release-windows-x64/flecha-release/Flecha-<version>-windows-x64.exe`. The installer needs no administrator rights, installs for the current user into `%LOCALAPPDATA%\Flecha Browser\Application`, and updates an older Flecha in place, even an open one. It isn't signed yet, so SmartScreen warns about it.
+
+Releases update themselves with [WinSparkle](https://winsparkle.org), from the same kind of feed and with the same key as Sparkle on the Mac. The key is in the release signer's Keychain, so copy the installer to that Mac and run `make-appcast.sh` and `publish-release.sh` there with `FLECHA_ARCH=windows-x64`.
 
 ## Repo layout
 
