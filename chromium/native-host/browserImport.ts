@@ -736,7 +736,7 @@ export async function readBrowser(id: string, cookiesOnly = false): Promise<Brow
   const result: BrowserImportData = { name: id, bookmarkCount: 0, history: [], cookies: [], warnings: [] };
   const source = sources().find((s) => s.id === id);
   if (!source) {
-    result.warnings.push(`No data from “${id}” was found on this Mac.`);
+    result.warnings.push(`No data from “${id}” was found on this computer.`);
     return result;
   }
   result.name = source.name;
