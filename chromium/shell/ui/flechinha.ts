@@ -1,6 +1,6 @@
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
-import { displayKeys, showKeys } from '../lib/shortcuts';
+import { IS_WINDOWS, displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
 
 declare global {
   interface Window {
@@ -25,6 +25,7 @@ back.title = `Back  ${displayKeys('CmdOrCtrl+[')}`;
 forward.title = `Forward  ${displayKeys('CmdOrCtrl+]')}`;
 copy.title = `Copy link  ${displayKeys('CmdOrCtrl+Shift+C')}`;
 showKeys();
+document.documentElement.classList.toggle('windows', IS_WINDOWS);
 
 let state: FlechinhaState | undefined;
 let editing = false;
@@ -153,7 +154,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (editing && state?.url) return input.blur();
     api.close();
-  } else if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+  } else if (primaryModifier(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
     e.preventDefault();
     if (state?.url) api.openInFlecha();
   }

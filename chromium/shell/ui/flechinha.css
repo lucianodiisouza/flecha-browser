@@ -64,10 +64,23 @@ body {
   flex: none;
 }
 
-/* In fullscreen the traffic lights aren't in the toolbar (patch 0039). */
+/* On Windows the window controls are at the right, over the toolbar (patch 0071). */
+.windows .traffic-lights {
+  display: none;
+}
+
+.windows #toolbar {
+  padding-right: 150px;
+}
+
+/* In fullscreen the window controls aren't in the toolbar (patches 0039 and 0071). */
 @media (display-mode: fullscreen) {
   .traffic-lights {
     display: none;
+  }
+
+  .windows #toolbar {
+    padding-right: 8px;
   }
 }
 
