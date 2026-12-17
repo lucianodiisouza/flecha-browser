@@ -17,6 +17,7 @@ git checkout -- chrome/app/theme/chromium
 
 cp "$here/branding/BRANDING" "$theme/BRANDING"
 cp "$here/branding/mac/app.icns" "$here/branding/mac/Assets.car" "$theme/mac/"
+cp "$here/branding/win/chromium.ico" "$theme/win/"
 for png in "$here"/branding/logo/*.png; do cp "$png" "$theme/"; done
 
 for p in "$here"/patches/*.patch; do

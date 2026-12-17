@@ -4,11 +4,11 @@ Thanks for looking. Flecha is a young project with a strong opinion about how it
 
 ## Reporting bugs
 
-Open an issue with: what you did, what you expected, what happened, your macOS version and the Flecha version. A screenshot or a short screen recording helps a lot for anything visual. For a crash, say what the page or action was.
+Open an issue with: what you did, what you expected, what happened, your macOS or Windows version and the Flecha version. A screenshot or a short screen recording helps a lot for anything visual. For a crash, say what the page or action was.
 
 ## Setup
 
-You need macOS on Apple Silicon, Node 22.5 or newer, and for native changes a Chromium checkout. [README.md](README.md#build-from-source) has the full list.
+You need macOS on Apple Silicon or Windows 11, Node 22.5 or newer, and for native changes a Chromium checkout. [README.md](README.md#build-from-source) has the full list.
 
 ```bash
 npm ci
@@ -35,6 +35,8 @@ chromium/scripts/run.sh                # relaunch the dev build with the new she
 5. Build with `chromium/scripts/build.sh` and try it.
 
 Keep a patch small and about one thing. Put a comment at the top of new files, and `// Flecha:` comments at the edits inside Chromium's files, saying why. New code goes in new files where possible, so Chromium upgrades hurt less. Packaging patches are numbered from 0050.
+
+There is one patch set for every platform. Put platform code behind `BUILDFLAG(IS_MAC)` or `BUILDFLAG(IS_WIN)`, and code for one platform only in new files. A macOS change doesn't have to be built on Windows first; the Windows build catches up afterwards.
 
 ## Style
 
