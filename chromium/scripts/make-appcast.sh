@@ -11,7 +11,8 @@
 #
 # The second one takes the installer build-release-windows.sh made, copied to this Mac, where
 # the key is: the feed for WinSparkle (patch 0073) is the same kind of file, signed with the
-# same key, but generate_appcast doesn't take an .exe, so windows-appcast.py writes it.
+# same key, but generate_appcast doesn't take an .exe, so windows-appcast.py writes it. Its
+# release notes are HTML only, Flecha-<version>.html in <folder>.
 #
 # The folder ($FLECHA_RELEASE_DIR/appcast by default, next to the dmg) keeps the dmgs of
 # earlier releases, for generate_appcast to make delta updates from. The feed lists only

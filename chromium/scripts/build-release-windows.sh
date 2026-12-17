@@ -38,6 +38,11 @@ if [ "$flecha_os" != windows ]; then
   echo "error: this builds the Windows release; on a Mac use build-release.sh" >&2
   exit 1
 fi
+if [ "$FLECHA_ARCH" != windows-x64 ]; then
+  # Another CPU's feed would offer this app a Mac release.
+  echo "error: FLECHA_ARCH must be windows-x64 here, not $FLECHA_ARCH" >&2
+  exit 1
+fi
 out="$release_out"
 release="${FLECHA_RELEASE_DIR:-$out/flecha-release}"
 
