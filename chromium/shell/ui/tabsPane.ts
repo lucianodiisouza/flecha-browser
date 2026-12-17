@@ -1,6 +1,7 @@
 import type { PinnedNode, TabPlacement, TabsEdit, TabsView } from '../../shared/types';
 import type { IconName } from './icons.js';
 import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
+import { primaryModifier } from '../lib/shortcuts';
 import { shownSpaceColor } from '../lib/spaceTint';
 
 /**
@@ -491,12 +492,12 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     selectionCount.textContent = folder ? '1 folder' : plural(tabs, 'tab');
   }
 
-  function select(key: string, e: { metaKey?: boolean; shiftKey?: boolean }) {
+  function select(key: string, e: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) {
     const isTab = key.startsWith('t:');
     if (isTab && e.shiftKey && anchor?.startsWith('t:')) {
       const [a, b] = [order.indexOf(anchor), order.indexOf(key)].sort((x, y) => x - y);
       selected = new Set(order.slice(a, b + 1).filter((k) => k.startsWith('t:')));
-    } else if (isTab && e.metaKey) {
+    } else if (isTab && primaryModifier(e)) {
       if (selectedFolder()) selected.clear();
       if (selected.has(key)) selected.delete(key);
       else selected.add(key);
@@ -540,7 +541,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     if (target.closest('button, input')) return;
     const row = target.closest<HTMLElement>('.tm-row[data-key]');
     if (row) select(row.dataset.key!, e);
-    else if (!e.metaKey && !e.shiftKey) clearSelection();
+    else if (!primaryModifier(e) && !e.shiftKey) clearSelection();
   });
 
   tree.addEventListener('dblclick', (e) => {
@@ -596,14 +597,14 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
 
   document.addEventListener('keydown', (e) => {
     if (pane.hidden || editing || spaceEditor) return;
-    if (e.metaKey && e.key === 'f') {
+    if (primaryModifier(e) && e.key === 'f') {
       e.preventDefault();
       search.focus();
       search.select();
       return;
     }
     if ((e.target as HTMLElement).closest('input, textarea, select')) return;
-    if (e.metaKey && e.key === 'a') {
+    if (primaryModifier(e) && e.key === 'a') {
       e.preventDefault();
       selected = new Set(order.filter((k) => k.startsWith('t:')));
       updateSelection();

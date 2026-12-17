@@ -8,6 +8,7 @@ import { SpaceSwipe } from './spaceSwipe.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
 declare global {
@@ -512,6 +513,9 @@ function tabTitle(tab: TabInfo) {
   return tab.customTitle || tab.title || host(tab.url);
 }
 
+/** The system's emoji picker, which takes typing in any text field; Linux has no common key for one. */
+const EMOJI_HINT = IS_MAC ? 'Type an emoji, or press ⌃⌘Space to pick one' : IS_WINDOWS ? 'Type an emoji, or press Win+. to pick one' : 'Type an emoji';
+
 /** Inline rename of a tab row, started from the tab's context menu. */
 function renameTab(tabId: string) {
   // "Change Icon…" on a folder: type an emoji, or pick one with ⌃⌘Space.
@@ -521,7 +525,7 @@ function renameTab(tabId: string) {
     if (!slot) return;
     slot.replaceChildren();
     slot.classList.add('folder-emoji');
-    showFlash('Type an emoji, or press ⌃⌘Space to pick one');
+    showFlash(EMOJI_HINT);
     return editInline(slot, '', (emoji) => api.setFolderEmoji(folderId, emoji));
   }
   // "Change Icon…" on a pinned tab: the same, in place of the site's icon.
@@ -531,7 +535,7 @@ function renameTab(tabId: string) {
     if (!current) return;
     const slot = h('span', { class: 'favicon tab-emoji' }) as HTMLElement;
     current.replaceWith(slot);
-    showFlash('Type an emoji, or press ⌃⌘Space to pick one');
+    showFlash(EMOJI_HINT);
     return editInline(slot, '', (emoji) => api.setTabEmoji(id, emoji));
   }
   const folderName = document.querySelector<HTMLElement>(`.row[data-folder-id="${CSS.escape(tabId)}"] .folder-name`);

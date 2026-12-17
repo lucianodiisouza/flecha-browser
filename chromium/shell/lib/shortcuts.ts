@@ -1,5 +1,9 @@
 import type { BrowserState, ShortcutInfo } from '../../shared/types';
 
+/** macOS shows keys as symbols (⌥⌘T); Linux and Windows spell them out (Ctrl+Alt+T). */
+export const IS_MAC = navigator.userAgent.includes('Mac');
+export const IS_WINDOWS = navigator.userAgent.includes('Windows');
+
 /**
  * Every command with a keyboard shortcut. Menus, tooltips and Settings all read keys from
  * here, so a shortcut you record in Settings changes everywhere at once. Keys are Electron
@@ -16,8 +20,9 @@ export const SHORTCUTS = [
   { id: 'toggleSidebar', group: 'Getting around', label: 'Show or hide the sidebar', keys: 'CmdOrCtrl+S' },
   { id: 'settings', group: 'Getting around', label: 'Settings', keys: 'CmdOrCtrl+,' },
   // Cmd, not CmdOrCtrl: these are the keys macOS has for it, and Ctrl+` stays free on Linux.
-  { id: 'nextWindow', group: 'Getting around', label: 'Next window', keys: 'Cmd+`' },
-  { id: 'previousWindow', group: 'Getting around', label: 'Previous window', keys: 'Cmd+Shift+`' },
+  // None on Windows, which keeps the Windows key to itself; you can record your own.
+  { id: 'nextWindow', group: 'Getting around', label: 'Next window', keys: IS_WINDOWS ? '' : 'Cmd+`' },
+  { id: 'previousWindow', group: 'Getting around', label: 'Previous window', keys: IS_WINDOWS ? '' : 'Cmd+Shift+`' },
   { id: 'newFlechinha', group: 'Tabs', label: 'New Flechinha window', keys: 'Alt+CmdOrCtrl+N' },
   { id: 'closeTab', group: 'Tabs', label: 'Close tab', keys: 'CmdOrCtrl+W' },
   { id: 'reopenTab', group: 'Tabs', label: 'Reopen closed tab', keys: 'CmdOrCtrl+Shift+T' },
@@ -33,7 +38,8 @@ export const SHORTCUTS = [
   { id: 'screenshot', group: 'Tabs', label: 'Copy screenshot', keys: 'CmdOrCtrl+Shift+2' },
   { id: 'nextSpace', group: 'Spaces', label: 'Next Space', keys: 'Alt+CmdOrCtrl+Right' },
   { id: 'previousSpace', group: 'Spaces', label: 'Previous Space', keys: 'Alt+CmdOrCtrl+Left' },
-  { id: 'newSpace', group: 'Spaces', label: 'New Space', keys: 'Ctrl+Shift+N' },
+  // Off macOS, Ctrl+Shift+N is the new incognito window's.
+  { id: 'newSpace', group: 'Spaces', label: 'New Space', keys: IS_MAC ? 'Ctrl+Shift+N' : 'Alt+CmdOrCtrl+Shift+N' },
   { id: 'splitNew', group: 'Split & Peek', label: 'Split with a new tab', keys: 'Ctrl+Shift+=' },
   { id: 'exitSplit', group: 'Split & Peek', label: 'Exit split view', keys: 'Ctrl+Shift+-' },
   { id: 'openPeekAsTab', group: 'Split & Peek', label: 'Open Peek as a tab', keys: 'CmdOrCtrl+O' },
@@ -50,9 +56,7 @@ export const SHORTCUTS = [
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
 
-/** macOS shows keys as symbols (⌥⌘T); Linux spells them out (Ctrl+Alt+T). */
-export const IS_MAC = navigator.userAgent.includes('Mac');
-/** The modifier that picks a Space by number: Ctrl+1 on Linux is already the tab's. */
+/** The modifier that picks a Space by number: Ctrl+1 on Linux and Windows is already the tab's. */
 export const SPACE_MODIFIER = IS_MAC ? 'Ctrl' : 'Alt';
 
 /** Shortcuts that are a family of keys (⌘1…⌘9) and can't be recorded as one. */
@@ -73,11 +77,12 @@ export function isShortcutId(id: string): id is ShortcutId {
   return SHORTCUTS.some((s) => s.id === id);
 }
 
-/** Two accelerators that press the same keys ("CmdOrCtrl+T" and "Cmd+T") compare equal. */
+/** Two accelerators that press the same keys ("CmdOrCtrl+T" and, on macOS, "Cmd+T") compare equal. */
 export function sameKeys(a: string, b: string) {
   const norm = (keys: string) =>
     keys
-      .replace(/CmdOrCtrl|CommandOrControl|Command/g, 'Cmd')
+      .replace(/CmdOrCtrl|CommandOrControl/g, IS_MAC ? 'Cmd' : 'Ctrl')
+      .replace(/Command/g, 'Cmd')
       .replace(/Option/g, 'Alt')
       .replace(/Control/g, 'Ctrl')
       .split('+')
@@ -87,7 +92,7 @@ export function sameKeys(a: string, b: string) {
   return norm(a) === norm(b);
 }
 
-/** "Alt+CmdOrCtrl+Shift+T" → "⌥⇧⌘T" on macOS, "Ctrl+Alt+Shift+T" on Linux. */
+/** "Alt+CmdOrCtrl+Shift+T" → "⌥⇧⌘T" on macOS, "Ctrl+Alt+Shift+T" on Linux and Windows. */
 export function displayKeys(keys: string | undefined) {
   if (!keys) return '';
   const parts = keys.split('+');
@@ -96,7 +101,7 @@ export function displayKeys(keys: string | undefined) {
   );
   const key = parts[parts.length - 1];
   if (!IS_MAC) {
-    const named = ['Ctrl', 'Alt', 'Shift', 'Cmd'].filter((m) => mods.has(m)).map((m) => (m === 'Cmd' ? 'Super' : m));
+    const named = ['Ctrl', 'Alt', 'Shift', 'Cmd'].filter((m) => mods.has(m)).map((m) => (m === 'Cmd' ? (IS_WINDOWS ? 'Win' : 'Super') : m));
     const keyName = ({ Escape: 'Esc', CmdOrCtrl: 'Ctrl', CommandOrControl: 'Ctrl' } as Record<string, string>)[key] ?? (key.length === 1 ? key.toUpperCase() : key);
     return [...named, keyName].join('+');
   }
@@ -121,8 +126,13 @@ export function shortcutHints(state: BrowserState): Record<string, string> {
   return { ...Object.fromEntries(SHORTCUTS.map((s) => [s.id, displayKeys(keysFor(state, s.id))])), selectSpace: displayKeys(`${SPACE_MODIFIER}+1`) };
 }
 
-/** Pages keep macOS key caps in their HTML; on Linux each `<kbd data-keys="Alt+CmdOrCtrl+B">` is rewritten. */
+/** Pages keep macOS key caps in their HTML; elsewhere each `<kbd data-keys="Alt+CmdOrCtrl+B">` is rewritten. */
 export function showKeys() {
   if (IS_MAC) return;
   for (const el of document.querySelectorAll<HTMLElement>('[data-keys]')) el.textContent = displayKeys(el.dataset.keys);
+}
+
+/** Whether ⌘ (Ctrl on Linux and Windows) is down: the modifier of CmdOrCtrl shortcuts and of picking several rows. */
+export function primaryModifier(e: { metaKey?: boolean; ctrlKey?: boolean }) {
+  return !!(IS_MAC ? e.metaKey : e.ctrlKey);
 }

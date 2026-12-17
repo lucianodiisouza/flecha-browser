@@ -2,7 +2,7 @@ import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, 
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupTabsPane } from './tabsPane.js';
-import { IS_MAC } from '../lib/shortcuts';
+import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { spaceTint } from '../lib/spaceTint';
 import { askDialog } from '../settingsUi';
 
@@ -455,7 +455,7 @@ api.onKey(async (key) => {
   if (key.code === 'Escape' && !key.shift && !key.control && !key.alt && !key.meta) return startRecording(undefined);
   const removing = (key.code === 'Backspace' || key.code === 'Delete') && !key.shift && !key.control && !key.alt && !key.meta;
   const keys = removing ? null : acceleratorFor(key);
-  if (keys === undefined) return showNotice(`Use at least one of ${IS_MAC ? '⌘ ⌃ ⌥' : 'Ctrl, Alt or Super'} with a key, or a function key.`);
+  if (keys === undefined) return showNotice(`Use at least one of ${IS_MAC ? '⌘ ⌃ ⌥' : `Ctrl, Alt or ${IS_WINDOWS ? 'Win' : 'Super'}`} with a key, or a function key.`);
   await startRecording(undefined);
   applyShortcuts(await api.set({ shortcut: { id, keys } }));
 });
