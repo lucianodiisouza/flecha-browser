@@ -91,6 +91,7 @@ export function registerNative(ctx: NativeContext) {
   registerFlechinha(ctx);
   registerPeek(ctx);
   registerAutoPictureInPicture(ctx);
+  registerDownloads(ctx);
   registerDevToolsAndDefaultBrowser();
   registerMenus(ctx);
   resolveCtx(ctx);
@@ -294,6 +295,35 @@ function registerAutoPictureInPicture(ctx: NativeContext) {
   apply();
   ctx.store.onChange(apply);
 }
+
+/**
+ * Settings -> Downloads (patch 0074): the folder shown is Chromium's own, read at start and
+ * after choosing one; "Ask where to save each file" sets Chromium's pref, as autoPictureInPicture does.
+ */
+function registerDownloads(ctx: NativeContext) {
+  // One folder for the profile, incognito included: the regular shell's.
+  if (!has('getDownloadsFolder') || incognito) return;
+  void chrome.flechaPrivate.getDownloadsFolder().then((folder) => {
+    if (folder !== ctx.store.state.downloadsFolder) ctx.store.setDownloads({ folder });
+  });
+  let sent: boolean | undefined;
+  const apply = () => {
+    const ask = !!ctx.store.state.askWhereToSave;
+    if (ask === sent) return;
+    sent = ask;
+    void chrome.flechaPrivate.setPromptForDownload(ask);
+  };
+  apply();
+  ctx.store.onChange(apply);
+}
+
+/** Opens the system's folder picker; a chosen folder becomes the downloads folder (patch 0074). */
+export const chooseDownloadsFolder = has('chooseDownloadsFolder')
+  ? async (store: Store) => {
+      const folder = await chrome.flechaPrivate.chooseDownloadsFolder();
+      if (folder) store.setDownloads({ folder });
+    }
+  : undefined;
 
 /**
  * Hub commands openPeek(url), closePeek(), promotePeek() (the shell then adopts the new tab

@@ -85,8 +85,6 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Light, dark or system theme; Flecha's shortcuts can be re-recorded in Settings (except a few Chromium keeps, like ⌘T and ⌘W) (⌘/ lists them)
 - Settings (⌘,): importing from other browsers, search engine (Google, DuckDuckGo, Bing, Brave, Kagi, Ecosia), ad blocking, default browser, Peek behaviour, shortcuts, environments
 
-Not there yet in the Chromium build: choosing the downloads folder from Settings.
-
 ### Netflix, Disney+ and other DRM sites
 
 Flecha doesn't include Widevine, the DRM that Netflix, Disney+, Prime Video, Max, Hulu, Apple TV+, Spotify's web player and other streaming services require. Google only licenses Widevine to browsers that pay for a certification (VMP), and Flecha is free and open source with no paid parts. On those sites the sidebar says so once and offers to open the page in Safari. Everything else plays as in Chrome, including YouTube, Twitch and H.264/AAC video such as X's.
@@ -185,7 +183,6 @@ flowchart LR
 Flecha is early software, used daily by its author. Next:
 
 - Resizable split divider and 3 to 4 pane splits
-- Choosing the downloads folder in the Chromium build
 
 ## Contributing
 

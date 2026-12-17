@@ -8,8 +8,8 @@
  * background going to sleep). Clearing erases finished downloads from Chromium's list; the
  * files stay on disk, as in Electron.
  *
- * TODO(chromium): Settings' download folder and "ask where to save" are Chromium prefs
- * (download.default_directory, download.prompt_for_download), which an extension can't set.
+ * Settings' download folder and "ask where to save" are Chromium prefs, set through
+ * flechaPrivate (native.ts registerDownloads, patch 0074).
  */
 import type { DownloadInfo } from '../shared/types';
 import { broadcast, handle, onConnect } from './hub';
