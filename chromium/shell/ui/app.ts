@@ -128,6 +128,9 @@ function showSidebarMode(mode: UiState['sidebarMode']) {
   }
 }
 
+/** The Space the row of Spaces last scrolled to (revealActiveSpace). */
+let revealedSpaceId: string | undefined;
+
 function render(s: UiState) {
   state = s;
   const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
@@ -209,6 +212,11 @@ function render(s: UiState) {
       return reorderable(dot, SPACE_DRAG, sp.id, api.moveSpace);
     }),
   );
+  if (space.id !== revealedSpaceId) {
+    revealedSpaceId = space.id;
+    revealActiveSpace();
+  }
+  markMoreSpaces();
 
   if (!palette.hidden) updatePalette();
   if (!spaceEditor.hidden) renderSpaceEditor();
@@ -1009,6 +1017,37 @@ document.addEventListener('mousedown', (e) => {
   if (!sitePanel.hidden && !sitePanel.contains(target) && !$('btn-site').contains(target)) toggleSitePanel(false);
 });
 document.addEventListener('keydown', (e) => e.key === 'Escape' && !sitePanel.hidden && toggleSitePanel(false));
+// A row of Spaces wider than the footer scrolls: the Space you switch to comes into view,
+// a mouse wheel scrolls it sideways, and data-more fades the edge that has more.
+function revealActiveSpace() {
+  const row = $('spaces');
+  const dot = row.querySelector<HTMLElement>('.space-dot.active');
+  if (!dot) return;
+  const r = row.getBoundingClientRect();
+  const d = dot.getBoundingClientRect();
+  if (d.left < r.left) row.scrollLeft -= r.left - d.left + 20;
+  else if (d.right > r.right) row.scrollLeft += d.right - r.right + 20;
+}
+function markMoreSpaces() {
+  const row = $('spaces');
+  const start = row.scrollLeft > 1;
+  const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+  if (start || end) row.dataset.more = start && end ? 'both' : start ? 'start' : 'end';
+  else delete row.dataset.more;
+}
+$('spaces').addEventListener('scroll', markMoreSpaces, { passive: true });
+$('spaces').addEventListener(
+  'wheel',
+  (e) => {
+    const row = e.currentTarget as HTMLElement;
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth) return;
+    e.preventDefault();
+    row.scrollLeft += e.deltaY;
+  },
+  { passive: false },
+);
+new ResizeObserver(markMoreSpaces).observe($('spaces'));
+
 // Scrolling sideways over the sidebar (a trackpad swipe, a mouse's thumb wheel) changes
 // Space, one per swipe (spaceSwipe.ts says how a swipe ends).
 const spaceSwipe = new SpaceSwipe();

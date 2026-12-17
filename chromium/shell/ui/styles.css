@@ -1160,17 +1160,40 @@ footer {
   padding-top: var(--space-1);
 }
 
+footer > .icon-button {
+  flex: none;
+}
+
+/* Many Spaces: the other Spaces narrow until nine fit (the active one keeps its size), and
+   past that the row scrolls, fading at the edge that has more (app.ts sets data-more). */
 #spaces {
   flex: 1;
+  min-width: 0;
   display: flex;
-  justify-content: center;
-  gap: 2px;
+  justify-content: safe center;
+  gap: 1px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+#spaces[data-more='end'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+
+#spaces[data-more='start'] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent);
+}
+
+#spaces[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
 }
 
 .space-dot {
   display: grid;
   place-items: center;
-  width: 28px;
+  flex: 0 1 28px;
+  min-width: 16px;
   height: 28px;
   border-radius: var(--radius-sm);
   opacity: 0.6;
@@ -1190,6 +1213,7 @@ footer {
 }
 
 .space-dot.active {
+  flex-shrink: 0;
   opacity: 1;
   background: var(--fill-active);
   box-shadow: var(--shadow-row);
