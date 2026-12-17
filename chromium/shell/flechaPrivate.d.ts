@@ -304,6 +304,15 @@ declare namespace chrome.flechaPrivate {
    * (patch 0067): the default of Chromium's automatic Picture-in-Picture content setting.
    */
   function setAutoPictureInPicture(enabled: boolean): Promise<void>;
+  /**
+   * The downloads folder (patch 0074): Chromium's download.default_directory, or the system
+   * Downloads folder while unset. chooseDownloadsFolder opens the system's folder picker and
+   * resolves with the chosen folder, now the downloads folder, or undefined when cancelled.
+   */
+  function getDownloadsFolder(): Promise<string>;
+  function chooseDownloadsFolder(): Promise<string | undefined>;
+  /** Whether Chromium asks where to save each download (download.prompt_for_download). */
+  function setPromptForDownload(enabled: boolean): Promise<void>;
   /** Keeps a window above other apps' windows (Stay On Top), or not (patch 0045): a Flecha window, or any other of this profile by id (the Settings popup). */
   function setAlwaysOnTop(onTop: boolean, windowId?: number): Promise<void>;
   /**

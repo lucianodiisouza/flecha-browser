@@ -24,7 +24,7 @@ import { SiteIcons } from './siteIcons';
 import { registerFeatures, type Features } from './features';
 import { registerDrmSites } from './features/drmSites';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
-import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
+import { chooseDownloadsFolder, defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // On the first turn too, for the magnet link or the finished .torrent file that woke the background.
@@ -2239,6 +2239,7 @@ async function start() {
       await call('makeDefaultBrowser');
       await refreshDefaultBrowser();
     },
+    chooseDownloadsFolder: chooseDownloadsFolder?.bind(undefined, store),
     reopen: (address) => void openTab(address),
     openFullDiskAccess: async () => {
       if (!nativeHost) throw new Error('Flecha’s helper isn’t running');

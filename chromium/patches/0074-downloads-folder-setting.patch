@@ -1,0 +1,202 @@
+--- a/chrome/browser/extensions/api/flecha_private/BUILD.gn
++++ b/chrome/browser/extensions/api/flecha_private/BUILD.gn
+@@ -23,6 +23,7 @@
+     "//base",
+     "//chrome/browser/content_settings:content_settings_factory",
+     "//components/content_settings/core/browser",
++    "//components/prefs",
+     "//chrome/browser/flecha:flecha_frame_host",
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/themes",
+@@ -32,5 +33,6 @@
+     "//skia",
+     "//ui/base",
+     "//ui/gfx",
++    "//ui/shell_dialogs",
+   ]
+ }
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+@@ -49,6 +49,11 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/content_settings/core/browser/host_content_settings_map.h"
++#include "chrome/browser/download/download_prefs.h"
++#include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
++#include "chrome/common/pref_names.h"
++#include "components/prefs/pref_service.h"
++#include "ui/shell_dialogs/selected_file_info.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "chrome/common/extensions/api/flecha_private.h"
+ #include "content/public/browser/web_contents.h"
+@@ -628,6 +633,81 @@
+   return RespondNow(NoArguments());
+ }
+ 
++ExtensionFunction::ResponseAction
++FlechaPrivateGetDownloadsFolderFunction::Run() {
++  Profile* profile =
++      Profile::FromBrowserContext(browser_context())->GetOriginalProfile();
++  return RespondNow(WithArguments(
++      DownloadPrefs::FromBrowserContext(profile)->DownloadPath().AsUTF8Unsafe()));
++}
++
++FlechaPrivateChooseDownloadsFolderFunction::
++    ~FlechaPrivateChooseDownloadsFolderFunction() {
++  if (dialog_) {
++    dialog_->ListenerDestroyed();
++  }
++}
++
++ExtensionFunction::ResponseAction
++FlechaPrivateChooseDownloadsFolderFunction::Run() {
++  Profile* profile =
++      Profile::FromBrowserContext(browser_context())->GetOriginalProfile();
++  // Over the profile's last active window: the picker is modal to it, as
++  // Settings' Change… button is (Settings is a tab in that window).
++  gfx::NativeWindow owner = gfx::NativeWindow();
++  BrowserWindowInterface* last =
++      GetLastActiveBrowserWindowInterfaceWithAnyProfile();
++  if (last && last->GetProfile()->GetOriginalProfile() == profile &&
++      last->GetWindow()) {
++    owner = last->GetWindow()->GetNativeWindow();
++  }
++  dialog_ = ui::SelectFileDialog::Create(
++      this, std::make_unique<ChromeSelectFilePolicy>(nullptr));
++  ui::SelectFileDialog::FileTypeInfo info;
++  info.allowed_paths = ui::SelectFileDialog::FileTypeInfo::NATIVE_PATH;
++  // Kept alive until the picker answers (FileSelected or FileSelectionCanceled).
++  AddRef();
++  dialog_->SelectFile(ui::SelectFileDialog::SELECT_FOLDER,
++                      u"Choose the downloads folder",
++                      DownloadPrefs::FromBrowserContext(profile)->DownloadPath(),
++                      &info, 0, base::FilePath::StringType(), owner);
++  return RespondLater();
++}
++
++void FlechaPrivateChooseDownloadsFolderFunction::FileSelected(
++    const ui::SelectedFileInfo& file,
++    int index) {
++  dialog_ = nullptr;
++  // The profile may be gone if the browser quit with the picker open.
++  if (!browser_context()) {
++    Respond(NoArguments());
++  } else {
++    Profile* profile =
++        Profile::FromBrowserContext(browser_context())->GetOriginalProfile();
++    DownloadPrefs::FromBrowserContext(profile)->SetDownloadPath(file.path());
++    Respond(WithArguments(
++        DownloadPrefs::FromBrowserContext(profile)->DownloadPath().AsUTF8Unsafe()));
++  }
++  Release();
++}
++
++void FlechaPrivateChooseDownloadsFolderFunction::FileSelectionCanceled() {
++  dialog_ = nullptr;
++  Respond(NoArguments());
++  Release();
++}
++
++ExtensionFunction::ResponseAction
++FlechaPrivateSetPromptForDownloadFunction::Run() {
++  auto params = flecha_private::SetPromptForDownload::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  Profile::FromBrowserContext(browser_context())
++      ->GetOriginalProfile()
++      ->GetPrefs()
++      ->SetBoolean(prefs::kPromptForDownload, params->enabled);
++  return RespondNow(NoArguments());
++}
++
+ ExtensionFunction::ResponseAction FlechaPrivateOpenDevToolsFunction::Run() {
+   auto params = flecha_private::OpenDevTools::Params::Create(args());
+   EXTENSION_FUNCTION_VALIDATE(params);
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.h
+@@ -5,7 +5,9 @@
+ #ifndef CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
+ #define CHROME_BROWSER_EXTENSIONS_API_FLECHA_PRIVATE_FLECHA_PRIVATE_API_H_
+ 
++#include "base/memory/scoped_refptr.h"
+ #include "extensions/browser/extension_function.h"
++#include "ui/shell_dialogs/select_file_dialog.h"
+ 
+ class GURL;
+ class Profile;
+@@ -179,6 +181,42 @@
+   ResponseAction Run() override;
+ };
+ 
++class FlechaPrivateGetDownloadsFolderFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.getDownloadsFolder", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateGetDownloadsFolderFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class FlechaPrivateChooseDownloadsFolderFunction
++    : public ExtensionFunction,
++      public ui::SelectFileDialogListener {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.chooseDownloadsFolder", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateChooseDownloadsFolderFunction() override;
++  ResponseAction Run() override;
++
++ private:
++  // ui::SelectFileDialogListener:
++  void FileSelected(const ui::SelectedFileInfo& file, int index) override;
++  void FileSelectionCanceled() override;
++
++  scoped_refptr<ui::SelectFileDialog> dialog_;
++};
++
++class FlechaPrivateSetPromptForDownloadFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("flechaPrivate.setPromptForDownload", UNKNOWN)
++
++ protected:
++  ~FlechaPrivateSetPromptForDownloadFunction() override = default;
++  ResponseAction Run() override;
++};
++
+ class FlechaPrivateOpenDevToolsFunction : public ExtensionFunction {
+  public:
+   DECLARE_EXTENSION_FUNCTION("flechaPrivate.openDevTools", UNKNOWN)
+--- a/chrome/common/extensions/api/flecha_private.idl
++++ b/chrome/common/extensions/api/flecha_private.idl
+@@ -51,6 +51,8 @@
+   };
+ 
+   callback DoneCallback = void();
++  callback PathCallback = void(DOMString path);
++  callback OptionalPathCallback = void(optional DOMString path);
+   callback WindowIdCallback = void(long windowId);
+   callback RejectedCallback = void(DOMString[] rejected);
+   callback TabIdCallback = void(long tabId);
+@@ -290,6 +292,22 @@
+         boolean enabled,
+         optional DoneCallback callback);
+ 
++    // Flecha: the folder downloads go to (Chromium's download.default_directory,
++    // or the system Downloads folder while unset).
++    static void getDownloadsFolder(PathCallback callback);
++
++    // Opens the system's folder picker over the profile's last active window.
++    // A chosen folder becomes the downloads folder (and Save As's starting
++    // folder), as in chrome://settings; resolves with it, or with nothing when
++    // the picker is cancelled.
++    static void chooseDownloadsFolder(OptionalPathCallback callback);
++
++    // Whether Chromium asks where to save each download
++    // (download.prompt_for_download).
++    static void setPromptForDownload(
++        boolean enabled,
++        optional DoneCallback callback);
++
+     // Opens Developer Tools for a tab, docked or in their own window as last
+     // time.
+     static void openDevTools(

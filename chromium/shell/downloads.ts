@@ -12,8 +12,8 @@
  * dangerous kind. chrome.downloads can't give that yes (acceptDanger refuses the http ones), only
  * a click in chrome://downloads can, so Keep goes there and comes back once it's settled.
  *
- * TODO(chromium): Settings' download folder and "ask where to save" are Chromium prefs
- * (download.default_directory, download.prompt_for_download), which an extension can't set.
+ * Settings' download folder and "ask where to save" are Chromium prefs, set through
+ * flechaPrivate (native.ts registerDownloads, patch 0074).
  */
 import type { DownloadInfo } from '../shared/types';
 import { broadcast, callAs, caller, flashIn, handle, onConnect, run, windowOf } from './hub';
