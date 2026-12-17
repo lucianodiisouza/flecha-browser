@@ -1,0 +1,110 @@
+--- a/chrome/browser/flecha/BUILD.gn
++++ b/chrome/browser/flecha/BUILD.gn
+@@ -9,6 +9,7 @@ source_set("flecha_frame_host") {
+   sources = [
+     "flecha_accelerator.cc",
+     "flecha_accelerator.h",
++    "flecha_escape_key.h",
+     "flecha_frame_host.cc",
+     "flecha_frame_host.h",
+   ]
+@@ -19,4 +20,8 @@ source_set("flecha_frame_host") {
+     "//ui/gfx/geometry",
+   ]
+   deps = [ "//base" ]
++  if (is_mac) {
++    sources += [ "flecha_escape_key_mac.mm" ]
++    frameworks = [ "CoreGraphics.framework" ]
++  }
+ }
+--- /dev/null
++++ b/chrome/browser/flecha/flecha_escape_key.h
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_FLECHA_FLECHA_ESCAPE_KEY_H_
++#define CHROME_BROWSER_FLECHA_FLECHA_ESCAPE_KEY_H_
++
++#include "build/build_config.h"
++
++// Whether the Esc key is down right now, whichever view has the focus. Always
++// true off macOS, where the key events alone decide.
++#if BUILDFLAG(IS_MAC)
++bool IsFlechaEscapeKeyDown();
++#else
++inline bool IsFlechaEscapeKeyDown() {
++  return true;
++}
++#endif
++
++#endif  // CHROME_BROWSER_FLECHA_FLECHA_ESCAPE_KEY_H_
+--- /dev/null
++++ b/chrome/browser/flecha/flecha_escape_key_mac.mm
+@@ -0,0 +1,13 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/flecha/flecha_escape_key.h"
++
++#include <Carbon/Carbon.h>  // for <HIToolbox/Events.h>
++#include <CoreGraphics/CoreGraphics.h>
++
++bool IsFlechaEscapeKeyDown() {
++  return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,
++                               kVK_Escape);
++}
+--- a/chrome/browser/ui/exclusive_access/BUILD.gn
++++ b/chrome/browser/ui/exclusive_access/BUILD.gn
+@@ -43,6 +43,7 @@ source_set("exclusive_access") {
+   ]
+   deps = [
+     "//chrome/browser/app_mode",
++    "//chrome/browser/flecha:flecha_frame_host",
+     "//chrome/browser/history",
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/ui:ui_features",
+--- a/chrome/browser/ui/exclusive_access/exclusive_access_manager.cc
++++ b/chrome/browser/ui/exclusive_access/exclusive_access_manager.cc
+@@ -11,6 +11,7 @@
+ #include "base/metrics/histogram_functions.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/app_mode/app_mode_utils.h"
++#include "chrome/browser/flecha/flecha_escape_key.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
+ #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
+@@ -228,9 +229,15 @@ bool ExclusiveAccessManager::HandleUserKeyEvent(
+                          base::Unretained(this)));
+       show_exit_bubble_timer_.Start(
+           FROM_HERE, kShowExitBubbleTime,
+-          base::BindOnce(&ExclusiveAccessManager::UpdateBubble,
+-                         base::Unretained(this), base::NullCallback(),
+-                         /*force_update=*/true));
++          base::BindOnce(
++              [](ExclusiveAccessManager* manager) {
++                // Flecha: see HandleUserHeldEscape().
++                if (IsFlechaEscapeKeyDown()) {
++                  manager->UpdateBubble(base::NullCallback(),
++                                        /*force_update=*/true);
++                }
++              },
++              base::Unretained(this)));
+     }
+     // If the keyboard lock is enabled and requires press-and-hold Esc to exit,
+     // do not pass the event to other controllers. Returns false as we don't
+@@ -281,6 +288,12 @@ void ExclusiveAccessManager::ExitExclusiveAccess() {
+ }
+ 
+ void ExclusiveAccessManager::HandleUserHeldEscape() {
++  // Flecha: a tap isn't a hold. When Esc closes something and the focus moves
++  // (the command bar, to the page), the key goes up in a view that never saw
++  // it go down and drops it, so nothing stopped the timer.
++  if (!IsFlechaEscapeKeyDown()) {
++    return;
++  }
+   auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
+   const bool was_pointer_locked = pointer_lock_controller_.IsPointerLocked();
+   for (auto controller : exclusive_access_controllers_) {
