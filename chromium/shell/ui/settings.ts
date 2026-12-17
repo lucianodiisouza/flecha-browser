@@ -257,7 +257,7 @@ function textRow(text: string, error = false) {
 function renderBrowsers() {
   if (!browsers) return browserList.replaceChildren(textRow('Looking for your browsers…'));
   if (!browsers.length && hostError) return browserList.replaceChildren(textRow(hostError, true));
-  if (!browsers.length) return browserList.replaceChildren(textRow('No other browsers with bookmarks or history were found on this Mac.'));
+  if (!browsers.length) return browserList.replaceChildren(textRow('No other browsers with bookmarks or history were found on this computer.'));
   browserList.replaceChildren(
     ...browsers.map((b) => {
       const done = imported.get(b.id);
