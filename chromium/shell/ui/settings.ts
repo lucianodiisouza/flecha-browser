@@ -499,7 +499,8 @@ function flashLabel(button: HTMLButtonElement, text: string) {
   // A second click while it still says so mustn't take that for the button's own label.
   const label = (button.dataset.label ??= button.textContent ?? '');
   button.textContent = text;
-  setTimeout(() => (button.textContent = label), 1200);
+  clearTimeout(Number(button.dataset.timer));
+  button.dataset.timer = String(setTimeout(() => (button.textContent = label), 1200));
 }
 
 async function copied(button: HTMLButtonElement, text: string) {
