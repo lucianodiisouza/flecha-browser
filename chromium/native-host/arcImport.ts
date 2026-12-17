@@ -1,10 +1,9 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { ArcImport, ImportNode, ImportTab } from '../shared/importApply';
 
 /**
- * Reads Arc's local sidebar file (~/Library/Application Support/Arc/StorableSidebar.json).
+ * Reads Arc's local sidebar file, StorableSidebar.json in Arc's data folder
+ * (~/Library/Application Support/Arc on macOS; browserImport.ts finds it on Windows).
  *
  * Shape, as observed on disk: `sidebar.containers[n]` holds `spaces` and `items`, both
  * flat arrays alternating `"<id>", { ...object }`. Each space lists
@@ -61,12 +60,7 @@ function arcIcon(name: string | undefined) {
   return ARC_ICONS[base];
 }
 
-/** Electron's appData on macOS; spelled out so the native messaging host can read it without Electron. */
-export function arcSidebarPath() {
-  return path.join(os.homedir(), 'Library', 'Application Support', 'Arc', 'StorableSidebar.json');
-}
-
-export function readArcSidebar(file = arcSidebarPath()): ArcImport {
+export function readArcSidebar(file: string): ArcImport {
   return parseArcSidebar(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
 
