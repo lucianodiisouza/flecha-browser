@@ -1,0 +1,70 @@
+--- a/chrome/browser/extensions/api/messaging/launch_context_win.cc
++++ b/chrome/browser/extensions/api/messaging/launch_context_win.cc
+@@ -15,11 +15,13 @@
+ #include "base/containers/span.h"
+ #include "base/files/file.h"
+ #include "base/files/file_path.h"
++#include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
+ #include "base/location.h"
+ #include "base/logging.h"
+ #include "base/numerics/safe_conversions.h"
++#include "base/path_service.h"
+ #include "base/process/launch.h"
+ #include "base/process/process.h"
+ #include "base/strings/strcat.h"
+@@ -33,6 +35,7 @@
+ #include "build/branding_buildflags.h"
+ #include "chrome/browser/extensions/api/messaging/native_messaging_logging.h"
+ #include "chrome/browser/win/isolated_browser/isolated_browser_support.h"
++#include "chrome/common/chrome_paths.h"
+ #include "crypto/random.h"
+ #include "net/base/file_stream.h"
+ #include "net/base/net_errors.h"
+@@ -89,6 +92,32 @@
+   return GetManifestPathWithFlags(root_key, KEY_WOW64_32KEY, host_name,
+                                   result) ||
+          GetManifestPathWithFlags(root_key, KEY_WOW64_64KEY, host_name, result);
++}
++
++// Flecha: finds a manifest by its file, as on macOS and Linux, before the
++// registry. A release app carries its host in resources/native-host, with a
++// manifest whose path is relative to it, so there is nothing to register, to
++// repair when the app moves or to clean up after it. A dev build's manifest is
++// in its own user data dir (chromium/scripts/install-native-host.sh), so it
++// can't take over another Flecha's host through a registry key they share.
++base::FilePath FindManifestFile(const std::wstring& host_name,
++                                bool allow_user_level_hosts) {
++  const std::wstring file_name = host_name + L".json";
++  base::FilePath dir;
++  if (base::PathService::Get(chrome::DIR_RESOURCES, &dir)) {
++    base::FilePath path = dir.Append(L"native-host").Append(file_name);
++    if (base::PathExists(path)) {
++      return path;
++    }
++  }
++  if (allow_user_level_hosts &&
++      base::PathService::Get(chrome::DIR_USER_DATA, &dir)) {
++    base::FilePath path = dir.Append(L"NativeMessagingHosts").Append(file_name);
++    if (base::PathExists(path)) {
++      return path;
++    }
++  }
++  return base::FilePath();
+ }
+ 
+ // If the Host is an executable, we will invoke it directly to avoid problems
+@@ -185,6 +214,12 @@
+                                            std::string& error_message) {
+   std::wstring host_name_wide = base::UTF8ToWide(host_name);
+ 
++  base::FilePath manifest_file =
++      FindManifestFile(host_name_wide, allow_user_level_hosts);
++  if (!manifest_file.empty()) {
++    return manifest_file;
++  }
++
+   // If permitted, look in HKEY_CURRENT_USER first. If the manifest isn't found
+   // there, then try HKEY_LOCAL_MACHINE. https://crbug.com/40111968#comment7
+   std::wstring path_str;

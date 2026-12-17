@@ -25,13 +25,22 @@
 # and copies nothing and points the manifests at that one, for other profile folders or an
 # app built before patch 0054. Manifest paths must be absolute on macOS (launch_context.cc),
 # so run it again if the app moves.
+#
+# On Windows, run it from Git Bash. Flecha looks for the manifest in the same folder of the user
+# data dir there (patch 0070), %LOCALAPPDATA%\Flecha Browser\User Data unless --user-data-dir
+# says otherwise, and the launcher is a batch file. --app is for macOS.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 name="dev.oprimo.flecha.host"
 origin="chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/"
-# Flecha's own profile folder (patch 0001): ~/.config/flecha-browser on Linux.
+windows=""
+# Flecha's own profile folder (patches 0001 and 0069): ~/.config/flecha-browser on Linux.
 case "$(uname -s)" in
   Darwin) profile_dir="$HOME/Library/Application Support/Flecha Browser" ;;
+  MINGW* | MSYS*)
+    windows=1
+    profile_dir="$(cygpath -u "$LOCALAPPDATA")/Flecha Browser/User Data"
+    ;;
   *) profile_dir="${XDG_CONFIG_HOME:-$HOME/.config}/flecha-browser" ;;
 esac
 host_dir="${FLECHA_HOST_DIR:-$profile_dir/native-host}"
@@ -84,12 +93,21 @@ else
   (cd "$here/.." && "$node" chromium/native-host/build.mjs)
   mkdir -p "$host_dir"
   cp "$here/native-host/dist/flecha-host.cjs" "$host_dir/flecha-host.cjs"
-  launcher="$host_dir/flecha-host"
-  cat >"$launcher" <<EOF
+  if [ -n "$windows" ]; then
+    launcher="$host_dir/flecha-host.cmd"
+    # A % in a batch file is doubled to be itself. chcp: the paths here are written as UTF-8.
+    node_path="$(cygpath -w "$node")"
+    printf '@chcp 65001 >nul\r\n@"%s" "%%~dp0flecha-host.cjs" %%*\r\n' "${node_path//%/%%}" >"$launcher"
+    launcher="$(cygpath -w "$launcher")"
+    launcher="${launcher//\\/\\\\}" # for JSON
+  else
+    launcher="$host_dir/flecha-host"
+    cat >"$launcher" <<EOF
 #!/bin/sh
 exec "$node" "$host_dir/flecha-host.cjs" "\$@"
 EOF
-  chmod +x "$launcher"
+    chmod +x "$launcher"
+  fi
   echo "host in $host_dir"
 fi
 
