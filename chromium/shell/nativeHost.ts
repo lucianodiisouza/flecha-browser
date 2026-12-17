@@ -461,16 +461,20 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const installed = async () => (await chrome.management.get(id).catch(() => undefined)) !== undefined;
       if (await installed()) return text({ id, installed: true, note: 'Already installed' });
 
-      const tabId = ctx.tabs.open(`https://chromewebstore.google.com/detail/${id}`, true);
+      const tabId = ctx.tabs.open(`https://chromewebstore.google.com/detail/${id}`, false);
       showActivity(tabId, 'installing an extension');
       const chromeId = await ctx.tabs.chromeTab(tabId);
       if (chromeId === undefined) return fail('The Web Store page couldn’t be opened');
       try {
+        // The store enables its button only once the page is visible, which it isn't while
+        // another window covers Flecha's.
+        await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
         await settle(chromeId);
         let label = '';
         for (const deadline = Date.now() + 10000; Date.now() < deadline; await wait(300)) {
           label = String((await evaluate(chromeId, FIND_WEBSTORE_BUTTON).catch(() => '')) ?? '');
-          if (label) break;
+          // The button is also greyed out while the store loads, so "pending" has to last.
+          if (label && label !== 'pending') break;
         }
         if (label === 'installed') return text({ id, installed: true, note: 'Already installed' });
         if (!label) return fail(`The Web Store has no Add button for ${id}: it may have been taken down`);
@@ -498,6 +502,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
         return fail(`${id} isn’t installed yet: if Flecha shows “Add extension?”, confirm it there, then check with list_extensions`);
       } finally {
         if (await installed()) ctx.tabs.close(tabId);
+        else await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
       }
     },
     wait_for: async ({ tabId, selector, timeoutMs = 10000 }) => {
