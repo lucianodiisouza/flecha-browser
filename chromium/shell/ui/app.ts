@@ -128,7 +128,7 @@ function showSidebarMode(mode: UiState['sidebarMode']) {
   }
 }
 
-/** The Space the row of Spaces last scrolled to (revealActiveSpace). */
+/** The active Space and the Spaces' order the row last scrolled for (revealActiveSpace). */
 let revealedSpaceId: string | undefined;
 
 function render(s: UiState) {
@@ -212,8 +212,10 @@ function render(s: UiState) {
       return reorderable(dot, SPACE_DRAG, sp.id, api.moveSpace);
     }),
   );
-  if (space.id !== revealedSpaceId) {
-    revealedSpaceId = space.id;
+  // Switching Space or reordering them: the active one comes into view, clear of the fade.
+  const revealKey = `${space.id} ${s.spaces.map((sp) => sp.id).join(' ')}`;
+  if (revealKey !== revealedSpaceId) {
+    revealedSpaceId = revealKey;
     revealActiveSpace();
   }
   markMoreSpaces();
@@ -1025,8 +1027,9 @@ function revealActiveSpace() {
   if (!dot) return;
   const r = row.getBoundingClientRect();
   const d = dot.getBoundingClientRect();
-  if (d.left < r.left) row.scrollLeft -= r.left - d.left + 20;
-  else if (d.right > r.right) row.scrollLeft += d.right - r.right + 20;
+  // 20px: the fade at an edge that has more (styles.css #spaces[data-more]).
+  if (d.left < r.left + 20) row.scrollLeft -= r.left + 20 - d.left;
+  else if (d.right > r.right - 20) row.scrollLeft += d.right - (r.right - 20);
 }
 function markMoreSpaces() {
   const row = $('spaces');
