@@ -104,7 +104,7 @@ Browsers can't read other browsers' files or open a local port, so Flecha ships 
 
 You need:
 
-- macOS on Apple Silicon, with Xcode (and its command line tools)
+- macOS on Apple Silicon, with Xcode (and its command line tools), or Windows 11 on x64 (see [Windows](#windows))
 - [depot_tools](https://commondatastorage.googleapis.com/chrome-infra-docs/flat/depot_tools/docs/html/depot_tools_tutorial.html) on your `PATH`
 - a Chromium checkout at the version Flecha targets (160), with plenty of disk (100 GB or more) and several hours for a first build
 - Node 22.5 or newer (the native host uses `node:sqlite`) and `npm ci` at the repo root
@@ -124,6 +124,22 @@ npm run typecheck
 ```
 
 `apply.sh` is safe to run again: it first resets every file it touches. The dev build is a component build, so a change relinks one small library. `run.sh` loads the shell from `chromium/shell/dist` through `--flecha-shell-dir`, so UI work needs no Chromium build at all (`npm run shell:watch` rebuilds on save).
+
+### Windows
+
+There is no Windows release yet; the dev build is a work in progress ([#71](https://github.com/lucianodiisouza/flecha-browser/issues/71)).
+
+Follow Chromium's [Windows build instructions](https://chromium.googlesource.com/chromium/src/+/main/docs/windows_build_instructions.md) for Visual Studio, the Windows SDK and the checkout, on an NTFS volume. Then run the same scripts from Git Bash, which comes with [Git for Windows](https://git-scm.com/download/win):
+
+```bash
+export FLECHA_DISK=/d/flecha            # holds depot_tools/ and chromium/src; /c/flecha by default
+npm ci
+node chromium/shell/build.mjs
+chromium/scripts/build.sh               # builds out/Dev/chrome.exe
+chromium/scripts/run.sh
+```
+
+`out/Dev` needs its GN args once, before the first build: copy `chromium/build/dev.gn` to `out/Dev/args.gn` in the checkout and run `gn gen out/Dev` there. If you cloned this repo before it had a `.gitattributes`, clone it again: patches and scripts checked out with CRLF line endings don't work.
 
 ### Release
 

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Launches the dev build (out/Dev/Flecha.app, out/Dev/chrome on Linux) with its own profile.
+# Launches the dev build (out/Dev/Flecha.app, out/Dev/chrome on Linux,
+# out/Dev/chrome.exe on Windows) with its own profile.
 # The Flecha shell is a component extension (it can't be removed or turned off);
 # --flecha-shell-dir points it at chromium/shell/dist, so shell changes need no C++ build:
 # rebuild the shell (node chromium/shell/build.mjs) and relaunch. Extra arguments go to
@@ -20,7 +21,16 @@ mkdir -p "$profile"
 # the new shell runs. (Extension data, chrome.storage, lives elsewhere and stays.)
 rm -rf "$profile/Default/Service Worker"
 
-if [ "$flecha_os" = mac ]; then app="$src/out/Dev/Flecha.app/Contents/MacOS/Flecha"; else app="$src/out/Dev/chrome"; fi
+case "$flecha_os" in
+  mac) app="$src/out/Dev/Flecha.app/Contents/MacOS/Flecha" ;;
+  windows)
+    app="$src/out/Dev/chrome.exe"
+    # Chromium wants C:\… paths, and Git Bash leaves a path inside a --switch=… alone.
+    profile="$(cygpath -w "$profile")"
+    shell_dist="$(cygpath -w "$shell_dist")"
+    ;;
+  *) app="$src/out/Dev/chrome" ;;
+esac
 exec "$app" \
   --user-data-dir="$profile" \
   --flecha-shell-dir="$shell_dist" \
