@@ -1,6 +1,6 @@
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
-import { displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
+import { IS_WINDOWS, displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
 
 declare global {
   interface Window {
@@ -25,6 +25,7 @@ back.title = `Back  ${displayKeys('CmdOrCtrl+[')}`;
 forward.title = `Forward  ${displayKeys('CmdOrCtrl+]')}`;
 copy.title = `Copy link  ${displayKeys('CmdOrCtrl+Shift+C')}`;
 showKeys();
+document.documentElement.classList.toggle('windows', IS_WINDOWS);
 
 let state: FlechinhaState | undefined;
 let editing = false;

@@ -1,0 +1,339 @@
+--- a/chrome/browser/flecha/flecha_frame_host.h
++++ b/chrome/browser/flecha/flecha_frame_host.h
+@@ -13,6 +13,7 @@
+ #include <string>
+ #include <vector>
+ 
++#include "build/build_config.h"
+ #include "third_party/skia/include/core/SkColor.h"
+ #include "ui/base/accelerators/accelerator.h"
+ #include "ui/gfx/geometry/insets.h"
+@@ -51,6 +52,13 @@
+ inline constexpr int kFlechaTrafficLightsY = 18;
+ // The gap around the page area.
+ inline constexpr int kFlechaGap = 8;
++// The gap above it. On Windows the system's caption buttons (minimize, maximize
++// and close) sit there, at the window's top right corner.
++#if BUILDFLAG(IS_WIN)
++inline constexpr int kFlechaTopGap = 32;
++#else
++inline constexpr int kFlechaTopGap = kFlechaGap;
++#endif
+ // The corner radius of a Flecha window on macOS (measured).
+ inline constexpr float kFlechaWindowCornerRadius = 20;
+ // The page area's corner radius, concentric with the window's: it sits
+@@ -123,7 +131,7 @@
+                                kFlechaGap);
+     }
+     return gfx::Insets::TLBR(
+-        kFlechaGap,
++        fullscreen ? kFlechaGap : kFlechaTopGap,
+         sidebar == Sidebar::kDocked ? kFlechaSidebarWidth : kFlechaGap,
+         kFlechaGap, kFlechaGap);
+   }
+--- a/chrome/browser/ui/views/frame/flecha_frame_view.h
++++ b/chrome/browser/ui/views/frame/flecha_frame_view.h
+@@ -18,6 +18,7 @@
+ #include "third_party/blink/public/mojom/page/draggable_region.mojom-forward.h"
+ #include "third_party/skia/include/core/SkRegion.h"
+ #include "ui/base/metadata/metadata_header_macros.h"
++#include "ui/gfx/native_ui_types.h"
+ #include "ui/views/controls/webview/webview.h"
+ #include "ui/views/view_tracker.h"
+ 
+@@ -44,13 +45,18 @@
+ 
+ // Puts the window controls (the macOS traffic lights) of `widget` where
+ // `state` wants them, or gives them back to the platform when `state` is null.
+-// A no-op off macOS.
++// On Windows they stay at the top right, and take the colour that shows on
++// `state`'s background. A no-op on Linux.
+ void SetFlechaTrafficLights(views::Widget* widget,
+                             const FlechaFrameState* state);
+ 
+ // Whether a click in a drag area of `widget`'s frame page goes to the page
+ // (FlechaFrameHost::SetDragAreasClickable). A no-op off macOS.
+ void SetFlechaDragAreasClickable(views::Widget* widget, bool clickable);
++
++// Lets the Windows caption buttons over the frame page in `window` (its native
++// view) take their own mouse and touch events. A no-op elsewhere.
++void KeepFlechaCaptionButtonsClickable(gfx::NativeView window);
+ 
+ // Flecha's window frame (see flecha_frame_host.h): the shell's frame page,
+ // chrome-extension://<shell>/window.html?window=<id>, in a transparent view
+--- a/chrome/browser/ui/views/frame/flecha_frame_view.cc
++++ b/chrome/browser/ui/views/frame/flecha_frame_view.cc
+@@ -248,9 +248,14 @@
+ };
+ 
+ #if !BUILDFLAG(IS_MAC)
++#if !BUILDFLAG(IS_WIN)
+ void SetFlechaTrafficLights(views::Widget* widget,
+                             const FlechaFrameState* state) {}
++#endif
+ void SetFlechaDragAreasClickable(views::Widget* widget, bool clickable) {}
++#endif
++#if !BUILDFLAG(IS_WIN)
++void KeepFlechaCaptionButtonsClickable(gfx::NativeView window) {}
+ #endif
+ 
+ // static
+@@ -743,6 +748,7 @@
+   frame_contents_->SetSupportsDraggableRegions(true);
+   draggable_region_.setEmpty();
+   SetWebContents(frame_contents_.get());
++  KeepFlechaCaptionButtonsClickable(frame_contents_->GetNativeView());
+   frame_contents_->GetController().LoadURL(url, content::Referrer(),
+                                            ui::PAGE_TRANSITION_AUTO_TOPLEVEL,
+                                            std::string());
+--- /dev/null
++++ b/chrome/browser/ui/views/frame/flecha_frame_view_win.cc
+@@ -0,0 +1,64 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/ui/views/frame/flecha_frame_view.h"
++
++#include <memory>
++
++#include "ui/aura/window.h"
++#include "ui/aura/window_targeter.h"
++#include "ui/base/hit_test.h"
++#include "ui/events/event.h"
++#include "ui/views/widget/widget.h"
++#include "ui/views/window/frame_view.h"
++#include "ui/views/window/non_client_view.h"
++
++namespace {
++
++// The frame page's window covers the caption buttons when it covers the whole
++// width (a Flechinha's toolbar, the command bar), and a window takes every
++// event inside its bounds, whatever is drawn above it. This one leaves the
++// events at the buttons to the views.
++class CaptionButtonsTargeter : public aura::WindowTargeter {
++ public:
++  // aura::WindowTargeter:
++  bool SubtreeShouldBeExploredForEvent(aura::Window* window,
++                                       const ui::LocatedEvent& event) override {
++    views::Widget* widget =
++        views::Widget::GetTopLevelWidgetForNativeView(window);
++    if (widget && widget->non_client_view()) {
++      gfx::Point point = event.location();
++      aura::Window::ConvertPointToTarget(window->parent(),
++                                         widget->GetNativeWindow(), &point);
++      switch (widget->non_client_view()->NonClientHitTest(point)) {
++        case HTMINBUTTON:
++        case HTMAXBUTTON:
++        case HTCLOSE:
++          return false;
++      }
++    }
++    return aura::WindowTargeter::SubtreeShouldBeExploredForEvent(window, event);
++  }
++};
++
++}  // namespace
++
++void SetFlechaTrafficLights(views::Widget* widget,
++                            const FlechaFrameState* state) {
++  if (!widget || !widget->non_client_view()) {
++    return;
++  }
++  // BrowserFrameViewWin reads the background from the frame as it paints. The
++  // caption buttons have a layer of their own, so repaint that one too.
++  for (views::View* child :
++       widget->non_client_view()->frame_view()->children()) {
++    if (child != widget->client_view()) {
++      child->SchedulePaint();
++    }
++  }
++}
++
++void KeepFlechaCaptionButtonsClickable(gfx::NativeView window) {
++  window->SetEventTargeter(std::make_unique<CaptionButtonsTargeter>());
++}
+--- a/chrome/browser/ui/views/frame/browser_frame_view_win.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view_win.h
+@@ -6,6 +6,7 @@
+ #define CHROME_BROWSER_UI_VIEWS_FRAME_BROWSER_FRAME_VIEW_WIN_H_
+ 
+ #include <array>
++#include <optional>
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/win/scoped_gdi_object.h"
+@@ -13,6 +14,7 @@
+ #include "chrome/browser/ui/views/frame/windows_caption_button.h"
+ #include "chrome/browser/ui/views/tab_icon_view.h"
+ #include "chrome/browser/ui/views/tab_icon_view_model.h"
++#include "third_party/skia/include/core/SkColor.h"
+ #include "ui/base/metadata/metadata_header_macros.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
+ #include "ui/views/window/frame_view.h"
+@@ -61,6 +63,16 @@
+ 
+   bool IsMaximized() const;
+ 
++  // Flecha: whether the shell's frame page draws this window (see
++  // flecha_frame_view.h). It has no titlebar then: the client view reaches the
++  // top, and the caption buttons sit over it, as with a web app's window
++  // controls overlay.
++  bool HasFlechaFrame() const;
++
++  // Flecha: the colour of the caption buttons' symbols, which shows on the
++  // frame's background, or nothing while there is no frame.
++  std::optional<SkColor> GetFlechaCaptionButtonColor() const;
++
+   // Returns the y coordinate for the top of the frame, which in maximized mode
+   // is the top of the screen and in restored mode is 1 pixel below the top of
+   // the window to leave room for the visual border that Windows draws.
+--- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
+@@ -24,6 +24,8 @@
+ #include "chrome/browser/ui/view_ids.h"
+ #include "chrome/browser/ui/views/frame/browser_caption_button_container_win.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/flecha_frame_view.h"
++#include "chrome/browser/ui/views/frame/flecha_top_chrome.h"
+ #include "chrome/browser/ui/views/frame/minimize_button_metrics_win.h"
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
+@@ -48,6 +50,7 @@
+ #include "ui/display/win/dpi.h"
+ #include "ui/display/win/screen_win.h"
+ #include "ui/gfx/canvas.h"
++#include "ui/gfx/color_utils.h"
+ #include "ui/gfx/geometry/dip_util.h"
+ #include "ui/gfx/geometry/rect_conversions.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
+@@ -166,6 +169,9 @@
+ }
+ 
+ int BrowserFrameViewWin::GetTopInset(bool restored) const {
++  if (HasFlechaFrame()) {
++    return browser_widget()->IsFullscreen() && !restored ? 0 : WindowTopY();
++  }
+   if (GetBrowserView()->GetTabStripVisible()) {
+     return TopAreaHeight(restored);
+   }
+@@ -259,7 +265,7 @@
+ gfx::Rect BrowserFrameViewWin::GetWindowBoundsForClientBounds(
+     const gfx::Rect& client_bounds) const {
+   HWND hwnd = views::HWNDForWidget(browser_widget());
+-  if (!GetBrowserView()->GetTabStripVisible() && hwnd) {
++  if (!GetBrowserView()->GetTabStripVisible() && !HasFlechaFrame() && hwnd) {
+     // If we don't have a tabstrip, we're either a popup or an app window, in
+     // which case we have a standard size non-client area and can just use
+     // AdjustWindowRectEx to obtain it. We check for a non-null window handle in
+@@ -321,6 +327,16 @@
+         display::win::GetScreenWin()->GetSystemMetricsInDIP(SM_CYSMICON));
+     if (sys_menu_region.Contains(point)) {
+       return HTSYSMENU;
++    }
++  }
++
++  // Flecha: the frame is under the caption buttons too, and would take them for
++  // the part of it that moves the window.
++  if (HasFlechaFrame() && caption_button_container_->GetVisible()) {
++    const gfx::Point button_point =
++        ConvertPointToTarget(parent(), caption_button_container_, point);
++    if (caption_button_container_->HitTestPoint(button_point)) {
++      return caption_button_container_->NonClientHitTest(button_point);
+     }
+   }
+ 
+@@ -457,6 +473,25 @@
+ 
+ bool BrowserFrameViewWin::IsMaximized() const {
+   return browser_widget()->IsMaximized();
++}
++
++bool BrowserFrameViewWin::HasFlechaFrame() const {
++  return FlechaHidesTopChrome(GetBrowserView()->browser());
++}
++
++std::optional<SkColor> BrowserFrameViewWin::GetFlechaCaptionButtonColor()
++    const {
++  const FlechaFrameView* frame = FlechaFrameView::From(GetBrowserView());
++  if (!frame || !frame->IsActive()) {
++    return std::nullopt;
++  }
++  const SkColor background = frame->state().background;
++  const SkColor color = color_utils::IsDark(background)
++                            ? SK_ColorWHITE
++                            : SkColorSetRGB(0x1b, 0x1b, 0x1b);
++  return ShouldPaintAsActive()
++             ? color
++             : color_utils::AlphaBlend(color, background, 0.45f);
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+@@ -737,7 +772,8 @@
+   const int height =
+       !GetBrowserView()->GetWebAppFrameToolbarPreferredSize().IsEmpty()
+           ? (TitlebarHeight(false) - WindowTopY())
+-          : GetFrameHeight();
++      : HasFlechaFrame() ? kFlechaTopGap
++                         : GetFrameHeight();
+ 
+   caption_button_container_->SetBounds(width() - preferred_size.width(),
+                                        WindowTopY(), preferred_size.width(),
+--- a/chrome/browser/ui/views/frame/browser_caption_button_container_win.cc
++++ b/chrome/browser/ui/views/frame/browser_caption_button_container_win.cc
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/win/titlebar_config.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/compositor/layer.h"
+ #include "ui/strings/grit/ui_strings.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/layout/flex_layout.h"
+@@ -180,6 +181,10 @@
+     // BrowserView paints to a layer, so this must do the same to ensure that it
+     // paints on top of the BrowserView.
+     SetPaintToLayer();
++  } else if (frame_view_->HasFlechaFrame()) {
++    // Flecha: the same, over the frame's own background.
++    SetPaintToLayer();
++    layer()->SetFillsBoundsOpaquely(false);
+   }
+ }
+ 
+--- a/chrome/browser/ui/views/frame/windows_caption_button.cc
++++ b/chrome/browser/ui/views/frame/windows_caption_button.cc
+@@ -73,6 +73,10 @@
+ }
+ 
+ SkColor WindowsCaptionButton::GetBaseForegroundColor() const {
++  if (const std::optional<SkColor> color =
++          frame_view_->GetFlechaCaptionButtonColor()) {
++    return *color;
++  }
+   // On Windows, the caption buttons are always on the right. If the horizontal
+   // tab strip isn't rendered, then the caption buttons will always be on the
+   // toolbar.
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -787,6 +787,13 @@
+       "flecha_window_close_mac.mm",
+     ]
+     deps += [ "//components/remote_cocoa/app_shim" ]
++  }
++  if (is_win) {
++    sources += [ "flecha_frame_view_win.cc" ]
++    deps += [
++      "//ui/aura",
++      "//ui/events",
++    ]
+   }
+ }
+ 
+@@ -1829,6 +1836,7 @@
+     deps = [
+       ":browser_caption_button_container_win",
+       ":browser_view_header",
++      ":flecha_frame_view",
+       ":frame",
+       ":minimize_button_metrics_win",
+       ":safe_invoke",

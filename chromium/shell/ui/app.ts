@@ -18,6 +18,7 @@ declare global {
 }
 
 const api = window.flecha;
+document.documentElement.classList.toggle('windows', IS_WINDOWS);
 /** Where this page is shown: the Electron window (unset), or the Chromium build's side panel or new tab page. */
 const surface = document.documentElement.dataset.surface as 'panel' | 'newtab' | undefined;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

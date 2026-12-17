@@ -61,6 +61,11 @@ body {
   width: 70px;
 }
 
+/* On Windows the window controls are at the window's top right, away from the sidebar (patch 0071). */
+.windows .traffic-lights {
+  display: none;
+}
+
 .spacer {
   flex: 1;
 }
