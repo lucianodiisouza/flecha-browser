@@ -127,7 +127,7 @@ npm run typecheck
 
 ### Windows
 
-There is no Windows release yet; the dev build is a work in progress ([#71](https://github.com/lucianodiisouza/flecha-browser/issues/71)).
+The Windows port is a work in progress ([#71](https://github.com/lucianodiisouza/flecha-browser/issues/71)); no release is published yet.
 
 Follow Chromium's [Windows build instructions](https://chromium.googlesource.com/chromium/src/+/main/docs/windows_build_instructions.md) for Visual Studio, the Windows SDK and the checkout, on an NTFS volume. Then run the same scripts from Git Bash, which comes with [Git for Windows](https://git-scm.com/download/win):
 
@@ -150,6 +150,14 @@ chromium/scripts/build-release.sh --dmg
 ```
 
 `build-release.sh` builds the shell, applies the patches, stages the shell into the checkout, writes `out/Release/args.gn` from `chromium/build/release.gn`, builds (3 to 6 hours, resumable) and calls `package-release.sh`. That copies the app, adds the native host with its Node, signs everything innermost first (hardened runtime, timestamp and Chromium's entitlements when `FLECHA_SIGN_IDENTITY` is set; ad hoc otherwise), makes the dmg with an installer window, and with `FLECHA_NOTARY_PROFILE` notarizes it and staples the ticket. Releases build for `target_cpu = "arm64"`; `FLECHA_ARCH=x64` builds the Intel app into `out/Release-x64` instead. Both include H.264 and AAC (`proprietary_codecs`, `ffmpeg_branding = "Chrome"`), since many sites only serve video in those formats.
+
+On Windows, in Git Bash:
+
+```bash
+chromium/scripts/build-release-windows.sh
+```
+
+It builds the same way and packs the app, the shell and the native host with its Node into Chromium's own installer, `out/Release/flecha-release/Flecha-<version>-windows-x64.exe`. The installer needs no administrator rights, installs for the current user into `%LOCALAPPDATA%\Flecha Browser\Application`, and updates an older Flecha in place, even an open one. It isn't signed yet, so SmartScreen warns about it.
 
 ## Repo layout
 
