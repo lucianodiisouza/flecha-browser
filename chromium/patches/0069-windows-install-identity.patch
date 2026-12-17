@@ -1,0 +1,80 @@
+diff --git a/chrome/install_static/chromium_install_modes.h b/chrome/install_static/chromium_install_modes.h
+--- a/chrome/install_static/chromium_install_modes.h
++++ b/chrome/install_static/chromium_install_modes.h
+@@ -21,7 +21,11 @@
+ 
+ // The brand-specific product name to be included as a component of the install
+ // and user data directory paths.
+-inline constexpr wchar_t kProductPathName[] = L"Chromium";
++// Flecha: its own folders, registry keys, ProgIDs and class ids throughout this
++// file, so it installs beside Chromium and never shares a profile with it.
++// Interface ids, the sandbox SID and the safe browsing name stay Chromium's:
++// they are tied to type libraries and services built from its sources.
++inline constexpr wchar_t kProductPathName[] = L"Flecha Browser";
+ 
+ // The brand-specific safe browsing client name.
+ inline constexpr char kSafeBrowsingName[] = "chromium";
+@@ -54,28 +58,28 @@
+         .logo_suffix = L"",  // No logo suffix for the primary install mode.
+         .app_guid =
+             L"",  // Empty app_guid since no integration with Google Update.
+-        .base_app_name = L"Chromium",              // A distinct base_app_name.
+-        .base_app_id = L"Chromium",                // A distinct base_app_id.
+-        .browser_prog_id_prefix = L"ChromiumHTM",  // Browser ProgID prefix.
++        .base_app_name = L"Flecha",                // A distinct base_app_name.
++        .base_app_id = L"Flecha",                  // A distinct base_app_id.
++        .browser_prog_id_prefix = L"FlechaHTM",  // Browser ProgID prefix.
+         .browser_prog_id_description =
+-            L"Chromium HTML Document",  // Browser ProgID description.
+-        .direct_launch_url_scheme = "chromium",
+-        .pdf_prog_id_prefix = L"ChromiumPDF",  // PDF ProgID prefix.
++            L"Flecha HTML Document",  // Browser ProgID description.
++        .direct_launch_url_scheme = "flecha",
++        .pdf_prog_id_prefix = L"FlechaPDF",  // PDF ProgID prefix.
+         .pdf_prog_id_description =
+-            L"Chromium PDF Document",  // PDF ProgID description.
++            L"Flecha PDF Document",  // PDF ProgID description.
+         .active_setup_guid =
+-            L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}",  // Active Setup
++            L"{0D37FC93-254F-4DD2-A2B2-C2828C1CA7E0}",  // Active Setup
+                                                         // GUID.
+-        .toast_activator_clsid = {0x635EFA6F,
+-                                  0x08D6,
+-                                  0x4EC9,
+-                                  {0xBD, 0x14, 0x8A, 0x0F, 0xDE, 0x97, 0x51,
+-                                   0x59}},  // Toast Activator CLSID.
+-        .elevator_clsid = {0xD133B120,
+-                           0x6DB4,
+-                           0x4D6B,
+-                           {0x8B, 0xFE, 0x83, 0xBF, 0x8C, 0xA1, 0xB1,
+-                            0xB0}},  // Elevator CLSID.
++        .toast_activator_clsid = {0x1C64D043,
++                                  0x75F5,
++                                  0x4A53,
++                                  {0xAB, 0x91, 0x0C, 0x04, 0xBA, 0x9D, 0x75,
++                                   0xD6}},  // Toast Activator CLSID.
++        .elevator_clsid = {0xA9E61977,
++                           0x38EB,
++                           0x473A,
++                           {0xA1, 0xF7, 0x0E, 0xA4, 0xD3, 0x99, 0xAD,
++                            0x76}},  // Elevator CLSID.
+         .elevator_iid = {0xbb19a0e5,
+                          0xc6,
+                          0x4966,
+@@ -83,11 +87,11 @@
+                           0x3a}},  // IElevator IID and TypeLib
+         // {BB19A0E5-00C6-4966-94B2-5AFEC6FED93A}.
+         .old_elevator_iids = {},
+-        .tracing_service_clsid = {0x83f69367,
+-                                  0x442d,
+-                                  0x447f,
+-                                  {0x8b, 0xcc, 0x0e, 0x3f, 0x97, 0xbe, 0x9c,
+-                                   0xf2}},  // SystemTraceSession CLSID.
++        .tracing_service_clsid = {0x9F30F8FD,
++                                  0xD71D,
++                                  0x45CE,
++                                  {0xAE, 0x84, 0x55, 0xBC, 0x6D, 0x3D, 0x1A,
++                                   0x9B}},  // SystemTraceSession CLSID.
+         .tracing_service_iid = {0xe0b03e2d,
+                                 0x7682,
+                                 0x4d83,
