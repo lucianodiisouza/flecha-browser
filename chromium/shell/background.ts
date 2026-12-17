@@ -23,7 +23,7 @@ import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
-import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
+import { chooseDownloadsFolder, defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // Loaded on the first turn too: it listens for the other copy of the shell.
@@ -1719,6 +1719,7 @@ async function start() {
       await call('makeDefaultBrowser');
       await refreshDefaultBrowser();
     },
+    chooseDownloadsFolder: chooseDownloadsFolder?.bind(undefined, store),
     reopen: (address) => void openTab(address),
     clearIsolatedSpaces: async () => {
       if (!canIsolate) return;
