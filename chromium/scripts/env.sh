@@ -3,7 +3,8 @@
 #
 # On a Mac the checkout sits on an APFS volume (a disk image on the external disk) because
 # the disk itself is HFS+, whose one-second file times make siso think every output is
-# stale, so every build was a full two-hour rebuild. Linux file systems need no such volume.
+# stale, so every build was a full two-hour rebuild. Linux and Windows need no such volume.
+# On Windows the scripts run in Git Bash (uname says MINGW64_NT-…).
 # flecha_os is for the scripts that source this (run.sh); shellcheck can't see that from here.
 # shellcheck disable=SC2034
 case "$(uname -s)" in
@@ -20,7 +21,14 @@ case "$(uname -s)" in
     FLECHA_DISK="${FLECHA_DISK:-$HOME/flecha}"
     FLECHA_VOLUME="${FLECHA_VOLUME:-$FLECHA_DISK}"
     ;;
-  *) echo "error: Flecha builds on macOS or Linux, not $(uname -s)" >&2; exit 1 ;;
+  MINGW*|MSYS*)
+    flecha_os=windows
+    FLECHA_DISK="${FLECHA_DISK:-/c/flecha}"
+    FLECHA_VOLUME="${FLECHA_VOLUME:-$FLECHA_DISK}"
+    # Build with the Visual Studio installed here; the default toolchain is Google-internal.
+    export DEPOT_TOOLS_WIN_TOOLCHAIN="${DEPOT_TOOLS_WIN_TOOLCHAIN:-0}"
+    ;;
+  *) echo "error: Flecha builds on macOS, Linux or Windows (Git Bash), not $(uname -s)" >&2; exit 1 ;;
 esac
 src="${CHROMIUM_SRC:-$FLECHA_VOLUME/chromium/src}"
 export PATH="${DEPOT_TOOLS:-$FLECHA_DISK/depot_tools}:$PATH"

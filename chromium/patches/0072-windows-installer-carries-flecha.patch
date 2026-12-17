@@ -1,0 +1,78 @@
+--- a/chrome/installer/mini_installer/BUILD.gn
++++ b/chrome/installer/mini_installer/BUILD.gn
+@@ -32,6 +32,13 @@
+   # possible. This must be ignored for debug builds and is only intended to
+   # allow developers to test the uncompressed installer locally.
+   enable_uncompressed_archive = false
++
++  # Flecha: a source-absolute path ("//...") to a folder copied as it is into
++  # the installed version folder, next to chrome.dll: the shell extension and
++  # the native messaging host, under resources\, where the app looks for them.
++  # chromium/scripts/build-release-windows.sh stages it at //flecha/windows.
++  # Empty (dev builds) copies none.
++  flecha_version_dir_files = ""
+ }
+ 
+ config("mini_installer_compiler_flags") {
+@@ -250,6 +257,13 @@
+     args += [ "--include_dxc=1" ]
+   }
+ 
++  if (flecha_version_dir_files != "") {
++    args += [
++      "--flecha_version_dir_files",
++      rebase_path(flecha_version_dir_files, root_build_dir),
++    ]
++  }
++
+   depfile = "$target_gen_dir/archive.d"
+   args += [
+     "--depfile",
+--- a/chrome/tools/build/win/create_installer_archive.py
++++ b/chrome/tools/build/win/create_installer_archive.py
+@@ -178,6 +178,13 @@
+             config, 'FFMPEG', staging_dir, build_dir, verbose
+         )
+ 
++    if options.flecha_version_dir_files:
++        CopyFlechaFiles(
++            options.flecha_version_dir_files,
++            os.path.join(staging_dir, config.defaults()['versiondir']),
++            build_dir,
++        )
++
+     # If build_time specified, overwrite it to every object in the
+     # staging folder, making the compressed package deterministic.
+     if options.build_time:
+@@ -236,6 +243,19 @@
+             if not os.path.exists(dst_path):
+                 g_archive_inputs.append(os.path.relpath(src_path, src_dir))
+                 shutil.copy(src_path, dst_dir)
++
++
++def CopyFlechaFiles(source_dir, version_dir, build_dir):
++    """Flecha: copies the files under source_dir to version_dir, keeping their
++    folders, which the globs of chrome.release can't.
++    """
++    for root, _, files in os.walk(source_dir):
++        dst_dir = os.path.join(version_dir, os.path.relpath(root, source_dir))
++        os.makedirs(dst_dir, exist_ok=True)
++        for file in files:
++            src_path = os.path.join(root, file)
++            g_archive_inputs.append(os.path.relpath(src_path, build_dir))
++            shutil.copy(src_path, dst_dir)
+ 
+ 
+ def GenerateDiffPatch(options, orig_file, new_file, patch_file):
+@@ -942,6 +962,11 @@
+         'list of DLLs to archive in a component build.',
+     )
+     parser.add_option(
++        '--flecha_version_dir_files',
++        help='Flecha: a folder whose files go into the version folder, next '
++        'to chrome.dll.',
++    )
++    parser.add_option(
+         '--setup_runtime_deps',
+         help='A file listing runtime dependencies for setup.exe. This will be '
+         'used to get a list of DLLs to archive in a component build.',
