@@ -494,17 +494,31 @@ function agentJson() {
   );
 }
 
+/** Says what a button just did, in the button, for a moment. */
+function flashLabel(button: HTMLButtonElement, text: string) {
+  // A second click while it still says so mustn't take that for the button's own label.
+  const label = (button.dataset.label ??= button.textContent ?? '');
+  button.textContent = text;
+  setTimeout(() => (button.textContent = label), 1200);
+}
+
 async function copied(button: HTMLButtonElement, text: string) {
   await api.copy(text);
-  const label = button.textContent;
-  button.textContent = 'Copied';
-  setTimeout(() => (button.textContent = label), 1200);
+  flashLabel(button, 'Copied');
 }
 
 agentEnabled.addEventListener('change', async () => render(await api.set({ agentEnabled: agentEnabled.checked })));
 document.getElementById('copyClaudeCommand')!.addEventListener('click', (e) => copied(e.currentTarget as HTMLButtonElement, claudeCommand()));
 document.getElementById('copyAgentJson')!.addEventListener('click', (e) => copied(e.currentTarget as HTMLButtonElement, agentJson()));
-document.getElementById('newAgentToken')!.addEventListener('click', async () => render(await api.newAgentToken()));
+document.getElementById('newAgentToken')!.addEventListener('click', async (e) => {
+  const button = e.currentTarget as HTMLButtonElement;
+  render(await api.newAgentToken());
+  flashLabel(button, 'Token Changed');
+  // The token itself is never shown, and what was copied before has stopped working.
+  // `claude mcp add` refuses a name it already has, so the old entry has to go first.
+  document.getElementById('agentTokenHint')!.textContent =
+    'The old token no longer works. Copy the command or config again; in Claude Code, run “claude mcp remove flecha” first.';
+});
 
 // The sidebar wears the active Space's colour, like the browser window's.
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
