@@ -184,7 +184,7 @@ flowchart LR
 
 Flecha is early software, used daily by its author. Next:
 
-- Resizable split divider and 3 to 4 pane splits
+- 3 to 4 pane splits
 - Choosing the downloads folder in the Chromium build
 
 ## Contributing
