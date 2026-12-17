@@ -1,6 +1,6 @@
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
-import { displayKeys, showKeys } from '../lib/shortcuts';
+import { displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
 
 declare global {
   interface Window {
@@ -153,7 +153,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (editing && state?.url) return input.blur();
     api.close();
-  } else if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+  } else if (primaryModifier(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
     e.preventDefault();
     if (state?.url) api.openInFlecha();
   }
