@@ -24,6 +24,12 @@ export interface RecentStep {
   passed?: { tabId: string; lastActive: number };
 }
 
+/** Tabs by last use, newest first; the tab showing leads, whatever its time says. */
+export function recentFirst(tabs: Array<{ id: string; lastActive: number }>, activeTabId: string | undefined): string[] {
+  const ids = [...tabs].sort((a, b) => b.lastActive - a.lastActive).map((t) => t.id);
+  return [...ids.filter((id) => id === activeTabId), ...ids.filter((id) => id !== activeTabId)];
+}
+
 /**
  * The next step: `tabs` are the Space's tab ids with their last use, `activeTabId` the tab
  * showing, `walk` the walk so far. Null when there is no other tab to go to.
@@ -44,9 +50,7 @@ export function stepRecent(
   if (going) {
     next = { ...going, at: now };
   } else {
-    const ordered = [...tabs].sort((a, b) => b.lastActive - a.lastActive);
-    // The tab showing is where the walk begins, whatever its time says.
-    const ids = [...ordered.filter((t) => t.id === activeTabId), ...ordered.filter((t) => t.id !== activeTabId)].map((t) => t.id);
+    const ids = recentFirst(tabs, activeTabId);
     next = { spaceId, ids, index: activeTabId && live.has(activeTabId) ? 0 : -1, lastActive: Object.fromEntries(tabs.map((t) => [t.id, t.lastActive])), at: now };
   }
   const count = next.ids.length;

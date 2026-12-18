@@ -9,6 +9,7 @@ import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
 import { deviceTyped } from '../../shared/tailnet';
 import { setupTorrents } from './torrents.js';
+import { setupTabSwitcher } from './tabSwitcher.js';
 import { webAddress } from '../lib/url';
 import { finder, firstGrapheme, fold, initial, readableHost, readableUrl } from '../../shared/unicode.ts';
 import { addressField } from './addressField.js';
@@ -2297,9 +2298,12 @@ const inPeek = (el: EventTarget | null) =>
    peekEdge.contains(el) ||
    Boolean((el as Element).closest?.('.shell-menu-layer, .shell-menu, .shell-dialog')));
 
+const tabSwitcher = $('tab-switcher');
+
 function isOverlayActive() {
   return (
     !palette.hidden ||
+    !tabSwitcher.hidden ||
     !spaceEditor.hidden ||
     !downloadsPanel.hidden ||
     !notePanel.hidden ||
@@ -2501,6 +2505,7 @@ api.onState((s) => {
   renderOnboarding(s);
 });
 api.onPalette(openPalette);
+setupTabSwitcher(api, tabSwitcher, { h, favicon, tab: (id) => state?.tabs[id] });
 api.onEditSpace(openSpaceEditor);
 api.onRenameTab(renameTab);
 api.onPeek(renderPeek);

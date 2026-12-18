@@ -8,7 +8,7 @@
  */
 import { NOTE_LIMIT, Store, findFolder, hasNote, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
 import { isBrowserPage, resolveInput, searchEngine } from './lib/url';
-import { IS_MAC, shortcutHints, type ShortcutId } from './lib/shortcuts';
+import { IS_MAC, hasHeldModifier, keysFor, shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
@@ -32,12 +32,13 @@ import { registerTorrents } from './torrents';
 import { registerSiteCopy } from './siteCopy';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
-import { stepRecent, type RecentWalk } from './lib/recentTabs';
+import { recentFirst, stepRecent, type RecentWalk } from './lib/recentTabs';
 import { parseSavedWindows, reopenOrder, savedOnDesktop, type SavedWindow } from './lib/savedWindows';
 import { registerExtensions } from './extensions';
 import { watchFramePages } from './frameRecovery';
 import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
+import { TabPreviews } from './tabPreviews';
 import { tabHistory } from './lib/tabHistory';
 import { linkToCopy } from './lib/cleanLink';
 import { navigateTab } from './lib/navigate';
@@ -58,6 +59,8 @@ import { clearLastSession } from './features/privacy';
 import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, registerConnection, windowPreferences } from './connection';
 import { countTabs, registerTailscale, tailscaleIn, tailscaleView } from './tailscale';
 
+/** How many tabs the tab switcher shows. */
+const SWITCHER_TABS = 5;
 const STATE_KEY = 'state';
 /** Flecha tab id ↔ Chromium tab id, for the tabs that are open. Kept across background restarts. */
 const LIVE_KEY = 'live';
@@ -1361,6 +1364,17 @@ async function start() {
     if (withWindow) store.saveNow();
   }
 
+  const previews = new TabPreviews({
+    enabled: () => !!store.state.recentTabSwitcher,
+    showing: (windowId) => {
+      const win = wins.get(windowId);
+      const id = win && store.activeTabOf(win.view)?.id;
+      const chromeId = id ? live.get(id) : undefined;
+      return id && chromeId !== undefined ? { id, chromeId } : undefined;
+    },
+    exists: (id) => !!store.state.tabs[id],
+  });
+
   // ---- commands from Flecha pages -------------------------------------------
 
   const activeChromeId = (win = here()) => {
@@ -1938,6 +1952,16 @@ async function start() {
       sendFrame(win);
       if (hasFrame() && win.id >= 0) void chrome.flechaPrivate.focus('page', win.id);
     },
+    endTabSwitch: async (id?: string) => {
+      const win = here();
+      win.frame.overlays.delete('tabSwitch');
+      sendFrame(win);
+      if (id && store.state.tabs[id]) store.activate(win.view, id);
+      // Once the tab is up, also one that had to be opened first: it gets the keyboard back.
+      await settled();
+      await chrome.flechaPrivate.focus('page', win.id).catch(() => undefined);
+    },
+    tabPreviews: (ids: string[]) => previews.of(ids),
     toggleSidebar: () => {
       if (tourKey('toggleSidebar')) return;
       const win = here();
@@ -2101,20 +2125,39 @@ async function start() {
   }
 
   /**
-   * Recent tab (lib/recentTabs.ts): back through the tabs this window has shown in its Space,
-   * by when it last showed them. Each window has its own history; a tab that is on screen in
-   * another window now isn't part of the walk.
+   * The tabs this window has shown in its Space, and when it last did. Each window has its own
+   * history; a tab that is on screen in another window now isn't part of it.
    */
+  function shownTabs(view: WindowView, active: string | undefined) {
+    return store.allTabIds(store.activeSpaceOf(view)).flatMap((id) => {
+      const lastActive = store.lastShown(view, id);
+      return lastActive !== undefined && (id === active || !store.shownElsewhere(id, view)) ? [{ id, lastActive }] : [];
+    });
+  }
+
+  /**
+   * Next and previous tab. With the setting on they go through the last tabs used, in the
+   * frame page's tab switcher (ui/tabSwitcher.ts), which picks one when the keys are let go.
+   */
+  function switchTab(step: 1 | -1) {
+    const win = here();
+    const keys = keysFor(store.state, step > 0 ? 'nextTab' : 'previousTab');
+    // The command bar has the keyboard, and keys with nothing to hold can't be let go.
+    if (!store.state.recentTabSwitcher || !hasFrame() || win.id < 0 || win.frame.paletteOpen || !hasHeldModifier(keys)) return cycleTab(step);
+    const active = store.activeTabIdIn(win.view, store.activeSpaceOf(win.view));
+    const ids = recentFirst(shownTabs(win.view, active), active).slice(0, SWITCHER_TABS);
+    if (ids.length < 2) return cycleTab(step);
+    toWindow(win.id, 'tab-switch', ids, step);
+    void chrome.flechaPrivate.focus('frame', win.id);
+  }
+
+  /** Recent tab (lib/recentTabs.ts): back through the tabs this window has shown in its Space. */
   function recentTab() {
     const win = here();
     const { view } = win;
     const space = store.activeSpaceOf(view);
     const active = store.activeTabIdIn(view, space);
-    const tabs = store.allTabIds(space).flatMap((id) => {
-      const lastActive = store.lastShown(view, id);
-      return lastActive !== undefined && (id === active || !store.shownElsewhere(id, view)) ? [{ id, lastActive }] : [];
-    });
-    const next = stepRecent(win.recentWalk, space.id, tabs, active, Date.now());
+    const next = stepRecent(win.recentWalk, space.id, shownTabs(view, active), active, Date.now());
     if (!next) return;
     win.recentWalk = next.walk;
     store.activate(view, next.tabId);
@@ -2170,8 +2213,8 @@ async function start() {
       const item = store.popArchive();
       if (item) openTab(item.url);
     },
-    nextTab: () => cycleTab(1),
-    previousTab: () => cycleTab(-1),
+    nextTab: () => switchTab(1),
+    previousTab: () => switchTab(-1),
     recentTab,
     pinTab: spacesOnly(withTab((tab, win) => store.togglePin(win.view, tab.id))),
     duplicateTab: withTab((tab) => openTab(tab.url)),
@@ -2431,7 +2474,7 @@ async function start() {
   void chrome.alarms.get(SLEEP_ALARM).then((alarm) => void (alarm ?? chrome.alarms.create(SLEEP_ALARM, { periodInMinutes: 5 })));
 
   store.onChange(saveWindowsSoon);
-  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, backUpIfDue, wakeSnoozed, sleepIdle, replaced, restoreScroll, saveWindowsSoon };
+  return { previews, onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, backUpIfDue, wakeSnoozed, sleepIdle, replaced, restoreScroll, saveWindowsSoon };
 }
 
 /** Why "Put to Sleep" didn't, for the reasons that hold even then. */
@@ -2504,8 +2547,14 @@ export function run(id: string, n?: number): Promise<boolean> {
 }
 registerDownloads();
 chrome.tabs.onCreated.addListener((tab) => void ready.then((r) => r.onCreated(tab)));
-chrome.tabs.onUpdated.addListener((id, info, tab) => void ready.then((r) => r.onUpdated(id, info, tab)));
-chrome.tabs.onActivated.addListener((info) => void ready.then((r) => r.onActivated(info)));
+chrome.tabs.onUpdated.addListener((id, info, tab) => void ready.then((r) => {
+  r.onUpdated(id, info, tab);
+  if (info.status === 'complete' && tab.active) r.previews.takeSoon(tab.windowId);
+}));
+chrome.tabs.onActivated.addListener((info) => void ready.then((r) => {
+  r.previews.takeSoon(info.windowId);
+  return r.onActivated(info);
+}));
 chrome.tabs.onRemoved.addListener((id, info) => void ready.then((r) => r.onRemoved(id, info)));
 chrome.tabs.onReplaced.addListener((id, was) => void ready.then((r) => r.replaced(id, was)));
 chrome.webNavigation.onDOMContentLoaded.addListener(({ tabId, frameId, url }) => frameId === 0 && void ready.then((r) => r.restoreScroll(tabId, url)));
