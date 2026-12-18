@@ -1483,6 +1483,68 @@ footer > .icon-button {
   height: 14px;
 }
 
+/* ---- tab switcher ------------------------------------------------------- */
+#tab-switcher {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+}
+#tab-switcher[hidden] {
+  display: none;
+}
+.switcher-box {
+  display: flex;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  animation: fade var(--fast) var(--ease);
+}
+.switcher-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 0 1 196px;
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+.switcher-card[aria-selected='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.switcher-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 0.5px var(--surface-line);
+  overflow: hidden;
+}
+.switcher-preview img:not(.favicon) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.switcher-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.switcher-title > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* ---- command bar -------------------------------------------------------- */
 
 #palette {
