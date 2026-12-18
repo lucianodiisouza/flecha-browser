@@ -55,15 +55,25 @@ function siteOf(url: string) {
   }
 }
 
+/** An icon that didn't load: some sites (WhatsApp) let no other page show theirs. */
+let failedIcon: string | undefined;
+
 function siteIcon(s: FlechinhaState) {
   const wrap = $('site-icon');
   const insecure = s.url.startsWith('http:') && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(s.url);
   wrap.classList.toggle('insecure', insecure);
   if (insecure || !s.favicon) return wrap.replaceChildren(icon(insecure ? 'unlocked' : 'globe'));
   const img = document.createElement('img');
-  img.src = s.favicon;
+  const failed = s.favicon === failedIcon;
+  // The browser's own copy of the icon is one the site can't withhold.
+  img.src = failed ? chrome.runtime.getURL(`/_favicon/?size=32&pageUrl=${encodeURIComponent(s.url)}`) : s.favicon;
   img.draggable = false;
-  img.onerror = () => wrap.replaceChildren(icon('globe'));
+  img.onerror = () => {
+    if (failed) return wrap.replaceChildren(icon('globe'));
+    failedIcon = s.favicon;
+    // Unless the page has moved on since.
+    if (img.isConnected) siteIcon(s);
+  };
   wrap.replaceChildren(img);
 }
 
