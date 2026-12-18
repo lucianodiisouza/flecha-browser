@@ -46,6 +46,8 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
     compactFavorites: !!s.compactFavorites,
+    sectionTitles: s.sectionTitles !== false,
+    spaceNameFirst: !!s.spaceNameFirst,
     favoritesPerSpace: !!s.favoritesPerSpace,
     restoreWindows: s.restoreWindows !== false,
     shortcuts: shortcutList(s),
@@ -109,13 +111,15 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.restoreWindows !== undefined) {
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,
       peekPinnedLinks: patch.peekPinnedLinks,
       peekShiftClick: patch.peekShiftClick,
       monochromeIcons: patch.monochromeIcons,
       compactFavorites: patch.compactFavorites,
+      sectionTitles: patch.sectionTitles,
+      spaceNameFirst: patch.spaceNameFirst,
       restoreWindows: patch.restoreWindows,
     });
     effects.theme(store.state.theme ?? 'system');
