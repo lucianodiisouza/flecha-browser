@@ -387,6 +387,18 @@ export async function isFlechinhaWindow(windowId: number | undefined) {
   return is;
 }
 
+/**
+ * Whether a window is a page's own mini window (document Picture-in-Picture: a Meet call's
+ * controls), which isn't Flecha's, nor its page a tab. Chromium says it is a normal window; what
+ * tells it apart is that it stays on top and has no frame of Flecha's.
+ */
+export async function isMiniWindow(windowId: number | undefined) {
+  if (windowId === undefined || !has('getWindowDesktop')) return false;
+  const window = await chrome.windows.get(windowId).catch(() => undefined);
+  if (window?.type !== 'normal' || !window.alwaysOnTop) return false;
+  return chrome.flechaPrivate.getWindowDesktop(windowId).then(() => false, () => true);
+}
+
 function registerFlechinha(ctx: NativeContext) {
   if (!has('openFlechinha')) return;
   // Links from other apps (Flecha as the default browser) go to a Flechinha unless turned off.

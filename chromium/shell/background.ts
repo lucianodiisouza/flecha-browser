@@ -23,7 +23,7 @@ import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
-import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
+import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, isMiniWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // Loaded on the first turn too: it listens for the other copy of the shell.
@@ -169,7 +169,7 @@ async function start() {
     const pending = (async () => {
       await opening;
       const window = wins.has(windowId) ? undefined : await chrome.windows.get(windowId).catch(() => undefined);
-      if (!window || window.type !== 'normal' || (await isFlechinhaWindow(windowId))) return wins.get(windowId);
+      if (!window || window.type !== 'normal' || (await isFlechinhaWindow(windowId)) || (await isMiniWindow(windowId))) return wins.get(windowId);
       await opening;
       if (wins.has(windowId)) return wins.get(windowId);
       // Closed while the browser was asked about it: closeWin found nothing to forget, so a
@@ -369,7 +369,8 @@ async function start() {
   {
     const saved = new Map(((await chrome.storage.session.get(sessionKey(VIEWS_KEY)))[sessionKey(VIEWS_KEY)] as Array<[number, WindowView]> | undefined) ?? []);
     const flechinhas = new Set(await flechinhaWindows());
-    const open = (await chrome.windows.getAll({ windowTypes: ['normal'] })).flatMap((w) => (w.id !== undefined && !flechinhas.has(w.id) ? [w.id] : []));
+    const open: number[] = [];
+    for (const { id } of await chrome.windows.getAll({ windowTypes: ['normal'] })) if (id !== undefined && !flechinhas.has(id) && !(await isMiniWindow(id))) open.push(id);
     const front = (await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined))?.id;
     // As they were last in front; after a background restart that is the order they were saved in.
     const order = [...new Set([...[...saved.keys()].filter((id) => open.includes(id)), ...open.filter((id) => id === front), ...open])];
@@ -434,8 +435,8 @@ async function start() {
     if ([...live.values()].includes(tab.id!) || isShellPage(tab)) continue;
     const win = wins.get(tab.windowId);
     if (!win) {
-      // A popup's page is a tab too, kept where it is; a Flechinha's isn't one of Flecha's tabs.
-      if (!(await isFlechinhaWindow(tab.windowId))) live.set(addTab(focused().view, url(tab), { activate: false }).id, tab.id!);
+      // A popup's page is a tab too, kept where it is; a Flechinha's or a mini window's isn't one of Flecha's tabs.
+      if (!(await isFlechinhaWindow(tab.windowId)) && !(await isMiniWindow(tab.windowId))) live.set(addTab(focused().view, url(tab), { activate: false }).id, tab.id!);
       continue;
     }
     const active = store.activeTabOf(win.view);
@@ -962,7 +963,7 @@ async function start() {
     if (known()) return;
     // A Flechinha's page isn't one of Flecha's tabs. Asked of the browser: a new Flechinha's
     // first tab arrives before openFlechinha() has told us its window.
-    if (await isFlechinhaWindow(tab.windowId)) return;
+    if ((await isFlechinhaWindow(tab.windowId)) || (await isMiniWindow(tab.windowId))) return;
     const win = await ensureWin(tab.windowId);
     if (known()) return;
     const opener = tab.openerTabId !== undefined ? flechaIdFor(tab.openerTabId) : undefined;
