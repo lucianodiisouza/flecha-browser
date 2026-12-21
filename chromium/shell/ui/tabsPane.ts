@@ -98,6 +98,9 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   const iconButton = (name: IconName, title: string, onclick: (e: MouseEvent) => void, cls = '') =>
     el('button', { class: `tm-icon-button ${cls}`, title, 'aria-label': title, onclick }, icon(name));
 
+  /** Icons that didn't load: some sites (WhatsApp) let no other page show theirs. */
+  const failedIcons = new Set<string>();
+
   function favicon(tab: Tab) {
     const site = host(tab.homeUrl ?? tab.url);
     const letter = () => el('span', { class: 'tm-favicon letter', style: `--hue: ${hueFor(site)}` }, (site.replace(/^[^a-z0-9]+/i, '')[0] ?? '•').toUpperCase());
@@ -108,10 +111,17 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
       // Not a web page.
     }
     // The page's own icon once it has loaded, else the icon Flecha fetched for the site.
-    const src = tab.favicon || (view?.faviconHosts.includes(hostname) ? `favicon://${hostname}` : undefined);
+    const own =
+      tab.favicon && failedIcons.has(tab.favicon) ? chrome.runtime.getURL(`/_favicon/?size=32&pageUrl=${encodeURIComponent(tab.url)}`) : tab.favicon;
+    const src = own || (view?.faviconHosts.includes(hostname) ? `favicon://${hostname}` : undefined);
     if (!src) return letter();
     const img = el('img', { class: 'tm-favicon', src, draggable: 'false', alt: '' });
-    img.onerror = () => img.replaceWith(letter());
+    img.onerror = () => {
+      if (src !== tab.favicon) return img.replaceWith(letter());
+      // Again, with the browser's own copy of the icon, which the site can't withhold.
+      failedIcons.add(src);
+      img.replaceWith(favicon(tab));
+    };
     return img;
   }
 

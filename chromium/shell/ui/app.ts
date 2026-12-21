@@ -79,6 +79,9 @@ function hueFor(text: string) {
   return hash % 360;
 }
 
+/** Icons that didn't load: some sites (WhatsApp) let no other page show theirs. */
+const failedIcons = new Set<string>();
+
 function favicon(tab: TabInfo) {
   if (tab.emoji) return h('span', { class: 'favicon tab-emoji' }, tab.emoji);
   const site = host(tab.url);
@@ -92,10 +95,16 @@ function favicon(tab: TabInfo) {
   }
   // The page's own icon once it has loaded, else the icon Flecha fetched for the site.
   const cached = state?.faviconUrl ? state.faviconUrl.replace('%s', encodeURIComponent(tab.url)) : `favicon://${hostname}`;
-  const src = tab.favicon || (state?.faviconHosts.includes(hostname) ? cached : state?.faviconUrls?.[hostname]);
+  const own = tab.favicon && failedIcons.has(tab.favicon) ? cached : tab.favicon;
+  const src = own || (state?.faviconHosts.includes(hostname) ? cached : state?.faviconUrls?.[hostname]);
   if (!src) return letter();
   const img = h('img', { class: 'favicon', src, draggable: 'false' }) as HTMLImageElement;
-  img.onerror = () => img.replaceWith(letter());
+  img.onerror = () => {
+    if (src !== tab.favicon) return img.replaceWith(letter());
+    // Again, with the browser's own copy of the icon, which the site can't withhold.
+    failedIcons.add(src);
+    img.replaceWith(favicon(tab));
+  };
   return img;
 }
 
