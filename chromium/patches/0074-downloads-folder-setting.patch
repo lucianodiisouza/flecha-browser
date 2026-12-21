@@ -29,7 +29,7 @@
  #include "components/tabs/public/tab_interface.h"
  #include "chrome/common/extensions/api/flecha_private.h"
  #include "content/public/browser/web_contents.h"
-@@ -628,6 +633,81 @@
+@@ -628,6 +633,84 @@
    return RespondNow(NoArguments());
  }
  
@@ -85,6 +85,9 @@
 +    Profile* profile =
 +        Profile::FromBrowserContext(browser_context())->GetOriginalProfile();
 +    DownloadPrefs::FromBrowserContext(profile)->SetDownloadPath(file.path());
++    // A folder picked on purpose is not one for Chromium to "fix": it resets a download folder
++    // it finds unsafe, such as the Desktop, once, unless this says it has already looked.
++    profile->GetPrefs()->SetBoolean(prefs::kDownloadDirUpgraded, true);
 +    Respond(WithArguments(
 +        DownloadPrefs::FromBrowserContext(profile)->DownloadPath().AsUTF8Unsafe()));
 +  }
