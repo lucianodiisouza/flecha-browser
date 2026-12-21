@@ -1789,10 +1789,20 @@ $('btn-new-folder').addEventListener('click', (e) => {
   if (space.pinnedCollapsed) api.setPinnedCollapsed(space.id, false);
   api.newFolder();
 });
+// A double click on the Space's name opens its editor, so a click there folds only once no
+// second click follows; the chevron folds at once.
+const SPACE_NAME_FOLD_DELAY_MS = 300;
+let spaceNameFold: number | undefined;
 for (const header of [$('pinned-header'), $('space-header')]) {
-  header.addEventListener('click', () => {
-    const space = activeSpace();
-    if (space && header.contains($('btn-toggle-pinned'))) api.setPinnedCollapsed(space.id, !space.pinnedCollapsed);
+  header.addEventListener('click', (e) => {
+    if (!header.contains($('btn-toggle-pinned'))) return;
+    clearTimeout(spaceNameFold);
+    const fold = () => {
+      const space = activeSpace();
+      if (space) api.setPinnedCollapsed(space.id, !space.pinnedCollapsed);
+    };
+    if (header.id !== 'space-header' || (e.target as Element).closest('#btn-toggle-pinned')) fold();
+    else if (e.detail === 1) spaceNameFold = window.setTimeout(fold, SPACE_NAME_FOLD_DELAY_MS);
   });
   // A tab dropped on the header is pinned, and the section opens to show it.
   acceptDrops(header, { zone: 'pinned' });
