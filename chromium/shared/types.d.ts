@@ -183,6 +183,10 @@ export interface BrowserState {
   monochromeIcons?: boolean;
   /** Favorites as small tiles, so the row takes less of the sidebar. */
   compactFavorites?: boolean;
+  /** The sidebar's Pinned and Today titles. Off, a line parts them and the Space's name folds the pinned tabs, as in Arc. Default on. */
+  sectionTitles?: boolean;
+  /** The Space's name goes above the favorites instead of below them. */
+  spaceNameFirst?: boolean;
   /** A new session opens the windows the last one had, each where it was. Default on. */
   restoreWindows?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
@@ -349,6 +353,8 @@ export interface SettingsView {
   peekShiftClick: boolean;
   monochromeIcons: boolean;
   compactFavorites: boolean;
+  sectionTitles: boolean;
+  spaceNameFirst: boolean;
   favoritesPerSpace: boolean;
   restoreWindows: boolean;
   shortcuts: ShortcutInfo[];

@@ -665,6 +665,70 @@ body {
   opacity: 0.85;
 }
 
+/* Without section titles, as in Arc: the Space's name folds the pinned tabs, and a line parts them from Today. */
+.untitled #pinned-header,
+.untitled .pinned-title,
+.untitled .today-header > span {
+  display: none;
+}
+
+.untitled #space-header {
+  padding-right: 4px;
+  font-size: var(--text-sm);
+  color: var(--text-3);
+  user-select: none;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.untitled #space-header:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+/* The chevron shows on hover, and stays while the pinned tabs are hidden. */
+.untitled .pinned-toggle:not(:focus-visible) {
+  opacity: 0;
+}
+
+.untitled #local-servers .pinned-toggle,
+.untitled #space-header:hover .pinned-toggle,
+.untitled #space-header.collapsed .pinned-toggle,
+.untitled #space-header:hover .header-icon-button {
+  opacity: 1;
+}
+
+.untitled #space-header.collapsed .chevron {
+  transform: rotate(0deg);
+}
+
+.untitled .today-header {
+  position: relative;
+  height: 26px;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.untitled .today-header::before {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.untitled .today-header .text-button {
+  position: absolute;
+  right: 4px;
+}
+
+.untitled #scroll:hover .today-header .text-button,
+.untitled .today-header .text-button:focus-visible {
+  position: static;
+  margin-left: 6px;
+}
+
 #pinned.collapsed {
   display: none !important;
 }

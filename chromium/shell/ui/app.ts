@@ -186,6 +186,7 @@ function render(s: UiState) {
   title.dataset.spaceId = space.id;
   $('space-isolated').hidden = !space.isolated;
 
+  arrangeSidebar(s);
   renderPinnedHeader(space);
 
   // Re-rendering would throw away a tab or folder name being typed in place.
@@ -350,10 +351,29 @@ function originOf(url: string) {
   }
 }
 
+/** Settings › Appearance: where the Space's name goes, and whether Pinned and Today have titles. */
+function arrangeSidebar(s: UiState) {
+  const header = $('space-header');
+  const favorites = $('favorites');
+  const first = !!s.spaceNameFirst;
+  // Moving a node drops its focus and hover, so only when it's in the wrong place.
+  if (first !== (header.nextElementSibling === favorites)) {
+    if (first) favorites.before(header);
+    else $('scroll').before(header);
+  }
+  // Without titles, the Space's name takes over the Pinned header's controls.
+  const folds = s.sectionTitles === false;
+  $('sidebar').classList.toggle('untitled', folds);
+  const home = folds ? header : $('pinned-header');
+  if ($('btn-new-folder').parentElement !== home) home.append($('btn-toggle-pinned'), $('pinned-badge'), $('btn-new-folder'));
+}
+
 /** The Pinned header folds its section away, per Space, and shows how many it hides. */
 function renderPinnedHeader(space: Space) {
   const collapsed = !!space.pinnedCollapsed;
   $('pinned-header').classList.toggle('collapsed', collapsed);
+  $('space-header').classList.toggle('collapsed', collapsed);
+  $('btn-toggle-pinned').setAttribute('aria-expanded', String(!collapsed));
   $('pinned').classList.toggle('collapsed', collapsed);
   const badge = $('pinned-badge');
   badge.textContent = String(space.pinned.length);
@@ -1816,16 +1836,28 @@ $('btn-new-folder').addEventListener('click', (e) => {
   if (space.pinnedCollapsed) api.setPinnedCollapsed(space.id, false);
   api.newFolder();
 });
-$('pinned-header').addEventListener('click', () => {
-  const space = activeSpace();
-  if (space) api.setPinnedCollapsed(space.id, !space.pinnedCollapsed);
-});
-// A tab dropped on the header is pinned, and the section opens to show it.
-acceptDrops($('pinned-header'), { zone: 'pinned' });
-$('pinned-header').addEventListener('drop', () => {
-  const space = activeSpace();
-  if (space?.pinnedCollapsed) api.setPinnedCollapsed(space.id, false);
-});
+// A double click on the Space's name opens its editor, so a click there folds only once no
+// second click follows; the chevron folds at once.
+const SPACE_NAME_FOLD_DELAY_MS = 300;
+let spaceNameFold: number | undefined;
+for (const header of [$('pinned-header'), $('space-header')]) {
+  header.addEventListener('click', (e) => {
+    if (!header.contains($('btn-toggle-pinned'))) return;
+    clearTimeout(spaceNameFold);
+    const fold = () => {
+      const space = activeSpace();
+      if (space) api.setPinnedCollapsed(space.id, !space.pinnedCollapsed);
+    };
+    if (header.id !== 'space-header' || (e.target as Element).closest('#btn-toggle-pinned')) fold();
+    else if (e.detail === 1) spaceNameFold = window.setTimeout(fold, SPACE_NAME_FOLD_DELAY_MS);
+  });
+  // A tab dropped on the header is pinned, and the section opens to show it.
+  acceptDrops(header, { zone: 'pinned' });
+  header.addEventListener('drop', () => {
+    const space = activeSpace();
+    if (space?.pinnedCollapsed) api.setPinnedCollapsed(space.id, false);
+  });
+}
 
 const renderOnboarding = setupOnboarding(api, h, icon);
 api.onState((s) => {

@@ -220,6 +220,7 @@
    The browser draws these pages dark (patch 0032). */
 
 [data-incognito] #favorites,
+[data-incognito] #pinned-header,
 [data-incognito] #pinned,
 [data-incognito] .today-header,
 [data-incognito] #spaces,
