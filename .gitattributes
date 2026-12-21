@@ -1,0 +1,4 @@
+# Git for Windows checks text out as CRLF by default: bash can't run the scripts then, and the
+# patches no longer match Chromium's files.
+*.sh text eol=lf
+*.patch -text

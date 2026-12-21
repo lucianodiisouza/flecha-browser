@@ -1,0 +1,225 @@
+--- a/chrome/app/chromium_strings.grd
++++ b/chrome/app/chromium_strings.grd
+@@ -370,7 +370,7 @@
+       </if>
+       <if expr="not is_macosx and not is_chromeos">
+         <message name="IDS_TASK_MANAGER_TITLE" desc="The title of the Task Manager window">
+-          Task Manager - Chromium
++          Task Manager - Flecha
+         </message>
+       </if>
+       <message name="IDS_TASK_MANAGER_SEARCH_PLACEHOLDER" desc="The placeholder text for the Search bar in the Task Manager window">
+@@ -460,7 +460,7 @@
+           </then>
+           <else>
+             <message name="IDS_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for titles displayed in tabs and popup windows">
+-              <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Chromium
++              <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Flecha
+             </message>
+           </else>
+         </if>
+@@ -474,7 +474,7 @@
+       <if expr="not is_chromeos and not is_macosx">
+         <!-- Captive Portal Browser Window Title Format -->
+         <message name="IDS_CAPTIVE_PORTAL_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for titles displayed in captive portal popup windows">
+-          <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Network Sign-in - Chromium
++          <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Network Sign-in - Flecha
+         </message>
+       </if>
+       <if expr="is_chromeos">
+@@ -499,7 +499,7 @@
+         </then>
+         <else>
+           <message name="IDS_ACCESSIBLE_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for the accessible name of a tabbed browser window">
+-            <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Chromium
++            <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Flecha
+           </message>
+         </else>
+       </if>
+@@ -583,29 +583,29 @@
+       <!-- Hung Browser Detector -->
+       <if expr="is_win">
+         <message name="IDS_BROWSER_HUNGBROWSER_MESSAGE" desc="Content of the dialog box shown when the browser is hung">
+-          Chromium is unresponsive. Relaunch now?
++          Flecha is unresponsive. Relaunch now?
+         </message>
+       </if>
+       <!-- General app failure messages -->
+       <if expr="not is_chromeos and not is_android">
+         <message name="IDS_COULDNT_STARTUP_PROFILE_ERROR" desc="Error displayed when Chrome cannot start because profiles were not opened correctly.">
+-          Cannot start Chromium because something went wrong when opening your profile. Try to restart Chromium.
++          Cannot start Flecha because something went wrong when opening your profile. Try to restart Flecha.
+         </message>
+       </if>
+       <!-- Sharing messages -->
+       <message name="IDS_BROWSER_SHARING_ERROR_DIALOG_TEXT_DEVICE_NOT_FOUND" desc="The text to be shown on the dialog when an error occurred because the device is not synced.">
+-        Make sure you are signed in to Chromium on your <ph name="TARGET_DEVICE_NAME">$1<ex>Pixel XL</ex></ph> and then try sending again.
++        Make sure you are signed in to Flecha on your <ph name="TARGET_DEVICE_NAME">$1<ex>Pixel XL</ex></ph> and then try sending again.
+       </message>
+       <!-- Uninstall messages -->
+       <if expr="is_win">
+         <message name="IDS_UNINSTALL_CLOSE_APP" desc="Message to user when uninstall detects other app instance running">
+-          Please close all Chromium windows and try again.
++          Please close all Flecha windows and try again.
+         </message>
+         <message name="IDS_UNINSTALL_VERIFY" desc="Message to confirm user wants to uninstall">
+-          Are you sure you want to uninstall Chromium?
++          Are you sure you want to uninstall Flecha?
+         </message>
+         <message name="IDS_UNINSTALL_CHROME" desc="The title of the Chromium uninstall dialog.">
+-          Uninstall Chromium
++          Uninstall Flecha
+         </message>
+       </if>
+       <!-- Default Browser messages -->
+@@ -699,55 +699,55 @@
+       </if>
+       <if expr="is_win">
+         <message name="IDS_PASSWORDS_PAGE_AUTHENTICATION_PROMPT" desc="Text for the dialog box that prompts the user for their OS account password before revealing plaintext passwords on the password page.">
+-          Chromium is trying to show passwords. Type your Windows password to allow this.
++          Flecha is trying to show passwords. Type your Windows password to allow this.
+         </message>
+         <message name="IDS_PASSWORDS_PAGE_COPY_AUTHENTICATION_PROMPT" desc="Text for the dialog box that prompts the user for their OS account password before copying plaintext passwords into the clipboard.">
+-          Chromium is trying to copy passwords. Type your Windows password to allow this.
++          Flecha is trying to copy passwords. Type your Windows password to allow this.
+         </message>
+         <message name="IDS_PASSWORDS_PAGE_EDIT_AUTHENTICATION_PROMPT" desc="Text for the dialog box that prompts the user for their OS account password before editing plaintext passwords on the password page.">
+-          Chromium is trying to edit passwords. Type your Windows password to allow this.
++          Flecha is trying to edit passwords. Type your Windows password to allow this.
+         </message>
+         <message name="IDS_PASSWORDS_PAGE_EXPORT_AUTHENTICATION_PROMPT" desc="Text for the dialog box that prompts the user for their OS account password before exporting passwords to a file.">
+-          Chromium wants to export your passwords. Type your Windows password to allow this.
++          Flecha wants to export your passwords. Type your Windows password to allow this.
+         </message>
+         <message name="IDS_PASSWORDS_PAGE_DELETE_ALL_DATA_AUTHENTICATION_PROMPT" desc="Text for the dialog box that prompts the user for their OS account password before deleting all data from Google Password Manager.">
+-          Chromium wants to delete your Password Manager data. Type your Windows password to allow this.
++          Flecha wants to delete your Password Manager data. Type your Windows password to allow this.
+         </message>
+         <message name="IDS_PASSWORDS_PAGE_IMPORT_AUTHENTICATION_PROMPT" desc="Text for the dialog box that prompts the user for their OS account password before overriding passwords during Import.">
+-          Chromium is trying to replace existing passwords. Type your Windows password to allow this.
++          Flecha is trying to replace existing passwords. Type your Windows password to allow this.
+         </message>
+         <message name="IDS_INSTALL_HIGHER_VERSION" desc="Error displayed when higher version already exists.">
+-          This computer already has a more recent version of Chromium. If the software is not working, please uninstall Chromium and try again.
++          This computer already has a more recent version of Flecha. If the software is not working, please uninstall Flecha and try again.
+         </message>
+         <message name="IDS_INSTALL_FAILED" desc="Error displayed if installation fails due to some unknown error.">
+-          Installation failed due to unspecified error. If Chromium is currently running, please close it and try again.
++          Installation failed due to unspecified error. If Flecha is currently running, please close it and try again.
+         </message>
+         <message name="IDS_SAME_VERSION_REPAIR_FAILED" desc="Error displayed if installation fails due to Chrome running.">
+-          Can not install the same Chromium version that is currently running. Please close Chromium and try again.
++          Can not install the same Flecha version that is currently running. Please close Flecha and try again.
+         </message>
+         <message name="IDS_INSTALL_OS_NOT_SUPPORTED" desc="Error displayed if OS is not supported">
+-          Chromium requires Windows 10 version 1809 or higher.
++          Flecha requires Windows 10 version 1809 or higher.
+         </message>
+         <message name="IDS_INSTALL_OS_ERROR" desc="Error displayed when any Windows API call fails and we do not have more specific information.">
+-          An operating system error occurred during installation. Please download Chromium again.
++          An operating system error occurred during installation. Please download Flecha again.
+         </message>
+         <message name="IDS_INSTALL_SINGLETON_ACQUISITION_FAILED" desc="Error displayed when the installer cannot run because another installer is already running.">
+-          Another operation on Chromium is in progress. Please try again later.
++          Another operation on Flecha is in progress. Please try again later.
+         </message>
+         <message name="IDS_INSTALL_TEMP_DIR_FAILED" desc="Error displayed when we fail to create temporary directory during installation.">
+           The installer couldn't create a temporary directory. Please check for free disk space and permission to install software.
+         </message>
+         <message name="IDS_INSTALL_UNCOMPRESSION_FAILED" desc="Error when when we can not uncompress installation archive.">
+-          The installer failed to uncompress archive. Please download Chromium again.
++          The installer failed to uncompress archive. Please download Flecha again.
+         </message>
+         <message name="IDS_INSTALL_INVALID_ARCHIVE" desc="Error displayed when we can not open the installation archive.">
+-          The installer archive is corrupted or invalid. Please download Chromium again.
++          The installer archive is corrupted or invalid. Please download Flecha again.
+         </message>
+         <message name="IDS_INSTALL_INSUFFICIENT_RIGHTS" desc="Error displayed when a non admin user tries to attempt system level install/uninstall.">
+           You do not have appropriate rights for system-level install. Try running the installer again as Administrator.
+         </message>
+         <message name="IDS_INSTALL_EXISTING_VERSION_LAUNCHED" desc="A message shown to users who try to install Chrome in their user profile directory when their computer already has Chrome installed for all users. In this case, the installer silently launches the existing version of Chrome for all users rather than installing a second version of Chrome.">
+-          Chromium is already installed for all users on your computer.
++          Flecha is already installed for all users on your computer.
+         </message>
+         <message name="IDS_ELEVATION_SERVICE_DESCRIPTION"
+                  desc="The description of the Windows elevation service. Displayed in the Windows Services management console.">
+diff --git a/chrome/install_static/chromium_install_modes.h b/chrome/install_static/chromium_install_modes.h
+--- a/chrome/install_static/chromium_install_modes.h
++++ b/chrome/install_static/chromium_install_modes.h
+@@ -21,7 +21,11 @@
+ 
+ // The brand-specific product name to be included as a component of the install
+ // and user data directory paths.
+-inline constexpr wchar_t kProductPathName[] = L"Chromium";
++// Flecha: its own folders, registry keys, ProgIDs and class ids throughout this
++// file, so it installs beside Chromium and never shares a profile with it.
++// Interface ids, the sandbox SID and the safe browsing name stay Chromium's:
++// they are tied to type libraries and services built from its sources.
++inline constexpr wchar_t kProductPathName[] = L"Flecha Browser";
+ 
+ // The brand-specific safe browsing client name.
+ inline constexpr char kSafeBrowsingName[] = "chromium";
+@@ -54,28 +58,28 @@
+         .logo_suffix = L"",  // No logo suffix for the primary install mode.
+         .app_guid =
+             L"",  // Empty app_guid since no integration with Google Update.
+-        .base_app_name = L"Chromium",              // A distinct base_app_name.
+-        .base_app_id = L"Chromium",                // A distinct base_app_id.
+-        .browser_prog_id_prefix = L"ChromiumHTM",  // Browser ProgID prefix.
++        .base_app_name = L"Flecha",                // A distinct base_app_name.
++        .base_app_id = L"Flecha",                  // A distinct base_app_id.
++        .browser_prog_id_prefix = L"FlechaHTM",  // Browser ProgID prefix.
+         .browser_prog_id_description =
+-            L"Chromium HTML Document",  // Browser ProgID description.
+-        .direct_launch_url_scheme = "chromium",
+-        .pdf_prog_id_prefix = L"ChromiumPDF",  // PDF ProgID prefix.
++            L"Flecha HTML Document",  // Browser ProgID description.
++        .direct_launch_url_scheme = "flecha",
++        .pdf_prog_id_prefix = L"FlechaPDF",  // PDF ProgID prefix.
+         .pdf_prog_id_description =
+-            L"Chromium PDF Document",  // PDF ProgID description.
++            L"Flecha PDF Document",  // PDF ProgID description.
+         .active_setup_guid =
+-            L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}",  // Active Setup
++            L"{0D37FC93-254F-4DD2-A2B2-C2828C1CA7E0}",  // Active Setup
+                                                         // GUID.
+-        .toast_activator_clsid = {0x635EFA6F,
+-                                  0x08D6,
+-                                  0x4EC9,
+-                                  {0xBD, 0x14, 0x8A, 0x0F, 0xDE, 0x97, 0x51,
+-                                   0x59}},  // Toast Activator CLSID.
+-        .elevator_clsid = {0xD133B120,
+-                           0x6DB4,
+-                           0x4D6B,
+-                           {0x8B, 0xFE, 0x83, 0xBF, 0x8C, 0xA1, 0xB1,
+-                            0xB0}},  // Elevator CLSID.
++        .toast_activator_clsid = {0x1C64D043,
++                                  0x75F5,
++                                  0x4A53,
++                                  {0xAB, 0x91, 0x0C, 0x04, 0xBA, 0x9D, 0x75,
++                                   0xD6}},  // Toast Activator CLSID.
++        .elevator_clsid = {0xA9E61977,
++                           0x38EB,
++                           0x473A,
++                           {0xA1, 0xF7, 0x0E, 0xA4, 0xD3, 0x99, 0xAD,
++                            0x76}},  // Elevator CLSID.
+         .elevator_iid = {0xbb19a0e5,
+                          0xc6,
+                          0x4966,
+@@ -83,11 +87,11 @@
+                           0x3a}},  // IElevator IID and TypeLib
+         // {BB19A0E5-00C6-4966-94B2-5AFEC6FED93A}.
+         .old_elevator_iids = {},
+-        .tracing_service_clsid = {0x83f69367,
+-                                  0x442d,
+-                                  0x447f,
+-                                  {0x8b, 0xcc, 0x0e, 0x3f, 0x97, 0xbe, 0x9c,
+-                                   0xf2}},  // SystemTraceSession CLSID.
++        .tracing_service_clsid = {0x9F30F8FD,
++                                  0xD71D,
++                                  0x45CE,
++                                  {0xAE, 0x84, 0x55, 0xBC, 0x6D, 0x3D, 0x1A,
++                                   0x9B}},  // SystemTraceSession CLSID.
+         .tracing_service_iid = {0xe0b03e2d,
+                                 0x7682,
+                                 0x4d83,

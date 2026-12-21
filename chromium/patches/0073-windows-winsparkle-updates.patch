@@ -1,0 +1,296 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1728,6 +1728,8 @@
+     sources += [
+       "chrome_browser_main_win.cc",
+       "chrome_browser_main_win.h",
++      "flecha/flecha_updater_win.cc",
++      "flecha/flecha_updater_win.h",
+       "font_prewarmer_tab_helper.cc",
+       "fullscreen_win.cc",
+       "icon_loader_win.cc",
+@@ -1750,6 +1752,7 @@
+       "//chrome/app:chrome_exe_main_exports",
+       "//chrome/app/theme:chrome_unscaled_resources_grit",
+       "//chrome/browser/device_reauth",
++      "//chrome/browser/flecha:flecha_updater_buildflags",
+       "//chrome/browser/install_verification:impl",
+       "//chrome/browser/os_crypt",
+       "//chrome/browser/platform_experience:prefs",
+--- a/chrome/browser/chrome_browser_main_win.cc
++++ b/chrome/browser/chrome_browser_main_win.cc
+@@ -63,6 +63,7 @@
+ #include "chrome/browser/first_run/first_run.h"
+ #include "chrome/browser/first_run/upgrade_util.h"
+ #include "chrome/browser/first_run/upgrade_util_win.h"
++#include "chrome/browser/flecha/flecha_updater_win.h"
+ #include "chrome/browser/performance_manager/public/dll_pre_read_policy_win.h"
+ #include "chrome/browser/platform_experience/features.h"
+ #include "chrome/browser/platform_experience/prefs.h"
+@@ -724,6 +725,7 @@
+ 
+ void ChromeBrowserMainPartsWin::PostMainMessageLoopRun() {
+   base::ImportantFileWriterCleaner::GetInstance().Stop();
++  flecha::StopUpdater();
+ 
+   ChromeBrowserMainParts::PostMainMessageLoopRun();
+ }
+@@ -776,6 +778,8 @@
+ 
+ void ChromeBrowserMainPartsWin::PostBrowserStart() {
+   ChromeBrowserMainParts::PostBrowserStart();
++
++  flecha::StartUpdater();
+ 
+   // Verify that the delay load helper hooks are in place. This cannot be tested
+   // from unit tests, so rely on this failing here.
+--- a/chrome/browser/flecha/BUILD.gn
++++ b/chrome/browser/flecha/BUILD.gn
+@@ -1,6 +1,28 @@
+ # Copyright 2026 The Flecha Authors
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
++
++import("//build/buildflag_header.gni")
++
++declare_args() {
++  # WinSparkle, the Windows auto-updater (flecha_updater_win.cc): the update
++  # feed, the EdDSA public key its files are signed for, and the version of
++  # Flecha (package.json's "version") its window shows.
++  # chromium/scripts/build-release-windows.sh sets them; empty (dev builds)
++  # never updates.
++  flecha_winsparkle_feed_url = ""
++  flecha_winsparkle_public_key = ""
++  flecha_winsparkle_app_version = ""
++}
++
++buildflag_header("flecha_updater_buildflags") {
++  header = "flecha_updater_buildflags.h"
++  flags = [
++    "FLECHA_WINSPARKLE_FEED_URL=\"$flecha_winsparkle_feed_url\"",
++    "FLECHA_WINSPARKLE_PUBLIC_KEY=\"$flecha_winsparkle_public_key\"",
++    "FLECHA_WINSPARKLE_APP_VERSION=\"$flecha_winsparkle_app_version\"",
++  ]
++}
+ 
+ # The browser's side of Flecha's window frame, shared by the extension API
+ # (chrome.flechaPrivate) and the browser views. The other headers in this
+--- /dev/null
++++ b/chrome/browser/flecha/flecha_updater_win.cc
+@@ -0,0 +1,191 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/flecha/flecha_updater_win.h"
++
++#include <windows.h>
++
++#include <string>
++#include <string_view>
++
++#include "base/base_paths.h"
++#include "base/command_line.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/functional/bind.h"
++#include "base/location.h"
++#include "base/logging.h"
++#include "base/native_library.h"
++#include "base/path_service.h"
++#include "base/process/launch.h"
++#include "base/process/process.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/task/thread_pool.h"
++#include "chrome/browser/flecha/flecha_updater_buildflags.h"
++#include "chrome/browser/lifetime/application_lifetime.h"
++#include "chrome/install_static/install_util.h"
++#include "components/version_info/version_info.h"
++#include "content/public/browser/browser_task_traits.h"
++#include "content/public/browser/browser_thread.h"
++
++namespace flecha {
++
++namespace {
++
++// The part of winsparkle.h used here.
++constexpr int kInstallerHandled = 1;
++constexpr int kInstallerFailed = -1;  // WINSPARKLE_RETURN_ERROR
++using VoidFunction = void __cdecl();
++using SetStringFunction = void __cdecl(const char*);
++using SetPublicKeyFunction = int __cdecl(const char*);
++using SetAppDetailsFunction = void __cdecl(const wchar_t* company,
++                                           const wchar_t* app,
++                                           const wchar_t* version);
++using SetBuildVersionFunction = void __cdecl(const wchar_t*);
++using SetIntFunction = void __cdecl(int);
++using SetRunInstallerFunction =
++    void __cdecl(int(__cdecl* callback)(const wchar_t* path));
++using SetShutdownRequestFunction = void __cdecl(void(__cdecl* callback)());
++
++// Set while WinSparkle runs. Never unloaded: its threads may outlive it.
++base::NativeLibrary g_winsparkle = nullptr;
++
++template <typename Function>
++Function* Get(base::NativeLibrary library, const char* name) {
++  return reinterpret_cast<Function*>(
++      base::GetFunctionPointerFromNativeLibrary(library, name));
++}
++
++// Runs the downloaded installer, whose signature WinSparkle has checked, and
++// waits for it: it installs the new version beside the one that runs, and the
++// restart then switches to it. Called on the thread of WinSparkle's window, so
++// this keeps the window alive in the meantime.
++int __cdecl RunInstaller(const wchar_t* path) {
++  const base::Process installer = base::LaunchProcess(
++      base::CommandLine(base::FilePath(path)), base::LaunchOptions());
++  if (!installer.IsValid()) {
++    PLOG(ERROR) << "Flecha: can't start the update's installer";
++    return kInstallerFailed;
++  }
++  const HANDLE handle = installer.Handle();
++  while (::MsgWaitForMultipleObjects(1, &handle, FALSE, INFINITE,
++                                     QS_ALLINPUT) == WAIT_OBJECT_0 + 1) {
++    MSG message;
++    while (::PeekMessage(&message, nullptr, 0, 0, PM_REMOVE)) {
++      if (message.message == WM_QUIT) {
++        ::PostQuitMessage(static_cast<int>(message.wParam));
++        return kInstallerFailed;
++      }
++      ::TranslateMessage(&message);
++      ::DispatchMessage(&message);
++    }
++  }
++  DWORD exit_code = 0;
++  if (!::GetExitCodeProcess(handle, &exit_code) || exit_code != 0) {
++    LOG(ERROR) << "Flecha: the update's installer failed, exit code "
++               << exit_code;
++    return kInstallerFailed;
++  }
++  return kInstallerHandled;
++}
++
++// The update is installed. Called on one of WinSparkle's threads.
++void __cdecl Restart() {
++  content::GetUIThreadTaskRunner({})->PostTask(
++      FROM_HERE, base::BindOnce(&chrome::AttemptRestart));
++}
++
++base::NativeLibrary LoadWinSparkle() {
++  base::FilePath path;
++  if (!base::PathService::Get(base::DIR_MODULE, &path)) {
++    return nullptr;
++  }
++  path = path.Append(L"WinSparkle.dll");
++  if (!base::PathExists(path)) {
++    return nullptr;
++  }
++  base::NativeLibraryLoadError error;
++  const base::NativeLibrary library = base::LoadNativeLibrary(path, &error);
++  if (!library) {
++    LOG(ERROR) << "Flecha: can't load WinSparkle: " << error.ToString();
++  }
++  return library;
++}
++
++void Start(base::NativeLibrary library) {
++  if (!library || g_winsparkle) {
++    return;
++  }
++  auto* set_appcast_url =
++      Get<SetStringFunction>(library, "win_sparkle_set_appcast_url");
++  auto* set_public_key =
++      Get<SetPublicKeyFunction>(library, "win_sparkle_set_eddsa_public_key");
++  auto* set_registry_path =
++      Get<SetStringFunction>(library, "win_sparkle_set_registry_path");
++  auto* set_app_details =
++      Get<SetAppDetailsFunction>(library, "win_sparkle_set_app_details");
++  auto* set_build_version = Get<SetBuildVersionFunction>(
++      library, "win_sparkle_set_app_build_version");
++  auto* set_automatic_check = Get<SetIntFunction>(
++      library, "win_sparkle_set_automatic_check_for_updates");
++  auto* set_run_installer = Get<SetRunInstallerFunction>(
++      library, "win_sparkle_set_user_run_installer_callback");
++  auto* set_shutdown_request = Get<SetShutdownRequestFunction>(
++      library, "win_sparkle_set_shutdown_request_callback");
++  auto* init = Get<VoidFunction>(library, "win_sparkle_init");
++  if (!set_appcast_url || !set_public_key || !set_registry_path ||
++      !set_app_details || !set_build_version || !set_automatic_check ||
++      !set_run_installer || !set_shutdown_request || !init) {
++    LOG(ERROR) << "Flecha: WinSparkle.dll lacks a function Flecha uses";
++    return;
++  }
++  // Without a key, WinSparkle would take an update nobody signed.
++  if (!set_public_key(BUILDFLAG(FLECHA_WINSPARKLE_PUBLIC_KEY))) {
++    LOG(ERROR) << "Flecha: WinSparkle refuses the update key";
++    return;
++  }
++  set_appcast_url(BUILDFLAG(FLECHA_WINSPARKLE_FEED_URL));
++  set_registry_path("Software\\Flecha Browser\\WinSparkle");
++  // People see Flecha's version; updates go by Chromium's, as the installer
++  // does (its last number is Flecha's build counter in a release).
++  set_app_details(L"Flecha", L"Flecha",
++                  base::ASCIIToWide(BUILDFLAG(FLECHA_WINSPARKLE_APP_VERSION))
++                      .c_str());
++  set_build_version(
++      base::ASCIIToWide(version_info::GetVersionNumber()).c_str());
++  set_automatic_check(1);
++  set_run_installer(&RunInstaller);
++  set_shutdown_request(&Restart);
++  g_winsparkle = library;
++  init();
++}
++
++}  // namespace
++
++void StartUpdater() {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  // The installer installs for the current user only; over an install for all
++  // users it would leave a second Flecha.
++  if (std::string_view(BUILDFLAG(FLECHA_WINSPARKLE_FEED_URL)).empty() ||
++      install_static::IsSystemInstall()) {
++    return;
++  }
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
++      base::BindOnce(&LoadWinSparkle), base::BindOnce(&Start));
++}
++
++void StopUpdater() {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  if (!g_winsparkle) {
++    return;
++  }
++  if (auto* cleanup =
++          Get<VoidFunction>(g_winsparkle, "win_sparkle_cleanup")) {
++    cleanup();
++  }
++  g_winsparkle = nullptr;
++}
++
++}  // namespace flecha
+--- /dev/null
++++ b/chrome/browser/flecha/flecha_updater_win.h
+@@ -0,0 +1,22 @@
++// Copyright 2026 The Flecha Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_FLECHA_FLECHA_UPDATER_WIN_H_
++#define CHROME_BROWSER_FLECHA_FLECHA_UPDATER_WIN_H_
++
++namespace flecha {
++
++// Updates the app with WinSparkle (https://winsparkle.org), which reads the
++// same kind of feed as Sparkle on the Mac (app_controller_mac.mm). Release
++// builds carry WinSparkle.dll next to chrome.dll and have the feed and its key
++// in the flecha_winsparkle_* GN args. It is loaded when the app starts, so
++// Flecha doesn't link it: in dev builds this does nothing. UI thread only.
++void StartUpdater();
++
++// Closes WinSparkle's window and its thread, if it runs.
++void StopUpdater();
++
++}  // namespace flecha
++
++#endif  // CHROME_BROWSER_FLECHA_FLECHA_UPDATER_WIN_H_
