@@ -9,6 +9,7 @@
  */
 import { incognito, sessionKey } from './incognito';
 import { nextWindowId } from './lib/windowCycle';
+import { isMiniWindow } from './native';
 
 const WINDOWS_KEY = 'cycleWindows';
 const OWN_KEY = sessionKey(WINDOWS_KEY);
@@ -23,6 +24,13 @@ interface Handoff {
   at: number;
 }
 
+/** This copy's windows, without the mini windows pages open (isMiniWindow). */
+async function ownWindows() {
+  const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  const mini = await Promise.all(windows.map((w) => isMiniWindow(w.id)));
+  return windows.filter((_, i) => !mini[i]);
+}
+
 const focus = (id: number) => chrome.windows.update(id, { focused: true });
 
 /**
@@ -30,7 +38,7 @@ const focus = (id: number) => chrome.windows.update(id, { focused: true });
  * in (default: the one in front). Minimized windows are left alone, as macOS leaves them.
  */
 export async function cycleWindow(step: 1 | -1, from?: number) {
-  const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  const windows = await ownWindows();
   const current = from ?? windows.find((w) => w.focused)?.id;
   const own = windows.flatMap((w) => (w.id !== undefined && (w.state !== 'minimized' || w.id === current) ? [w.id] : []));
   const other = ((await chrome.storage.session.get(OTHER_KEY))[OTHER_KEY] as number[] | undefined) ?? [];
@@ -60,8 +68,7 @@ async function take(handoff: Handoff) {
 }
 
 function publish() {
-  chrome.windows
-    .getAll({ windowTypes: ['normal'] })
+  ownWindows()
     .then((windows) => chrome.storage.session.set({ [OWN_KEY]: windows.flatMap((w) => (w.id !== undefined ? [w.id] : [])) }))
     // The last window closing as the browser quits: there is nobody left to tell.
     .catch(() => {});
