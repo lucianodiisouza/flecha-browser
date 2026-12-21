@@ -271,6 +271,12 @@ code {
   line-height: 1.4;
 }
 
+/* Its hint grows once there is a new token; the button stays under the pointer. */
+#newAgentToken {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
 /* Paths stay on one line and get shortened from the middle-out by the ellipsis. */
 .row-text small.mono {
   white-space: nowrap;
