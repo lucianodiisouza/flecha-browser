@@ -5,13 +5,13 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { DetectedBrowser, HistoryEntry } from '../shared/types';
-import { arcSidebarPath, readArcSidebar, type ArcImport, type ImportNode } from './arcImport';
+import { readArcSidebar, type ArcImport, type ImportNode } from './arcImport';
 import { parseBookmarksHtml } from './bookmarksHtml';
 import type { BrowserImportData, ImportCookie } from '../shared/importApply';
 
 /**
  * Brings bookmarks, history and cookies (so sites stay signed in) over from the other browsers
- * on this computer (macOS or Linux). Their files are only ever read: databases are copied to a
+ * on this computer (macOS, Linux or Windows). Their files are only ever read: databases are copied to a
  * temporary folder first, since the browser may have them open and locked. Passwords are left
  * where they are.
  *
@@ -52,11 +52,18 @@ interface BrowserSource {
 }
 
 const IS_MAC = process.platform === 'darwin';
+const IS_WINDOWS = process.platform === 'win32';
 
 const home = (...parts: string[]) => path.join(os.homedir(), ...parts);
-/** Electron's appData folder: ~/Library/Application Support on macOS, ~/.config on Linux. */
+/** Where browsers keep their data: ~/Library/Application Support on macOS, ~/.config on Linux, %LOCALAPPDATA% on Windows. */
 export const appSupport = (...parts: string[]) =>
-  IS_MAC ? home('Library', 'Application Support', ...parts) : path.join(process.env.XDG_CONFIG_HOME || home('.config'), ...parts);
+  IS_MAC
+    ? home('Library', 'Application Support', ...parts)
+    : IS_WINDOWS
+      ? path.join(process.env.LOCALAPPDATA || home('AppData', 'Local'), ...parts)
+      : path.join(process.env.XDG_CONFIG_HOME || home('.config'), ...parts);
+/** Firefox and Opera keep theirs in %APPDATA% on Windows. */
+const roaming = (...parts: string[]) => path.join(process.env.APPDATA || home('AppData', 'Roaming'), ...parts);
 /** A Flatpak app's own ~/.config. */
 const flatpak = (appId: string, ...parts: string[]) => home('.var', 'app', appId, 'config', ...parts);
 
@@ -78,6 +85,16 @@ const CHROMIUM: Array<[id: string, name: string, dirs: string[], safeStorage: st
       ['opera-gx', 'Opera GX', [appSupport('com.operasoftware.OperaGX')], 'Opera Safe Storage'],
       ['chromium', 'Chromium', [appSupport('Chromium')], 'Chromium Safe Storage'],
     ]
+  : IS_WINDOWS
+  ? [
+      ['chrome', 'Chrome', [appSupport('Google/Chrome/User Data')], 'Chrome Safe Storage'],
+      ['brave', 'Brave', [appSupport('BraveSoftware/Brave-Browser/User Data')], 'Brave Safe Storage'],
+      ['edge', 'Edge', [appSupport('Microsoft/Edge/User Data')], 'Microsoft Edge Safe Storage'],
+      ['vivaldi', 'Vivaldi', [appSupport('Vivaldi/User Data')], 'Vivaldi Safe Storage'],
+      ['opera', 'Opera', [roaming('Opera Software/Opera Stable')], 'Opera Safe Storage'],
+      ['opera-gx', 'Opera GX', [roaming('Opera Software/Opera GX Stable')], 'Opera Safe Storage'],
+      ['chromium', 'Chromium', [appSupport('Chromium/User Data')], 'Chromium Safe Storage'],
+    ]
   : [
       ['chrome', 'Chrome', [appSupport('google-chrome'), flatpak('com.google.Chrome', 'google-chrome')], 'Chrome Safe Storage'],
       ['brave', 'Brave', [appSupport('BraveSoftware/Brave-Browser'), flatpak('com.brave.Browser', 'BraveSoftware/Brave-Browser'), home('snap/brave/current/.config/BraveSoftware/Brave-Browser')], 'Brave Safe Storage'],
@@ -90,6 +107,8 @@ const CHROMIUM: Array<[id: string, name: string, dirs: string[], safeStorage: st
 /** Firefox's profiles folder: the classic ~/.mozilla one first, then the XDG, Flatpak and Snap ones. */
 const FIREFOX = IS_MAC
   ? [appSupport('Firefox', 'Profiles')]
+  : IS_WINDOWS
+  ? [roaming('Mozilla', 'Firefox', 'Profiles')]
   : [
       home('.mozilla/firefox'),
       appSupport('mozilla/firefox'),
@@ -107,7 +126,8 @@ function chromiumSource(id: string, name: string, root: string, safeStorage = `$
     root,
     profiles: () => chromiumProfiles(root),
     // shortcut: on Linux the cookie key is in the Secret Service (libsecret, KWallet), not a
-    // keychain, so Chromium browsers' cookies only come over on a Mac for now.
+    // keychain, so Chromium browsers' cookies only come over on a Mac for now. On Windows they
+    // stay behind for good: Chrome ties their key to Chrome itself (app-bound encryption).
     cookieReader: IS_MAC
       ? () => {
           const key = once(() => chromiumKey(safeStorage, keychainDenied(name, safeStorage)));
@@ -178,10 +198,24 @@ function chromiumNode(node: any): ImportNode[] {
 
 /** Arc is Chromium underneath, but its Spaces and pinned tabs live in its own sidebar file. */
 function arcSource(): BrowserSource {
+  const dir = IS_WINDOWS ? arcWindowsDir() : appSupport('Arc');
+  const sidebar = path.join(dir, 'StorableSidebar.json');
   return {
-    ...chromiumSource('arc', 'Arc', appSupport('Arc', 'User Data'), 'Arc Safe Storage'),
-    sidebar: { exists: () => isFile(arcSidebarPath()), read: () => readArcSidebar() },
+    ...chromiumSource('arc', 'Arc', path.join(dir, 'User Data'), 'Arc Safe Storage'),
+    sidebar: { exists: () => isFile(sidebar), read: () => readArcSidebar(sidebar) },
   };
+}
+
+/**
+ * Arc for Windows is a packaged (MSIX) app, so Windows keeps its data in the package's folder,
+ * Packages\TheBrowserCompany.Arc_<publisher id>\LocalCache\Local\Arc. An earlier install can
+ * leave an empty one behind, so the one with a sidebar or profiles is taken.
+ */
+function arcWindowsDir() {
+  const dirs = listDirs(appSupport('Packages'))
+    .filter((d) => d.startsWith('TheBrowserCompany.Arc_'))
+    .map((d) => appSupport('Packages', d, 'LocalCache', 'Local', 'Arc'));
+  return dirs.find((d) => isFile(path.join(d, 'StorableSidebar.json')) || listDirs(path.join(d, 'User Data')).length > 0) ?? dirs[0] ?? appSupport('Arc');
 }
 
 const DIA_KEYCHAIN =
@@ -661,8 +695,9 @@ function decodeXml(s: string) {
 function sources(): BrowserSource[] {
   const listed = [
     ...CHROMIUM.map(([id, name, dirs, safeStorage]) => chromiumSource(id, name, firstDir(dirs), safeStorage)),
-    // Arc, Dia and Safari are Mac apps.
-    ...(IS_MAC ? [arcSource(), diaSource()] : []),
+    // Arc is on macOS and Windows; Dia and Safari are Mac apps.
+    ...(IS_MAC || IS_WINDOWS ? [arcSource()] : []),
+    ...(IS_MAC ? [diaSource()] : []),
     firefoxSource(firstDir(FIREFOX)),
     ...(IS_MAC ? [safariSource()] : []),
   ];
@@ -701,7 +736,7 @@ export async function readBrowser(id: string, cookiesOnly = false): Promise<Brow
   const result: BrowserImportData = { name: id, bookmarkCount: 0, history: [], cookies: [], warnings: [] };
   const source = sources().find((s) => s.id === id);
   if (!source) {
-    result.warnings.push(`No data from “${id}” was found on this Mac.`);
+    result.warnings.push(`No data from “${id}” was found on this computer.`);
     return result;
   }
   result.name = source.name;
