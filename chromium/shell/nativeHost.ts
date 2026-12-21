@@ -18,6 +18,8 @@ import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
+import { agentKey } from './lib/agentKeys';
+import { resolveInput } from './lib/url';
 
 export interface NativeHostContext {
   store: Store;
@@ -362,7 +364,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     navigate: async ({ tabId, url, action }) => {
       const t = await target(tabId, url ? `opening ${url}` : (action ?? 'navigating'));
-      if (url) await chrome.tabs.update(t.chromeId, { url: String(url) });
+      if (url) await chrome.tabs.update(t.chromeId, { url: resolveInput(String(url), store.state.searchEngine) });
       else if (action === 'back') await chrome.tabs.goBack(t.chromeId).catch(() => undefined);
       else if (action === 'forward') await chrome.tabs.goForward(t.chromeId).catch(() => undefined);
       else if (action === 'reload') await chrome.tabs.reload(t.chromeId);
@@ -418,6 +420,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
             el.scrollIntoView({ block: 'center' });
             el.focus();
             if (${!!clear} && 'value' in el) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); }
+            // A rich text editor has no value: what it holds is selected, so the text takes its place.
+            else if (${!!clear} && el.isContentEditable) getSelection().selectAllChildren(el);
             return true;
           })()`,
         );
@@ -457,16 +461,20 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const installed = async () => (await chrome.management.get(id).catch(() => undefined)) !== undefined;
       if (await installed()) return text({ id, installed: true, note: 'Already installed' });
 
-      const tabId = ctx.tabs.open(`https://chromewebstore.google.com/detail/${id}`, true);
+      const tabId = ctx.tabs.open(`https://chromewebstore.google.com/detail/${id}`, false);
       showActivity(tabId, 'installing an extension');
       const chromeId = await ctx.tabs.chromeTab(tabId);
       if (chromeId === undefined) return fail('The Web Store page couldn’t be opened');
       try {
+        // The store enables its button only once the page is visible, which it isn't while
+        // another window covers Flecha's.
+        await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
         await settle(chromeId);
         let label = '';
         for (const deadline = Date.now() + 10000; Date.now() < deadline; await wait(300)) {
           label = String((await evaluate(chromeId, FIND_WEBSTORE_BUTTON).catch(() => '')) ?? '');
-          if (label) break;
+          // The button is also greyed out while the store loads, so "pending" has to last.
+          if (label && label !== 'pending') break;
         }
         if (label === 'installed') return text({ id, installed: true, note: 'Already installed' });
         if (!label) return fail(`The Web Store has no Add button for ${id}: it may have been taken down`);
@@ -494,6 +502,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
         return fail(`${id} isn’t installed yet: if Flecha shows “Add extension?”, confirm it there, then check with list_extensions`);
       } finally {
         if (await installed()) ctx.tabs.close(tabId);
+        else await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
       }
     },
     wait_for: async ({ tabId, selector, timeoutMs = 10000 }) => {
@@ -568,11 +577,12 @@ export function registerNativeHost(ctx: NativeHostContext) {
       awaitPromise: true,
       returnByValue: true,
       userGesture: true,
-    })) as { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+    })) as { result?: { value?: unknown; unserializableValue?: string }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
     if (result.exceptionDetails) {
       throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'The script threw');
     }
-    return result.result?.value;
+    // NaN, Infinity, -0 and BigInts have no JSON value and come as text.
+    return result.result?.unserializableValue ?? result.result?.value;
   }
 
   chrome.debugger.onEvent.addListener((source, method, params: any) => {
@@ -581,7 +591,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
     if (method === 'Runtime.consoleAPICalled') {
       const level = { warning: 'warning', error: 'error', assert: 'error', debug: 'debug' }[params.type as string] ?? 'info';
       const message = (params.args ?? []).map((a: any) => (a.value !== undefined ? String(a.value) : (a.description ?? a.type))).join(' ');
-      const frame = params.stackTrace?.callFrames?.[0];
+      // console.error is wrapped by consoleHook.ts, whose frame comes first.
+      const frame = params.stackTrace?.callFrames?.find((f: any) => !f.url.startsWith(chrome.runtime.getURL('')));
       log.push({ level, message, source: frame ? `${frame.url}:${frame.lineNumber + 1}` : '', time: params.timestamp ?? Date.now() });
     } else if (method === 'Runtime.exceptionThrown') {
       const d = params.exceptionDetails ?? {};
@@ -599,24 +610,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   chrome.tabs.onRemoved.addListener((chromeId) => forget(chromeId));
 
   async function pressKey(chromeId: number, key: string) {
-    const named: Record<string, [code: string, keyCode: number, text?: string]> = {
-      Enter: ['Enter', 13, '\r'],
-      Tab: ['Tab', 9],
-      Escape: ['Escape', 27],
-      Backspace: ['Backspace', 8],
-      Delete: ['Delete', 46],
-      ArrowLeft: ['ArrowLeft', 37],
-      ArrowUp: ['ArrowUp', 38],
-      ArrowRight: ['ArrowRight', 39],
-      ArrowDown: ['ArrowDown', 40],
-      Home: ['Home', 36],
-      End: ['End', 35],
-      PageUp: ['PageUp', 33],
-      PageDown: ['PageDown', 34],
-      ' ': ['Space', 32, ' '],
-    };
-    const [code, keyCode, keyText] =
-      named[key] ?? (key.length === 1 ? [`Key${key.toUpperCase()}`, key.toUpperCase().charCodeAt(0), key] : [key, 0]);
+    const { code, keyCode, text: keyText } = agentKey(key);
     const base = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode };
     await debug(chromeId, 'Input.dispatchKeyEvent', { type: keyText ? 'keyDown' : 'rawKeyDown', ...base, text: keyText, unmodifiedText: keyText });
     await debug(chromeId, 'Input.dispatchKeyEvent', { type: 'keyUp', ...base });

@@ -482,8 +482,9 @@ for (const item of document.querySelectorAll<HTMLElement>('.nav-item')) item.add
 const agentEnabled = document.getElementById('agentEnabled') as HTMLInputElement;
 let agent: SettingsView['agent'] = { enabled: false };
 
+/** For the user scope: by default `claude mcp add` only covers the folder it runs in. */
 function claudeCommand() {
-  return `claude mcp add --transport http flecha ${agent.endpoint} --header "Authorization: Bearer ${agent.token}"`;
+  return `claude mcp add --scope user --transport http flecha ${agent.endpoint} --header "Authorization: Bearer ${agent.token}"`;
 }
 
 function agentJson() {

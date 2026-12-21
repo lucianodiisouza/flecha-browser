@@ -9,8 +9,8 @@ export function extensionId(value: string): string | undefined {
 /**
  * Finds the Web Store's Add button and marks it with `data-flecha-install`, in the page.
  * Returns the button's text, "installed" when the page offers Remove instead, "pending" when the
- * Add button is greyed out because an install is already waiting to be confirmed, or "" when
- * there is no button.
+ * Add button is greyed out, because an install is already waiting to be confirmed or because the
+ * store is still loading, or "" when there is no button.
  * The Web Store follows the browser's language, so the button's text is matched in the
  * languages Flecha's users are likeliest to have.
  */
