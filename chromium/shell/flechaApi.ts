@@ -106,6 +106,8 @@ const api: FlechaApi = {
     paletteListeners.push(cb);
     on('palette', cb);
   },
+  // Only a window's frame page is given the keyboard, and so the keys being let go.
+  onTabSwitch: (cb) => surface === 'window' && on('tab-switch', cb),
   onEditSpace: (cb) => on('edit-space', cb),
   onRenameTab: (cb) => {
     renameListeners.push(cb);
@@ -175,6 +177,9 @@ const api: FlechaApi = {
   // tab page has no command bar of its own, so it asks the window's, as ⌘T does.
   openPalette: surface === 'newtab' ? (mode) => void openPaletteHere(mode) : surface === 'window' ? cmd('openPalette') : (mode) => paletteListeners.forEach((cb) => cb(mode)),
   closePalette: surface === 'window' ? cmd('closePalette') : () => undefined,
+  showTabSwitch: () => cmd('setOverlay')('tabSwitch', true),
+  endTabSwitch: cmd('endTabSwitch'),
+  tabPreviews: (ids) => invoke('tabPreviews', ids),
   toggleSidebar: cmd('toggleSidebar'),
   setSidebarPeek: cmd('setSidebarPeek'),
   // The page can write the clipboard itself; the background has no document to do it from.

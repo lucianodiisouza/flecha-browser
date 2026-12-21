@@ -48,6 +48,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     compactFavorites: !!s.compactFavorites,
     sectionTitles: s.sectionTitles !== false,
     spaceNameFirst: !!s.spaceNameFirst,
+    recentTabSwitcher: !!s.recentTabSwitcher,
     favoritesPerSpace: !!s.favoritesPerSpace,
     restoreWindows: s.restoreWindows !== false,
     shortcuts: shortcutList(s),
@@ -111,7 +112,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.recentTabSwitcher !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,
       peekPinnedLinks: patch.peekPinnedLinks,
@@ -120,6 +121,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
       compactFavorites: patch.compactFavorites,
       sectionTitles: patch.sectionTitles,
       spaceNameFirst: patch.spaceNameFirst,
+      recentTabSwitcher: patch.recentTabSwitcher,
       restoreWindows: patch.restoreWindows,
     });
     effects.theme(store.state.theme ?? 'system');

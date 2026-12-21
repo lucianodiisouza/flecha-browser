@@ -187,6 +187,8 @@ export interface BrowserState {
   sectionTitles?: boolean;
   /** The Space's name goes above the favorites instead of below them. */
   spaceNameFirst?: boolean;
+  /** Next and Previous tab go through the last tabs used, in a panel that stays up while the keys are held. */
+  recentTabSwitcher?: boolean;
   /** A new session opens the windows the last one had, each where it was. Default on. */
   restoreWindows?: boolean;
   /** Links arriving from other apps open in a Flechinha instead of a tab. Default on. */
@@ -355,6 +357,7 @@ export interface SettingsView {
   compactFavorites: boolean;
   sectionTitles: boolean;
   spaceNameFirst: boolean;
+  recentTabSwitcher: boolean;
   favoritesPerSpace: boolean;
   restoreWindows: boolean;
   shortcuts: ShortcutInfo[];
@@ -507,6 +510,8 @@ export interface FlechaApi {
   setExtensionsCollapsed(collapsed: boolean): void;
   onState(cb: (state: UiState) => void): void;
   onPalette(cb: (mode: PaletteMode) => void): void;
+  /** A press of Next (1) or Previous tab (-1) while they go through the recent tabs, most recent first. */
+  onTabSwitch(cb: (ids: string[], step: 1 | -1) => void): void;
   /** Main asks the sidebar to open the Space editor (new Space, menu, shortcut). */
   onEditSpace(cb: (spaceId: string) => void): void;
   /** Main asks the sidebar to start renaming a tab in place. */
@@ -573,6 +578,12 @@ export interface FlechaApi {
   importMenu(): void;
   openPalette(mode: PaletteMode): void;
   closePalette(): void;
+  /** The tab switcher's panel is up: it gets the whole window. */
+  showTabSwitch(): void;
+  /** The tab switcher is done: with this tab, or with none (Escape). */
+  endTabSwitch(id?: string): void;
+  /** The pictures there are of these tabs' pages, as data: URLs by tab id. */
+  tabPreviews(ids: string[]): Promise<Record<string, string>>;
   toggleSidebar(): void;
   setSidebarPeek(peek: boolean): void;
   /** Copies text and says so in the address field: "Link copied" unless `message` says otherwise. */

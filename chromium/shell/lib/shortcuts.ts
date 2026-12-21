@@ -73,6 +73,9 @@ export function keysFor(state: BrowserState, id: ShortcutId): string | undefined
   return own ?? SHORTCUTS.find((s) => s.id === id)?.keys;
 }
 
+/** Whether the keys have a modifier to hold and let go of, as the tab switcher needs (Shift alone is for going back). */
+export const hasHeldModifier = (keys: string | undefined) => !!keys && /(Ctrl|Control|Cmd|Command|Super|Meta|Alt|Option)\+/.test(keys);
+
 export function isShortcutId(id: string): id is ShortcutId {
   return SHORTCUTS.some((s) => s.id === id);
 }

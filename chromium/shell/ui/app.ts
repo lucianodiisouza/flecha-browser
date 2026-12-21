@@ -5,6 +5,7 @@ import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { shownSpaceColor } from '../lib/spaceTint';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
+import { setupTabSwitcher } from './tabSwitcher.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
@@ -1663,9 +1664,12 @@ const inPeek = (el: EventTarget | null) =>
    peekEdge.contains(el) ||
    Boolean((el as Element).closest?.('.shell-menu-layer, .shell-menu, .shell-dialog')));
 
+const tabSwitcher = $('tab-switcher');
+
 function isOverlayActive() {
   return (
     !palette.hidden ||
+    !tabSwitcher.hidden ||
     !spaceEditor.hidden ||
     !downloadsPanel.hidden ||
     !sitePanel.hidden ||
@@ -1865,6 +1869,7 @@ api.onState((s) => {
   renderOnboarding(s);
 });
 api.onPalette(openPalette);
+setupTabSwitcher(api, tabSwitcher, { h, favicon, tab: (id) => state?.tabs[id] });
 api.onEditSpace(openSpaceEditor);
 api.onRenameTab(renameTab);
 api.onPeek(renderPeek);
