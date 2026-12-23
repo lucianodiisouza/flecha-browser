@@ -18,7 +18,7 @@ export const glassOf = (s: GlassPreference, reduceTransparency: boolean): GlassS
 /** A Space's colour; one that has none gets the colour the pages' own stylesheets fall back to. */
 export const spaceColour = (color: string | undefined) => (/^#[0-9a-f]{6}$/i.test(color ?? '') ? color! : '#cdd9f7');
 /** The lightest a dark ground and the darkest a light one may be (WCAG luminance): in between, no ink reads well. */
-const DARK_MOST = 0.055;
+const DARK_MOST = 0.043;
 const LIGHT_LEAST = 0.67;
 
 const channels = (hex: string) => [1, 3, 5].map((i) => ((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))(parseInt(hex.slice(i, i + 2), 16) / 255));
