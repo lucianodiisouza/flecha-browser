@@ -104,6 +104,8 @@ const api: SettingsApi = {
   clearBrowsingData: (request) => invoke('settings:clear-browsing-data', request).then(() => undefined),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
+  chooseBackupFolder: () => invoke<SettingsView>('settings:choose-backup-folder'),
+  backUpNow: () => invoke<SettingsView>('settings:back-up-now'),
 };
 
 window.settings = api;

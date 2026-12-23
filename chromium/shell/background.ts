@@ -8,7 +8,7 @@
  */
 import { Store, findFolder, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
 import { isBrowserPage, resolveInput, searchEngine } from './lib/url';
-import { shortcutHints, type ShortcutId } from './lib/shortcuts';
+import { IS_MAC, shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
@@ -36,6 +36,7 @@ import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
+import { SpacesBackup, dayOf, parseSpaces, spacesJson } from './lib/spacesBackup';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 
@@ -397,6 +398,7 @@ async function start() {
   const isPlaceholder = (chromeId: number | undefined) => chromeId !== undefined && [...wins.values()].some((w) => w.placeholder === chromeId);
 
   let nativeHost: ReturnType<typeof registerNativeHost> | undefined;
+  let spacesBackup: SpacesBackup | undefined;
   let features: Features | undefined;
   // Asked of macOS on start and whenever a window takes focus (the user may have changed it in System Settings).
   let defaultBrowser: UiState['defaultBrowser'] = { isDefault: false, canSet: false };
@@ -1497,12 +1499,7 @@ async function start() {
     },
     importFlechaState: spacesOnly((json: string) => {
       const win = here();
-      let state: BrowserState | undefined;
-      try {
-        state = JSON.parse(String(json)) as BrowserState;
-      } catch {
-        // Reported below.
-      }
+      const state = parseSpaces(String(json), store.state);
       // The tab ids change, so every open Chromium tab is closed and reopens on demand.
       const open = [...live.keys()];
       if (!state || !store.replaceState(state)) return flash(win, 'That isn’t a Flecha state file');
@@ -1551,18 +1548,12 @@ async function start() {
   /** Every Space, pinned tab and favorite as a JSON file in Downloads; Today and the archive come along. */
   async function exportSpaces() {
     const win = here();
-    // The agent token is a password to this browser: it stays out of files.
-    const { agent, window: _bounds, ...state } = store.state;
-    const tabs = Object.fromEntries(Object.entries(state.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
-    const json = JSON.stringify({ ...state, tabs }, null, 2);
-    const now = new Date();
-    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     await chrome.downloads.download({
-      url: `data:application/json;base64,${base64(new TextEncoder().encode(json))}`,
-      filename: `Flecha Spaces ${date}.json`,
+      url: `data:application/json;base64,${base64(new TextEncoder().encode(spacesJson(store.state)))}`,
+      filename: `Flecha Spaces ${dayOf(Date.now())}.json`,
       saveAs: false,
     });
-    flash(win, `${state.spaces.length} Spaces exported to Downloads`);
+    flash(win, `${store.state.spaces.length} Spaces exported to Downloads`);
   }
 
   /** ⌘1–⌘8 pick a tab by position (favorites, then pinned, then today); ⌘9 the last one. */
@@ -1714,6 +1705,7 @@ async function start() {
     },
     agentEndpoint: () => nativeHost?.agentEndpoint(),
     hostError: () => nativeHost?.hostError(),
+    spacesBackup: () => spacesBackup,
     defaultBrowser: () => defaultBrowser,
     makeDefaultBrowser: async () => {
       await call('makeDefaultBrowser');
@@ -1751,6 +1743,8 @@ async function start() {
       },
     },
   });
+
+  if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
@@ -1815,9 +1809,12 @@ async function start() {
   // (Incognito tabs are never archived: they go with their window.)
   if (!incognito) void chrome.alarms.get(ARCHIVE_ALARM).then((alarm) => void (alarm ?? chrome.alarms.create(ARCHIVE_ALARM, { periodInMinutes: 60 })));
   const archiveStale = () => void unload(store.archiveStale());
+  const backUpIfDue = () => void spacesBackup?.runIfDue();
+  // The background starts again whenever it has slept: only a new session counts, then the hourly alarm.
+  if (!restored) backUpIfDue();
 
   store.onChange(saveWindowsSoon);
-  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, saveWindowsSoon };
+  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, backUpIfDue, saveWindowsSoon };
 }
 
 const url = (tab: chrome.tabs.Tab) => tab.pendingUrl || tab.url || '';
@@ -1886,7 +1883,13 @@ chrome.tabs.onRemoved.addListener((id, info) => void ready.then((r) => r.onRemov
 chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_ID_NONE && void ready.then((r) => r.onFocus(id)));
 chrome.windows.onRemoved.addListener((id) => void ready.then((r) => r.closeWin(id)));
 chrome.windows.onBoundsChanged.addListener(() => void ready.then((r) => r.saveWindowsSoon()));
-chrome.alarms.onAlarm.addListener((alarm) => alarm.name === ARCHIVE_ALARM && void ready.then((r) => r.archiveStale()));
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== ARCHIVE_ALARM) return;
+  void ready.then((r) => {
+    r.archiveStale();
+    r.backUpIfDue();
+  });
+});
 
 // Until the native patch opens it on its own, the toolbar button opens the sidebar.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });

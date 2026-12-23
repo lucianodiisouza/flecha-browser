@@ -610,6 +610,11 @@ export class Store {
     this.changed();
   }
 
+  setSpacesBackup(patch: Partial<NonNullable<BrowserState['spacesBackup']>>) {
+    this.state.spacesBackup = { enabled: false, ...this.state.spacesBackup, ...patch };
+    this.changed();
+  }
+
   sitePermission(origin: string, permission: string) {
     return this.state.sitePermissions?.[origin]?.[permission];
   }

@@ -1,0 +1,120 @@
+/**
+ * The Spaces as a file: exported by hand, or backed up every day (Settings › Tabs & Spaces)
+ * into a folder of the user's, which only the native host can write to (chromium/native-host/spacesBackup.ts).
+ */
+import type { BrowserState } from '../../shared/types';
+import type { Store } from '../../shared/store';
+
+/** What the backup needs of the native host (nativeHost.ts). */
+export interface BackupHost {
+  write(folder: string, json: string): Promise<void>;
+  /** The system's folder picker; nothing when it is cancelled. */
+  chooseFolder(): Promise<string | undefined>;
+  defaultFolder(): Promise<string>;
+}
+
+/** The local day of a time, as "2026-03-09". */
+export function dayOf(time: number): string {
+  const date = new Date(time);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Every Space, pinned tab and favorite; Today, the archive and the settings come along. */
+export function spacesJson(state: BrowserState): string {
+  // The agent token is a password to this browser: it stays out of files. The backup's folder is this computer's.
+  const { agent, window: _bounds, spacesBackup, ...rest } = state;
+  const tabs = Object.fromEntries(Object.entries(rest.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
+  return JSON.stringify({ ...rest, tabs }, null, 2);
+}
+
+/** The state in such a file, with the backup settings of the computer it is read on. Nothing if it isn't one. */
+export function parseSpaces(json: string, current: BrowserState): BrowserState | undefined {
+  try {
+    const { spacesBackup: _theirs, ...state } = JSON.parse(json) as BrowserState;
+    return current.spacesBackup ? { ...state, spacesBackup: current.spacesBackup } : state;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Once a day; a backup that failed is due until it works. */
+export function backupDue(backup: BrowserState['spacesBackup'], now: number): boolean {
+  if (!backup?.enabled || !backup.folder) return false;
+  return !!backup.error || !backup.lastAt || dayOf(backup.lastAt) !== dayOf(now);
+}
+
+/** A folder as Settings shows it, without the way to your home or to iCloud Drive. */
+export const folderLabel = (folder: string) =>
+  folder.replace(/^\/Users\/[^/]+\/Library\/Mobile Documents\/com~apple~CloudDocs(?=\/|$)/, 'iCloud Drive').replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err)) || 'The backup failed.';
+
+export class SpacesBackup {
+  private running: Promise<void> | undefined;
+
+  constructor(
+    private store: Store,
+    private host: BackupHost,
+    /** Whether the system has a folder picker; elsewhere backups go to the default folder. */
+    private canChooseFolder: boolean,
+    /** A backup started or ended. */
+    private changed: () => void,
+    private now: () => number = Date.now,
+  ) {}
+
+  get isRunning() {
+    return !!this.running;
+  }
+
+  /** At start, and every hour. */
+  async runIfDue() {
+    await this.running;
+    if (backupDue(this.store.state.spacesBackup, this.now())) await this.run();
+  }
+
+  /** Backs up now. Never rejects: what went wrong is kept for Settings. */
+  run(): Promise<void> {
+    if (!this.running) {
+      this.running = this.write().finally(() => {
+        this.running = undefined;
+        this.changed();
+      });
+      this.changed();
+    }
+    return this.running;
+  }
+
+  private async write() {
+    const folder = this.store.state.spacesBackup?.folder;
+    if (!folder) return;
+    const at = this.now();
+    const error = await this.host.write(folder, spacesJson(this.store.state)).then(() => undefined, messageOf);
+    // Another folder may have been picked meanwhile: this says nothing about it.
+    if (this.store.state.spacesBackup?.folder !== folder) return;
+    this.store.setSpacesBackup(error ? { error } : { lastAt: at, error: undefined });
+  }
+
+  /** Turning it on asks for a folder if there is none yet, and makes the first backup. Cancelled, it stays off. */
+  async setEnabled(enabled: boolean) {
+    if (enabled && !this.store.state.spacesBackup?.folder && !(await this.pickFolder())) return;
+    this.store.setSpacesBackup(enabled ? { enabled } : { enabled, error: undefined });
+    void this.runIfDue();
+  }
+
+  async chooseFolder() {
+    if (await this.pickFolder()) void this.runIfDue();
+  }
+
+  private async pickFolder(): Promise<boolean> {
+    try {
+      const folder = await (this.canChooseFolder ? this.host.chooseFolder() : this.host.defaultFolder());
+      if (!folder) return false;
+      // The last backup is in the folder of before.
+      if (folder !== this.store.state.spacesBackup?.folder) this.store.setSpacesBackup({ folder, lastAt: undefined, error: undefined });
+      return true;
+    } catch (err) {
+      this.store.setSpacesBackup({ error: messageOf(err) });
+      return false;
+    }
+  }
+}

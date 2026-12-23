@@ -34,6 +34,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Arrange the sidebar (Settings › Appearance): hide the Pinned and Today titles, so a line parts them and the Space's name folds its pinned tabs, and put the Space's name above the favorites
 - Switch with ⌃1 to ⌃9, or next and previous Space with ⌥⌘← and ⌥⌘→
 - Reset Pinned Tabs puts a Space's pinned tabs back to their URLs; Spaces export to a file and import back (Settings › Tabs & Spaces)
+- Daily backup of the Spaces (Settings › Tabs & Spaces, off by default): a file a day in a folder you pick, in iCloud Drive for instance; the last 30 are kept, and Import… restores one (needs the native host)
 - Air Traffic Control (Settings › Tabs): rules that send links from other apps to a Space, by site or site and path
 
 **Command bar**
