@@ -1,0 +1,104 @@
+/* The writing window: your text beside the new one. The buttons, the header and the footer are ai.css's; values come from tokens.css. */
+
+#tasks {
+  margin-top: 0;
+}
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  overflow: hidden;
+  min-height: 0;
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.text {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#pasted {
+  border: 0;
+  resize: none;
+  font: inherit;
+  color: inherit;
+}
+
+.text.waiting {
+  color: var(--text-2);
+}
+
+.text.error {
+  color: var(--red);
+}
+
+/* Marked by more than colour: struck through on one side, underlined on the other. */
+del,
+ins {
+  border-radius: 3px;
+  padding: 1px 0;
+}
+
+del {
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: var(--red);
+}
+
+ins {
+  background: color-mix(in srgb, var(--green) 20%, transparent);
+  text-decoration: underline;
+  text-decoration-color: var(--green);
+  text-underline-offset: 3px;
+}
+
+#notes {
+  margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+#notes li {
+  margin-bottom: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--amber);
+}
+
+#buttons {
+  display: flex;
+  gap: 6px;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--surface-line);
+}
+
+#cancel {
+  margin-left: auto;
+}
+
+footer {
+  flex-wrap: nowrap;
+}
+
+footer small {
+  flex: 1;
+  flex-basis: auto;
+}

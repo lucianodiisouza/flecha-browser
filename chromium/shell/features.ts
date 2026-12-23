@@ -11,11 +11,13 @@ import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
 import type { AiTask } from './lib/localAi';
+import type { WritingTask } from './lib/writing';
 import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
 import { openAi } from './features/localAi';
+import { openWriting } from './features/writing';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
@@ -82,6 +84,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       await boosts.openPage(name);
     },
     openAi: (task: AiTask) => openAi(task, ctx.activeChromeTabId()),
+    openWriting: (task: WritingTask) => openWriting(task, ctx.activeChromeTabId()),
     openBoostsFolder: () => boosts.openPage(),
     'settings:open-boosts': () => boosts.openPage(),
     'boosts:list': () => boosts.list(),

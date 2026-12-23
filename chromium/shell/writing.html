@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:11434; font-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'" />
+    <title>Writing</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="ai.css" />
+    <link rel="stylesheet" href="writing.css" />
+  </head>
+  <body>
+    <header>
+      <div id="tasks" role="toolbar" aria-label="What to do with your text">
+        <button class="task" data-task="fix">Fix Spelling</button>
+        <button class="task" data-task="shorten">Shorten</button>
+        <button class="task" data-task="friendly">Friendlier</button>
+        <button class="task" data-task="formal">More Formal</button>
+        <button class="task" data-task="translate">Translate</button>
+        <select id="language" aria-label="Translate into" hidden></select>
+      </div>
+    </header>
+    <main>
+      <section aria-labelledby="before-title">
+        <h2 id="before-title">Your text</h2>
+        <div id="before" class="text"></div>
+        <textarea id="pasted" class="text" aria-labelledby="before-title" placeholder="Paste your text here" hidden></textarea>
+      </section>
+      <section aria-labelledby="after-title">
+        <h2 id="after-title">New text</h2>
+        <div id="after" class="text" aria-live="polite"></div>
+      </section>
+    </main>
+    <ul id="notes" role="status"></ul>
+    <div id="buttons">
+      <button id="replace" class="button primary" disabled>Replace</button>
+      <button id="copy" class="button" disabled>Copy</button>
+      <button id="again" class="button" hidden>Try Again</button>
+      <button id="stop" class="button">Stop</button>
+      <button id="cancel" class="button">Cancel</button>
+    </div>
+    <footer>
+      <select id="model" aria-label="Model"></select>
+      <small id="where"></small>
+    </footer>
+    <script type="module" src="writingPage.js"></script>
+  </body>
+</html>
