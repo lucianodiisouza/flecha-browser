@@ -7,6 +7,7 @@ import type { Store } from '../../shared/store';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
+import { DRM_HOSTS, parseDrmHosts } from './drm';
 import { SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
 
 /** A modifier and a key, or a function key alone: "Alt+Cmd+K", "F5". */
@@ -57,6 +58,8 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     linkRules: s.linkRules ?? [],
     spaces: s.spaces.map((sp) => ({ id: sp.id, name: sp.name, emoji: sp.emoji })),
     blockThirdPartyCookies: !!s.blockThirdPartyCookies,
+    openDrmInSafari: !!s.openDrmInSafari,
+    drmHosts: (s.drmHosts ?? DRM_HOSTS).join('\n'),
     autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
@@ -133,6 +136,8 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.autoPictureInPicture !== undefined) store.setAutoPictureInPicture(patch.autoPictureInPicture);
   if (typeof patch.archiveAfterHours === 'number') store.setArchiveAfter(patch.archiveAfterHours);
   if (patch.linkRules !== undefined) store.setLinkRules(patch.linkRules);
+  if (patch.openDrmInSafari !== undefined) store.setDrm({ openInSafari: !!patch.openDrmInSafari });
+  if (typeof patch.drmHosts === 'string') store.setDrm({ hosts: parseDrmHosts(patch.drmHosts) ?? null });
   if (patch.blockThirdPartyCookies !== undefined) {
     store.setBlockThirdPartyCookies(patch.blockThirdPartyCookies);
     await effects.thirdPartyCookies?.(!!patch.blockThirdPartyCookies).catch((err) => console.error('Third-party cookies setting failed', err));

@@ -90,7 +90,7 @@ Not there yet in the Chromium build: choosing the downloads folder from Settings
 
 ### Netflix, Disney+ and other DRM sites
 
-Flecha doesn't include Widevine, the DRM that Netflix, Disney+, Prime Video, Max, Hulu, Apple TV+, Spotify's web player and other streaming services require. Google only licenses Widevine to browsers that pay for a certification (VMP), and Flecha is free and open source with no paid parts. On those sites the sidebar says so once and offers to open the page in Safari. Everything else plays as in Chrome, including YouTube, Twitch and H.264/AAC video such as X's.
+Flecha doesn't include Widevine, the DRM that Netflix, Disney+, Prime Video, Max, Hulu, Apple TV+, Spotify's web player and other streaming services require. Google only licenses Widevine to browsers that pay for a certification (VMP), and Flecha is free and open source with no paid parts. On those sites the sidebar says so once and offers to open the page in Safari. On a Mac, Settings › Tabs › Streaming Sites can send them to Safari by itself: a link to one opens there and its tab in Flecha closes, for a list of sites you can change. Everything else plays as in Chrome, including YouTube, Twitch and H.264/AAC video such as X's.
 
 ## Install
 

@@ -12,7 +12,6 @@ import { shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
-import { drmSite } from './lib/drm';
 import { hold, release, send } from './features/debuggee';
 import type { MenuRun } from './protocol';
 import type { MenuEntry } from './settingsUi';
@@ -22,6 +21,7 @@ import { registerNativeHost } from './nativeHost';
 import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
+import { registerDrmSites } from './features/drmSites';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
 import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
@@ -470,17 +470,6 @@ async function start() {
 
   // Icons fetched from the sites themselves, for those Chromium has none of yet.
   const siteIcons = new SiteIcons((icons) => broadcast('site-icons', icons));
-  // Widevine streaming sites can't play here: the sidebar says so, once per site and session.
-  const drmNoted = new Set<string>();
-  chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
-    const site = frameId === 0 ? drmSite(url) : undefined;
-    if (!site || drmNoted.has(site)) return;
-    drmNoted.add(site);
-    void chrome.tabs.get(tabId).then(
-      (tab) => tab.active && toWindow(tab.windowId, 'drm-site', { site, url }),
-      () => undefined,
-    );
-  });
   const favicons = new Favicons(
     () => sendStateSoon(),
     (hosts) => void siteIcons.want(hosts),
@@ -987,6 +976,8 @@ async function start() {
     // A blank tab keeps its "New Tab" name: the new tab page's own title and icon aren't its.
     const blank = (patch.url ?? store.state.tabs[id]?.url) === 'about:blank';
     if (info.title && !blank) patch.title = info.title;
+    // Going back to a page Chromium had kept says nothing of its title, and a page can be quicker than its tab here.
+    else if (info.status === 'complete' && tab.title && !blank) patch.title = tab.title;
     if (blank) patch.title = 'New Tab';
     if (info.favIconUrl && !blank) patch.favicon = info.favIconUrl;
     if (blank) patch.favicon = undefined;
@@ -1514,6 +1505,24 @@ async function start() {
 
   registerSiteControls({ store, activeChromeId: () => activeChromeId(), window: () => windowIdOf(here()) });
   registerExtensions((url) => openTab(url));
+  registerDrmSites({
+    store,
+    incognito,
+    openInSafari: (address) => nativeHost?.openInSafari(address),
+    flechaTabId: flechaIdFor,
+    close: (id, backTo) => {
+      const shown = backTo && [...wins.values()].find((win) => store.activeTabIdIn(win.view, store.activeSpaceOf(win.view)) === id);
+      if (shown) store.activate(shown.view, backTo);
+      store.closeTab(id);
+      void unload([id]);
+    },
+    agentTabId: () => {
+      const agent = nativeHost?.agentActivity();
+      return agent?.connected ? agent.tabId : undefined;
+    },
+    notice: (windowId, site, address) => toWindow(windowId, 'drm-site', { site, url: address }),
+    flash: flashIn,
+  });
 
   // ---- commands by id, for keyboard shortcuts (the Electron spike's buildMenu) ----
 

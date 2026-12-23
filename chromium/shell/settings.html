@@ -204,6 +204,26 @@
             <button type="button" id="showIgnoredPorts" class="button">Show Again</button>
           </div>
         </div>
+        <div id="drmSection" hidden>
+          <h2 class="section-title">Streaming Sites</h2>
+          <p class="lead">Netflix, Disney+ and others play only with Widevine DRM, which Flecha doesn't include. Safari has its own.</p>
+          <div class="card host-list-card">
+            <label class="row">
+              <div class="row-text">
+                <strong>Open these sites in Safari</strong>
+                <small>A link to one goes straight to Safari, and its tab here closes. Sign in there once. Not from incognito windows.</small>
+              </div>
+              <input type="checkbox" id="openDrmInSafari" class="switch" />
+            </label>
+            <div class="row">
+              <div class="row-text">
+                <strong>Sites</strong>
+                <small>One per line; each covers its subdomains. Empty the list to get Flecha's own back.</small>
+              </div>
+            </div>
+            <textarea id="drmHosts" class="env-targets" rows="6" spellcheck="false" aria-label="Streaming sites"></textarea>
+          </div>
+        </div>
         <h2 class="section-title">Air Traffic Control</h2>
         <p class="lead">Links from other apps that match a rule open in its Space, instead of a Flechinha or the Space you're in. A site covers its subdomains; add a path to narrow it, like <span class="mono">github.com/anthropics</span>.</p>
         <div class="card">
