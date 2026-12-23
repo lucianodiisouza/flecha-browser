@@ -221,6 +221,10 @@ export interface BrowserState {
   linkRules?: LinkRule[];
   /** Chromium's "block third-party cookies", applied through chrome.privacy. */
   blockThirdPartyCookies?: boolean;
+  /** Streaming sites that need Widevine open in Safari by themselves (features/drmSites.ts). */
+  openDrmInSafari?: boolean;
+  /** Those sites, when the list was changed in Settings; Flecha's own (lib/drm.ts) otherwise. */
+  drmHosts?: string[];
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -367,6 +371,9 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  openDrmInSafari: boolean;
+  /** One host per line. */
+  drmHosts: string;
   autoPictureInPicture: boolean;
 }
 

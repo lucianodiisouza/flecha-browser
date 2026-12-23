@@ -225,6 +225,19 @@ document.getElementById('addEnvironment')!.addEventListener('click', () => {
 
 // ---- console errors: hosts whose tabs get no badge ---------------------------------------
 
+// ---- Streaming sites: opened in Safari, which only a Mac has ---------------------------------
+
+const openDrmInSafari = document.getElementById('openDrmInSafari') as HTMLInputElement;
+const drmHosts = document.getElementById('drmHosts') as HTMLTextAreaElement;
+document.getElementById('drmSection')!.hidden = !IS_MAC;
+openDrmInSafari.addEventListener('change', async () => render(await api.set({ openDrmInSafari: openDrmInSafari.checked })));
+drmHosts.addEventListener('change', async () => {
+  const view = await api.set({ drmHosts: drmHosts.value });
+  // As it was understood, not as it was typed.
+  drmHosts.value = view.drmHosts;
+  render(view);
+});
+
 const consoleBadgeHiddenHosts = document.getElementById('consoleBadgeHiddenHosts') as HTMLTextAreaElement;
 consoleBadgeHiddenHosts.addEventListener('change', async () => {
   const view = await api.set({ consoleBadgeHiddenHosts: consoleBadgeHiddenHosts.value });
@@ -597,6 +610,8 @@ function render(view: SettingsView) {
   if (hostWorksNow && browsers && !browsers.length) detectBrowsers();
   else renderBrowsers();
   // Not while it's being typed in: a change elsewhere re-renders the page.
+  openDrmInSafari.checked = view.openDrmInSafari;
+  if (document.activeElement !== drmHosts) drmHosts.value = view.drmHosts;
   if (document.activeElement !== consoleBadgeHiddenHosts) consoleBadgeHiddenHosts.value = view.consoleBadgeHiddenHosts;
   if (!environments.length) {
     environments = view.environments;

@@ -797,6 +797,13 @@ export class Store {
     this.changed();
   }
 
+  setDrm(prefs: { openInSafari?: boolean; hosts?: string[] | null }) {
+    if (typeof prefs.openInSafari === 'boolean') this.state.openDrmInSafari = prefs.openInSafari;
+    if (prefs.hosts === null) delete this.state.drmHosts;
+    else if (prefs.hosts) this.state.drmHosts = prefs.hosts;
+    this.changed();
+  }
+
   setBlockThirdPartyCookies(block: boolean) {
     this.state.blockThirdPartyCookies = !!block;
     this.changed();
