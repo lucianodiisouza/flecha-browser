@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:11434; font-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'" />
-    <title>Local AI</title>
+    <title>AI</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="ai.css" />
   </head>
   <body>
     <header>
-      <strong id="page-title">Local AI</strong>
+      <strong id="page-title">AI</strong>
       <small id="page-detail"></small>
       <div id="tasks" role="toolbar" aria-label="What to do with the page">
         <button class="task" data-task="summarize">Summarize</button>
@@ -27,7 +27,7 @@
     <footer>
       <select id="model" aria-label="Model"></select>
       <select id="language" aria-label="Answer in"></select>
-      <small>Runs on this computer. The page isn't sent anywhere.</small>
+      <small id="where"></small>
     </footer>
     <script type="module" src="aiPage.js"></script>
   </body>

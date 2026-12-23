@@ -4,9 +4,11 @@
  */
 import './noPageMenu';
 import {
-  AI_TASKS, CONTEXT, OLLAMA, canChat, fitHistory, languageName, pickModel, plain, readAnswer, startMessages, trimText,
-  type AiMessage, type AiModel, type AiPage, type AiTask,
+  AI_TASKS, fitHistory, languageName, maxText, modelName, plain, startMessages, trimText, whereItRuns,
+  type AiMessage, type AiPage, type AiTask,
 } from './lib/localAi';
+import { fillPicker, onPick } from './modelPicker';
+import { NoModel, ask, listModels, modelFor, type Models } from './models';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const answers = $('answers');
@@ -20,62 +22,22 @@ const TASK_LABELS: Record<Exclude<AiTask, 'ask'>, string> = { summarize: 'Summar
 const remember = (key: string, value: string) => localStorage.setItem(`ai:${key}`, value);
 const remembered = (key: string) => localStorage.getItem(`ai:${key}`) ?? undefined;
 
-let models: AiModel[] = [];
+let models: Models | undefined;
 let tabId: number | undefined;
 let page: AiPage | undefined;
 /** The conversation so far, starting with the page. */
 let messages: AiMessage[] = [];
 let running: AbortController | undefined;
 
-// ---- Ollama -------------------------------------------------------------------------------
-
-/**
- * Ollama turns away requests that name an extension as their origin (403), to keep unknown ones
- * out. This drops that header from this extension's own requests to it, and from no others.
- */
-async function allowOllama() {
-  await chrome.declarativeNetRequest.updateSessionRules({
-    removeRuleIds: [1],
-    addRules: [
-      {
-        id: 1,
-        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'origin', operation: 'remove' }] },
-        condition: { urlFilter: `|${OLLAMA}/`, initiatorDomains: [chrome.runtime.id], resourceTypes: ['xmlhttprequest'] },
-      } as chrome.declarativeNetRequest.Rule,
-    ],
-  });
-}
-
-class NoModel extends Error {}
+// ---- the models ---------------------------------------------------------------------------
 
 async function loadModels() {
-  let found: AiModel[];
-  try {
-    const res = await fetch(`${OLLAMA}/api/tags`);
-    if (!res.ok) throw new Error(String(res.status));
-    found = ((await res.json()) as { models?: AiModel[] }).models ?? [];
-  } catch {
-    throw new NoModel('Ollama isn’t running. Open it (or install it from ollama.com), then try again.');
-  }
-  models = found.filter(canChat);
-  modelSelect.replaceChildren(new Option('Automatic model', ''), ...models.map((m) => new Option(`${m.name} · ${(m.size / 1e9).toFixed(1)} GB`, m.name)));
-  const chosen = remembered('model');
-  modelSelect.value = chosen && models.some((m) => m.name === chosen) ? chosen : '';
-  if (!models.length) throw new NoModel('Ollama has no model that can write yet. In Terminal, run: ollama pull llama3.1');
+  models = await listModels();
+  fillPicker(modelSelect, models);
+  showWhere();
 }
 
-async function* chat(model: string, signal: AbortSignal) {
-  const body = (extra: object) => JSON.stringify({ model, messages: fitHistory(messages), stream: true, options: { num_ctx: CONTEXT, temperature: 0.2 }, ...extra });
-  const post = (extra: object) => fetch(`${OLLAMA}/api/chat`, { method: 'POST', body: body(extra), signal });
-  // Models that think first would leave the window empty for a while; the others may refuse the option.
-  let res = await post({ think: false });
-  if (res.status === 400) res = await post({});
-  if (!res.ok || !res.body) {
-    const why = await res.json().catch(() => undefined);
-    throw new Error(why?.error ?? `Ollama answered ${res.status}`);
-  }
-  yield* readAnswer(res.body as unknown as AsyncIterable<Uint8Array>);
-}
+const showWhere = () => ($('where').textContent = whereItRuns(modelSelect.value));
 
 // ---- the page -----------------------------------------------------------------------------
 
@@ -87,7 +49,7 @@ function readPage() {
   return { title: document.title, url: location.href, selection: selected.length > 20, text: selected.length > 20 ? selected : longest.length > 500 ? longest : all };
 }
 
-async function loadPage() {
+async function loadPage(max: number) {
   page = undefined;
   let read: ReturnType<typeof readPage> | undefined;
   try {
@@ -96,7 +58,7 @@ async function loadPage() {
   } catch {
     throw new Error('Flecha can’t read this page. Open a web page, then try again.');
   }
-  const { text, cut } = trimText(read?.text ?? '');
+  const { text, cut } = trimText(read?.text ?? '', max);
   if (!read || !text) throw new Error('There’s no text to read on this page.');
   page = { title: read.title, url: read.url, text, selection: read.selection };
   $('page-title').textContent = read.title || read.url;
@@ -129,13 +91,13 @@ async function run(task: AiTask, asked = '') {
   answers.scrollTop = answers.scrollHeight;
   let text = '';
   try {
-    if (!models.length) await loadModels();
-    if (!followUp) await loadPage();
+    if (!models) await loadModels();
+    const model = modelFor(models!, task, modelSelect.value);
+    if (!followUp) await loadPage(maxText(model));
     if (mine.signal.aborted) return;
-    const model = pickModel(models, task, modelSelect.value)!;
     messages = followUp ? [...messages, { role: 'user', content: asked }] : startMessages(task, page!, languageSelect.value, asked);
-    answer.textContent = `${model} is starting…`;
-    for await (const piece of chat(model, mine.signal)) {
+    answer.textContent = `${modelName(model)} is starting…`;
+    for await (const piece of ask(model, fitHistory(messages), { signal: mine.signal })) {
       const atEnd = answers.scrollHeight - answers.scrollTop - answers.clientHeight < 40;
       text += piece;
       answer.classList.remove('waiting');
@@ -156,7 +118,7 @@ async function run(task: AiTask, asked = '') {
       const actions = el('div', 'actions');
       actions.append(again);
       answers.append(actions);
-      if (err instanceof NoModel) models = [];
+      if (err instanceof NoModel) models = undefined;
       text = '';
     } else if (!text) answer.textContent = 'Stopped.';
   }
@@ -192,7 +154,9 @@ question.addEventListener('keydown', (e) => {
   e.preventDefault();
   $<HTMLFormElement>('ask').requestSubmit();
 });
-modelSelect.addEventListener('change', () => remember('model', modelSelect.value));
+onPick(modelSelect, showWhere);
+// Back in front: models may have been added, or another one chosen in another window.
+window.addEventListener('focus', () => void (!running && loadModels().catch(() => undefined)));
 languageSelect.addEventListener('change', () => remember('language', languageSelect.value));
 
 const mine = navigator.language.split('-')[0];
@@ -211,7 +175,9 @@ function start() {
   if (AI_TASKS.includes(task) && task !== 'ask') return void run(task);
   for (const b of taskButtons) b.classList.remove('on');
   question.focus();
-  void Promise.all([loadPage(), loadModels()]).catch((err) => answers.replaceChildren(el('div', 'answer error', err.message)));
+  void loadModels()
+    .then(() => loadPage(maxText(modelSelect.value)))
+    .catch((err) => answers.replaceChildren(el('div', 'answer error', err.message)));
 }
 window.addEventListener('hashchange', start);
-void allowOllama().then(start);
+start();

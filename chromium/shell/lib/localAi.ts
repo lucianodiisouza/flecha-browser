@@ -127,3 +127,26 @@ export async function* readAnswer(chunks: AsyncIterable<Uint8Array>): AsyncGener
 
 /** Models still slip in some Markdown; the window shows plain text. */
 export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6} /gm, '').replace(/^[*•] /gm, '- ');
+
+// ---- what a feature has to know about the model it uses ---------------------------------------
+
+/** Its name, for people. */
+export const modelName = (model: string) => model;
+
+/** Whether it runs somewhere else than on this computer. */
+export const isRemote = (_model: string | undefined) => false;
+
+/** How much of a page it can take, in characters. */
+export const maxText = (_model: string | undefined) => MAX_TEXT;
+
+/** Where the text goes, said wherever a model can be chosen. `here`: what stays; `sent`: what a model elsewhere gets. */
+export const whereItRuns = (_model: string | undefined, here = 'The page isn’t sent anywhere.', _sent = 'The text is') => `Runs on this computer. ${here}`;
+
+/** Cuts the page in a conversation to what a model can take: one started with a bigger model may go on with a smaller one. */
+export function fitPage(messages: AiMessage[], max: number): AiMessage[] {
+  return messages.map((m) => {
+    const parts = m.role === 'user' ? /^(<page>\n)([\s\S]*)(\n<\/page>[\s\S]*)$/.exec(m.content) : null;
+    // A little over is the title.
+    return parts && parts[2].length > max + 1000 ? { ...m, content: parts[1] + trimText(parts[2], max).text + parts[3] } : m;
+  });
+}
