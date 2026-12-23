@@ -505,6 +505,7 @@ async function start() {
       localServers: (features?.localServers() ?? []).filter((s) => !store.state.ignoredLocalPorts?.includes(s.port)),
       consoleErrors: features?.consoleErrors() ?? {},
       boostedHosts: features?.boostedHosts() ?? [],
+      cookieBannersLeft: features?.cookieBannersLeft() ?? [],
       faviconHosts: favicons.list(),
       faviconUrl: favicons.url,
       shortcuts: shortcutHints(store.state),

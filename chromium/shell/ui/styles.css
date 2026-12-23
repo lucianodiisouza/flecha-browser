@@ -2362,6 +2362,13 @@ body[data-sidebar='floating'] #sidebar.peek-leaving {
   color: var(--text);
 }
 
+.site-note {
+  margin: 0;
+  padding: 0 var(--inset) 6px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
 .mini-select {
   width: var(--control);
   height: 24px;

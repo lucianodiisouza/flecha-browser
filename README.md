@@ -77,6 +77,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 <p align="center"><img src="docs/screenshots/main-dark.png" alt="Flecha in dark mode, with the Space colour turned into a deep tint" width="720"></p>
 
 - Built-in ad and tracker blocking (EasyList and EasyPrivacy as declarativeNetRequest rules, plus element hiding), toggled in Settings
+- Refuse cookie banners: Flecha clicks "Reject all" for you (or "Only necessary" where that is all there is), on the common consent platforms and on banners whose button plainly refuses. It never accepts more, so a banner that can't be refused stays on screen. Off by default (Settings, Privacy), with an exception per site in the site menu
 - Block third-party cookies, and clear browsing data by time range (Spaces with their own logins included)
 - Flecha keeps its encryption key in its own Keychain item, "Flecha Safe Storage", rather than Chromium's shared one, so a Mac with Chromium or another fork isn't asked to let Flecha into that app's key. Profiles from 0.1.3 or earlier carry the old key over once: macOS asks one time after the update (Always Allow), and you stay signed in
 - Incognito windows get the same Flecha frame, with one in-memory Space that is forgotten when the last incognito window closes
@@ -173,7 +174,7 @@ chromium/
                  install-native-host, dmg-layout.py
   shell/         the MV3 component extension that draws the window
     background.ts   service worker: the Store, tabs, windows
-    features/       ad blocking, boosts, console errors, local servers, responsive view
+    features/       ad blocking, boosts, console errors, cookie banners, local servers, responsive view
     ui/             sidebar, command bar, settings and Flechinha pages
     lib/            URLs, shortcuts, environments, settings rules, tab manager
   shared/        types and the sidebar model, used by the shell and the host

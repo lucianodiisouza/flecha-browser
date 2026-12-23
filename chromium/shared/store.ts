@@ -802,6 +802,16 @@ export class Store {
     this.changed();
   }
 
+  setRefuseCookieBanners(refuse: boolean) {
+    this.state.refuseCookieBanners = !!refuse;
+    this.changed();
+  }
+
+  setCookieBannerExceptions(hosts: string[]) {
+    this.state.cookieBannerExceptions = hosts;
+    this.changed();
+  }
+
   /** The sidebar's "Running locally" section: shown, collapsed, and the ports it leaves out. */
   setLocalServers(prefs: { show?: boolean; collapsed?: boolean; ignoredPorts?: number[] }) {
     if (typeof prefs.show === 'boolean') this.state.showLocalServers = prefs.show;

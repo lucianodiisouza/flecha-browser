@@ -7,6 +7,7 @@ import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
+import { boostMatches } from '../lib/boostFiles';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
@@ -946,6 +947,19 @@ function renderSitePanel() {
       return h('label', { class: 'site-row' }, h('span', {}, label), select);
     }),
   );
+  // Only while Settings has cookie banners refused: whether this site's are left to you.
+  const cookies: HTMLElement[] = [];
+  if (state.refuseCookieBanners && origin.startsWith('http')) {
+    const select = h('select', { class: 'mini-select', 'aria-label': 'Cookie banners' }) as HTMLSelectElement;
+    select.append(new Option('Refuse', 'refuse'), new Option('Leave', 'leave'));
+    select.value = state.cookieBannerExceptions?.some((exempt) => boostMatches(tab.url, exempt)) ? 'leave' : 'refuse';
+    select.addEventListener('change', () => api.leaveCookieBanners(tab.url, select.value === 'leave'));
+    cookies.push(h('label', { class: 'site-row' }, h('span', {}, 'Cookie banners'), select));
+    if (select.value === 'refuse' && state.cookieBannersLeft.includes(tab.id)) {
+      cookies.push(h('p', { class: 'site-note' }, 'This site forgets the refusal and keeps asking, so Flecha stopped answering it in this tab.'));
+    }
+  }
+  $('site-cookies').replaceChildren(...cookies);
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
   for (const id of ['site-copy', 'site-shot', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
     ($(id) as HTMLButtonElement).disabled = !origin;
