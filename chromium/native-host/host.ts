@@ -76,6 +76,9 @@ process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)))
 
 // ---- what the shell asks for --------------------------------------------------
 
+/** System Settings' Full Disk Access list, where Flecha has to be turned on to read Safari. */
+const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
+
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
   readBrowser: (id: string, cookiesOnly?: boolean) => readBrowser(String(id), !!cookiesOnly),
@@ -86,6 +89,11 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (page.protocol !== 'https:' && page.protocol !== 'http:') return reject(new Error('Only web pages open in Safari'));
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
+    }),
+  openFullDiskAccess: () =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin') return reject(new Error('Full Disk Access is only on macOS'));
+      execFile('open', [FULL_DISK_ACCESS_PANE], (err) => (err ? reject(err) : resolve()));
     }),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');

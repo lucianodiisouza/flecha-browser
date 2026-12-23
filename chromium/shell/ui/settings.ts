@@ -1,5 +1,5 @@
-import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, SettingsView } from '../../shared/types';
-import { browserDetail, importSummary } from './browserImport.js';
+import type { ArchivedTab, AutofillSetting, DetectedBrowser, LinkRule, PasswordsView, RecordedKey, SettingsApi, SettingsView } from '../../shared/types';
+import { browserDetail, importSummary, needsFullDiskAccess } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupTabsPane } from './tabsPane.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
@@ -281,7 +281,14 @@ function renderBrowsers() {
       } else {
         const button = Object.assign(document.createElement('button'), { className: 'button', disabled: busy, textContent: busy ? 'Importing…' : why || refused.has(b.id) ? 'Try Again' : 'Import' });
         button.addEventListener('click', () => runImport(b));
-        row.append(info, button);
+        row.append(info);
+        // Safari's files: the button takes you to the switch, then Try Again imports.
+        if (needsFullDiskAccess(why)) {
+          const open = Object.assign(document.createElement('button'), { className: 'button', type: 'button', textContent: 'Open System Settings' });
+          open.addEventListener('click', () => api.openFullDiskAccess());
+          row.append(open);
+        }
+        row.append(button);
       }
       return row;
     }),
@@ -654,6 +661,36 @@ clearButton.addEventListener('click', async () => {
   }
   syncClearButton();
 });
+
+// ---- Passwords: Chromium's password manager and autofill, and Apple Passwords --------------
+
+const autofillSwitches = [...document.querySelectorAll<HTMLInputElement>('input[data-autofill]')];
+const iCloudButton = document.getElementById('installICloudPasswords') as HTMLButtonElement;
+const iCloudStatus = document.getElementById('iCloudPasswordsStatus')!;
+const iCloudAbout = iCloudStatus.textContent;
+
+function renderPasswords(view: PasswordsView) {
+  for (const input of autofillSwitches) {
+    const key = input.dataset.autofill as AutofillSetting;
+    input.checked = !!view[key];
+    input.disabled = view.locked.includes(key);
+  }
+  iCloudButton.hidden = view.iCloudPasswords;
+  iCloudStatus.textContent = view.iCloudPasswords
+    ? 'Installed. Click its key in the toolbar once to link it to the Passwords app with the code it shows.'
+    : iCloudAbout;
+}
+
+const refreshPasswords = () => api.passwords().then(renderPasswords, () => undefined);
+for (const input of autofillSwitches) {
+  input.addEventListener('change', async () => renderPasswords(await api.setAutofill(input.dataset.autofill as AutofillSetting, input.checked)));
+}
+document.getElementById('openPasswords')!.addEventListener('click', () => api.openPasswords('passwords'));
+document.getElementById('importPasswords')!.addEventListener('click', () => api.openPasswords('import'));
+iCloudButton.addEventListener('click', () => api.installICloudPasswords());
+// Installing happens in the Web Store tab: look again when Settings is back in front.
+window.addEventListener('focus', refreshPasswords);
+void refreshPasswords();
 
 // ---- Air Traffic Control ---------------------------------------------------------------
 

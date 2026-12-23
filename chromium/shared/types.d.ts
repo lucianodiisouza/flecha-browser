@@ -434,6 +434,20 @@ export interface TabsEditResult {
 /** What a right-click on tabs or a folder asks the page to do; the rest happens in main. */
 export type TabsMenuAction = 'rename' | 'edit';
 
+/** Chromium's autofill switches that Settings › Passwords shows. */
+export type AutofillSetting = 'passwordSaving' | 'addresses' | 'cards';
+
+/** Settings › Passwords: Chromium's switches as they are now, and whether Apple Passwords is installed. */
+export interface PasswordsView {
+  passwordSaving?: boolean;
+  addresses?: boolean;
+  cards?: boolean;
+  /** Switches a policy or another extension holds, or that this build doesn't have. */
+  locked: AutofillSetting[];
+  /** The iCloud Passwords extension, which fills from the Passwords app. */
+  iCloudPasswords: boolean;
+}
+
 export interface SettingsApi {
   get(): Promise<SettingsView>;
   set(patch: SettingsPatch): Promise<SettingsView>;
@@ -452,6 +466,14 @@ export interface SettingsApi {
   importBrowserCookies(id: string): Promise<ImportResult>;
   /** Imports the bookmarks in a file exported from any browser as HTML, given its text. */
   importBookmarksFile(html: string, fileName?: string): Promise<ImportResult>;
+  /** System Settings at Full Disk Access, which Safari's import needs. */
+  openFullDiskAccess(): Promise<void>;
+  passwords(): Promise<PasswordsView>;
+  setAutofill(key: AutofillSetting, on: boolean): Promise<PasswordsView>;
+  /** Chromium's password manager in a tab: saved passwords and passkeys, or its import. */
+  openPasswords(page: 'passwords' | 'import'): Promise<void>;
+  /** The iCloud Passwords extension's Web Store page, in a tab. */
+  installICloudPasswords(): Promise<void>;
   onPane(cb: (pane: string) => void): void;
   /** ⌘F while Settings is in front: focus its search field. */
   onFind(cb: () => void): void;

@@ -24,6 +24,7 @@
       <button class="nav-item" data-pane="tabs-spaces"><span class="nav-icon indigo"><i data-icon="stack"></i></span>Tabs &amp; Spaces</button>
       <button class="nav-item" data-pane="archive"><span class="nav-icon gray"><i data-icon="archive"></i></span>Archive</button>
       <button class="nav-item" data-pane="privacy"><span class="nav-icon blue"><i data-icon="lock"></i></span>Privacy</button>
+      <button class="nav-item" data-pane="passwords"><span class="nav-icon gray"><i data-icon="key"></i></span>Passwords</button>
       <button class="nav-item" data-pane="downloads"><span class="nav-icon green"><i data-icon="download"></i></span>Downloads</button>
       <div class="nav-label">Developer</div>
       <button class="nav-item" data-pane="environments"><span class="nav-icon amber"><i data-icon="code"></i></span>Environments</button>
@@ -73,7 +74,7 @@
       </section>
 
       <section class="pane" data-pane="import">
-        <p class="lead">Bring bookmarks, history and cookies over from another browser on this computer, so you stay signed in to your sites. Bookmarks become pinned tabs in a Space of their own; passwords stay put.</p>
+        <p class="lead">Bring bookmarks, history and cookies over from another browser on this computer, so you stay signed in to your sites. Bookmarks become pinned tabs in a Space of their own. Passwords come over from a file: see Passwords.</p>
         <div id="browserList" class="card"></div>
         <div class="card">
           <div class="row">
@@ -291,6 +292,61 @@
         <p class="footnote">
           To keep a Space's cookies and logins apart from the others, open its editor (double-click the Space name)
           and turn on <em>Separate cookies and logins</em>. History, autofill and site permissions are still shared between Spaces.
+        </p>
+      </section>
+
+      <section class="pane" data-pane="passwords">
+        <p class="lead">Flecha saves and fills your passwords, addresses and cards on this Mac, and can fill from Apple Passwords too.</p>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Offer to save passwords</strong>
+              <small>Flecha asks after you sign in, then fills the username and password next time.</small>
+            </div>
+            <input type="checkbox" id="autofillPasswordSaving" class="switch" data-autofill="passwordSaving" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Fill addresses</strong>
+              <small>Name, address, email and phone number in forms.</small>
+            </div>
+            <input type="checkbox" id="autofillAddresses" class="switch" data-autofill="addresses" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Fill payment cards</strong>
+              <small>Cards you chose to save. The security code is always asked for.</small>
+            </div>
+            <input type="checkbox" id="autofillCards" class="switch" data-autofill="cards" />
+          </label>
+          <div class="row">
+            <div class="row-text">
+              <strong>Saved passwords and passkeys</strong>
+              <small>See, edit, export or delete what Flecha saved, and check for weak or reused passwords.</small>
+            </div>
+            <button id="openPasswords" class="button" type="button">Open</button>
+          </div>
+        </div>
+        <h2 class="section-title">Bring Passwords Over</h2>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>Import a passwords file</strong>
+              <small>Export a CSV file from the other browser first: in Arc or Chrome, Settings › Passwords › Export; in Safari, File › Export › Passwords. Then choose it under Import passwords.</small>
+            </div>
+            <button id="importPasswords" class="button" type="button">Import…</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>Apple Passwords</strong>
+              <small id="iCloudPasswordsStatus">Fills the passwords and codes saved in the Passwords app, the ones Safari and your iPhone use, and saves new ones there.</small>
+            </div>
+            <button id="installICloudPasswords" class="button" type="button">Install</button>
+          </div>
+        </div>
+        <p class="footnote">
+          Delete the exported CSV file once it's imported: anyone who opens it can read your passwords.
+          When a site offers a passkey, Flecha lists where it can be kept; a phone always works, by scanning the code it shows.
         </p>
       </section>
 

@@ -1720,6 +1720,10 @@ async function start() {
       await refreshDefaultBrowser();
     },
     reopen: (address) => void openTab(address),
+    openFullDiskAccess: async () => {
+      if (!nativeHost) throw new Error('Flecha’s helper isn’t running');
+      await nativeHost.openFullDiskAccess();
+    },
     clearIsolatedSpaces: async () => {
       if (!canIsolate) return;
       for (const space of store.state.spaces) if (space.isolated) await chrome.flechaPrivate.clearPartition(space.id).catch(() => undefined);
