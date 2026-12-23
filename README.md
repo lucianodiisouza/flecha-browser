@@ -79,6 +79,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Built-in ad and tracker blocking (EasyList and EasyPrivacy as declarativeNetRequest rules, plus element hiding), toggled in Settings
 - Block third-party cookies, and clear browsing data by time range (Spaces with their own logins included)
 - Flecha keeps its encryption key in its own Keychain item, "Flecha Safe Storage", rather than Chromium's shared one, so a Mac with Chromium or another fork isn't asked to let Flecha into that app's key. Profiles from 0.1.3 or earlier carry the old key over once: macOS asks one time after the update (Always Allow), and you stay signed in
+- Reader Mode (command bar, or the button beside the address): the page's article alone, with your choice of text size, width, font and background. Esc goes back to the page where you left it
 - Incognito windows get the same Flecha frame, with one in-memory Space that is forgotten when the last incognito window closes
 - Import bookmarks, history and cookies (so you stay signed in) from other browsers, and Arc's sidebar (needs the native host): Spaces keep their colour and icon, and Spaces from other Arc profiles get their own logins. Chromium browsers' cookies are decrypted with the key in your keychain, so macOS asks first
 - Chrome extensions: install from the Chrome Web Store, without its "Switch to Chrome" banner; their buttons appear under the address bar

@@ -623,5 +623,7 @@ export interface FlechaApi {
   captureFullPage(): void;
   /** The page's selected text as a Markdown quote, with a link back. */
   copyQuote(): void;
+  /** The active page's article alone, or back to the page. */
+  toggleReader(): void;
   exportSpaces(): void;
 }

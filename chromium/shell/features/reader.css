@@ -1,0 +1,373 @@
+/* Reader Mode (reader.ts): adopted by its shadow root. Colours are Flecha's ink and paper
+   (ui/tokens.css), which a page's document doesn't have. */
+:host {
+  all: initial !important;
+}
+
+dialog {
+  --text: #16243a;
+  --text-2: rgba(22, 36, 58, 0.62);
+  --back: #ffffff;
+  --raised: #f4f6f9;
+  --line: rgba(11, 37, 69, 0.12);
+  --link: #1f6fb5;
+  --ring: rgba(58, 166, 217, 0.55);
+  color-scheme: light;
+
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--back);
+  color: var(--text);
+  font: var(--size) / 1.65 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+dialog[data-font='serif'] {
+  font-family: ui-serif, 'New York', Charter, Georgia, serif;
+}
+
+dialog[data-theme='sepia'] {
+  --text: #43341f;
+  --text-2: rgba(67, 52, 31, 0.68);
+  --back: #f7f0e1;
+  --raised: #eee4cf;
+  --line: rgba(67, 52, 31, 0.16);
+  --link: #8a4b12;
+}
+
+dialog[data-theme='dark'] {
+  --text: #d9e1ea;
+  --text-2: rgba(217, 225, 234, 0.62);
+  --back: #161e2b;
+  --raised: #1f2938;
+  --line: rgba(230, 236, 243, 0.14);
+  --link: #7cc3ea;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  dialog[data-theme='auto'] {
+    --text: #d9e1ea;
+    --text-2: rgba(217, 225, 234, 0.62);
+    --back: #161e2b;
+    --raised: #1f2938;
+    --line: rgba(230, 236, 243, 0.14);
+    --link: #7cc3ea;
+    color-scheme: dark;
+  }
+}
+
+/* ---- the toolbar ---------------------------------------------------------------- */
+
+.bar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 12px 14px;
+  font: 500 12px / 1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  /* The article scrolls under the buttons, not under a band. */
+  pointer-events: none;
+}
+
+.group {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: 0 0 0 0.5px var(--line);
+  pointer-events: auto;
+}
+
+.bar button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 26px;
+  margin: 0;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: default;
+}
+
+.bar button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.bar button[aria-pressed='true'] {
+  background: var(--back);
+  color: var(--text);
+  box-shadow: 0 0 0 0.5px var(--line), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.bar button:disabled {
+  opacity: 0.4;
+}
+
+.bar button:focus-visible,
+article a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.bar svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.smaller {
+  font-size: 11px;
+}
+
+.bar .larger {
+  font-size: 15px;
+}
+
+.font [data-choice='serif'] {
+  font-family: ui-serif, 'New York', Georgia, serif;
+}
+
+/* A column between two margins, closer or further apart. */
+.width button::before {
+  content: '';
+  width: 5px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 1.5px;
+}
+
+.width [data-choice='medium']::before {
+  width: 9px;
+}
+
+.width [data-choice='wide']::before {
+  width: 13px;
+}
+
+.background button::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(128, 138, 150, 0.6);
+}
+
+.background [data-choice='sepia']::before {
+  background: #ecd9b0;
+}
+
+.background [data-choice='dark']::before {
+  background: #161e2b;
+}
+
+.background [data-choice='auto']::before {
+  background: linear-gradient(90deg, #ffffff 50%, #161e2b 50%);
+}
+
+/* ---- the article ------------------------------------------------------------------ */
+
+article {
+  box-sizing: border-box;
+  max-width: calc(var(--width) + 56px);
+  /* Always a little taller than the window, so the wheel never reaches the page below. */
+  min-height: calc(100% - 50px);
+  margin: 0 auto;
+  padding: 24px 28px 96px;
+  overflow-wrap: break-word;
+}
+
+header {
+  margin-bottom: 1.8em;
+  padding-bottom: 1.1em;
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.9em;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.about {
+  margin: 0.8em 0 0;
+  color: var(--text-2);
+  font-size: 0.8em;
+}
+
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 1.7em 0 0.5em;
+  font-size: 1.05em;
+  line-height: 1.3;
+}
+
+h2 {
+  font-size: 1.4em;
+}
+
+h3 {
+  font-size: 1.18em;
+}
+
+p,
+ul,
+ol,
+dl,
+pre,
+blockquote,
+figure,
+details,
+.table {
+  margin: 0 0 1.1em;
+}
+
+li > :last-child,
+blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+ul,
+ol {
+  padding-inline-start: 1.4em;
+}
+
+li {
+  margin-bottom: 0.35em;
+}
+
+dd {
+  margin: 0 0 0.6em 1.4em;
+}
+
+dt {
+  font-weight: 600;
+}
+
+a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+
+/* A picture in a line of text (a formula, a flag) stays in it. */
+p > img:not(:only-child),
+td img,
+li img,
+span img {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+figcaption {
+  margin-top: 0.6em;
+  color: var(--text-2);
+  font-size: 0.8em;
+  line-height: 1.45;
+}
+
+figcaption p {
+  margin: 0;
+}
+
+blockquote {
+  padding-inline-start: 1.1em;
+  border-inline-start: 3px solid var(--line);
+  color: var(--text-2);
+}
+
+code,
+kbd,
+samp,
+pre {
+  font: 0.84em / 1.55 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+:is(code, kbd, samp) {
+  padding: 0.12em 0.34em;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+pre {
+  padding: 0.9em 1.1em;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--raised);
+  tab-size: 2;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 0.86em;
+  line-height: 1.45;
+}
+
+th,
+td {
+  padding: 0.45em 0.7em;
+  border: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+th {
+  background: var(--raised);
+}
+
+caption {
+  padding-bottom: 0.5em;
+  color: var(--text-2);
+  text-align: start;
+}
+
+hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+mark {
+  background: rgba(240, 200, 60, 0.4);
+  color: inherit;
+}

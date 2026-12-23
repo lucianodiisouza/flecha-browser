@@ -19,6 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { toggleReader } from './features/readerMode';
 
 export interface FeaturesContext {
   store: Store;
@@ -108,6 +109,16 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     },
 
     toggleResponsive: () => phone.toggle(),
+
+    toggleReader: async () => {
+      const win = windowOf(caller());
+      const chromeId = ctx.activeChromeTabId();
+      const result = chromeId === undefined ? undefined : await toggleReader(chromeId);
+      if (result === undefined) return flashIn(win, 'Reader Mode isn’t available on this page');
+      if (result === 'none') return flashIn(win, 'No article found on this page');
+      // The keys go to the page: Esc leaves the reader, the arrows scroll it.
+      if (win !== undefined) await chrome.flechaPrivate?.focus?.('page', win);
+    },
 
     // The sidebar's error badge: that tab, with DevTools open.
     showConsole: async (tabId: string) => {

@@ -13,6 +13,12 @@ export const featureEntries = {
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
 };
 
+// Scripts that keep something in a page. They share one global scope there, where a plain
+// `close` or `status` is the window's own, so each is wrapped in a function of its own.
+export const wrappedEntries = {
+  reader: path.join(here, 'features/reader.ts'),
+};
+
 export function copyFeatureStatic(out) {
   for (const f of ['boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
 }

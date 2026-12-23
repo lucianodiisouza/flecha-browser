@@ -947,7 +947,7 @@ function renderSitePanel() {
     }),
   );
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
-  for (const id of ['site-copy', 'site-shot', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
+  for (const id of ['site-copy', 'site-shot', 'site-reader', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
     ($(id) as HTMLButtonElement).disabled = !origin;
   }
 }
@@ -1020,6 +1020,10 @@ $('site-copy').onclick = () => {
 $('site-shot').onclick = () => {
   toggleSitePanel(false);
   api.capturePage();
+};
+$('site-reader').onclick = () => {
+  toggleSitePanel(false);
+  api.toggleReader();
 };
 $('site-boost').onclick = () => {
   toggleSitePanel(false);
@@ -1323,6 +1327,7 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     run: () => state && api.resetSpaceTabs(state.activeSpaceId),
   },
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
+  { label: 'Reader Mode', keywords: 'reader reading mode article text read view', icon: 'reader', run: () => api.toggleReader() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
