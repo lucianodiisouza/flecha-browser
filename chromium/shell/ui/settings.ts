@@ -1,8 +1,9 @@
-import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, SettingsView } from '../../shared/types';
+import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, SettingsView, SnoozedTab } from '../../shared/types';
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupTabsPane } from './tabsPane.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
+import { momentLabel } from '../lib/snooze';
 import { spaceTint } from '../lib/spaceTint';
 import { askDialog } from '../settingsUi';
 
@@ -744,34 +745,48 @@ function renderArchive() {
   for (const item of items.slice(0, 500)) {
     const label = dayLabel(item.closedAt);
     if (label !== day) rows.push(Object.assign(document.createElement('div'), { className: 'day', textContent: (day = label) }));
-    const row = document.createElement('div');
-    row.className = 'list-row';
-    row.title = item.url;
-    let site = item.url;
-    try {
-      site = new URL(item.url).hostname.replace(/^www\./, '');
-    } catch {
-      // Not a web address; show it whole.
-    }
-    const title = Object.assign(document.createElement('span'), { className: 'grow', textContent: item.title || item.url });
-    const sub = Object.assign(document.createElement('small'), {
-      textContent: `${site} · ${new Date(item.closedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`,
-    });
-    const remove = Object.assign(document.createElement('button'), { className: 'icon-only', type: 'button', title: 'Remove from the archive' });
-    remove.append(icon('close'));
-    remove.onclick = async (e) => {
-      e.stopPropagation();
-      archive = await api.editArchive({ op: 'remove', closedAt: item.closedAt, url: item.url });
+    const edit = async (op: 'reopen' | 'remove') => {
+      archive = await api.editArchive({ op, closedAt: item.closedAt, url: item.url });
       renderArchive();
     };
-    row.onclick = async () => {
-      archive = await api.editArchive({ op: 'reopen', closedAt: item.closedAt, url: item.url });
-      renderArchive();
-    };
-    row.append(archiveIcon(item.url), title, sub, remove);
-    rows.push(row);
+    const time = new Date(item.closedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    rows.push(pageRow(item, time, () => edit('reopen'), 'Remove from the archive', () => edit('remove')));
   }
   list.replaceChildren(...rows);
+}
+
+/** A page in the archive or the snoozed list: a click opens it, its × does without it. */
+function pageRow(item: { url: string; title: string }, time: string, open: () => void, removeLabel: string, removed: () => void) {
+  const row = document.createElement('div');
+  row.className = 'list-row';
+  row.title = item.url;
+  let site = item.url;
+  try {
+    site = new URL(item.url).hostname.replace(/^www\./, '');
+  } catch {
+    // Not a web address; show it whole.
+  }
+  const title = Object.assign(document.createElement('span'), { className: 'grow', textContent: item.title || item.url });
+  const sub = Object.assign(document.createElement('small'), { textContent: `${site} · ${time}` });
+  const remove = Object.assign(document.createElement('button'), { className: 'icon-only', type: 'button', title: removeLabel });
+  remove.append(icon('close'));
+  remove.onclick = (e) => {
+    e.stopPropagation();
+    removed();
+  };
+  row.onclick = open;
+  row.append(archiveIcon(item.url), title, sub, remove);
+  return row;
+}
+
+function renderSnoozed(snoozed: SnoozedTab[]) {
+  document.getElementById('snoozed')!.hidden = !snoozed.length;
+  document.getElementById('snoozedList')!.replaceChildren(
+    ...snoozed.map((item) => {
+      const edit = async (op: 'open' | 'cancel') => renderSnoozed(await api.editSnoozed({ op, id: item.id }));
+      return pageRow({ url: item.url, title: item.customTitle || item.title }, momentLabel(item.wakeAt), () => edit('open'), 'Cancel: it goes to the archive', () => edit('cancel'));
+    }),
+  );
 }
 
 archiveSearch.addEventListener('input', renderArchive);
@@ -788,5 +803,7 @@ api.archive().then((items) => {
   archive = items;
   renderArchive();
 });
+api.onSnoozed(renderSnoozed);
+api.snoozed().then(renderSnoozed);
 
 api.get().then(render);

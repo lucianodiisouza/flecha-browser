@@ -36,6 +36,7 @@ import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
+import { momentLabel, nextWake, snoozeChoices } from './lib/snooze';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 
@@ -51,6 +52,7 @@ const BEGUN_KEY = 'sessionBegun';
 /** How long Flecha must outlive a closed window before it is forgotten: quitting closes them all first. */
 const FORGET_CLOSED_MS = 3000;
 const ARCHIVE_ALARM = 'archive-stale';
+const SNOOZE_ALARM = 'wake-snoozed';
 /** Shortcuts that mean the same in a Flechinha as in a main window: they are about no window's tabs. */
 const ANYWHERE: ReadonlySet<string> = new Set(['settings', 'shortcuts', 'newFlechinha']);
 
@@ -410,6 +412,8 @@ async function start() {
   const existing = new Set((await chrome.tabs.query({})).map((t) => t.id));
   for (const [id, chromeId] of Object.entries(restored ?? {})) if (existing.has(chromeId) && store.state.tabs[id]) live.set(id, chromeId);
   if (!restored) store.archiveStale();
+  // Those that came due while Flecha was closed.
+  if (!incognito) store.wakeSnoozed();
   // None of an earlier incognito session's tabs are left: this is a new one, which starts empty.
   if (incognito && !live.size && (Object.keys(store.state.tabs).length || store.state.archive.length)) {
     store.replaceState(incognitoState(parseState(saved)));
@@ -1160,6 +1164,20 @@ async function start() {
       { label: 'Reload', enabled: live.has(tabId), run: does('reloadTab', tabId) },
       { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', run: does('toggleMute', tabId) },
       SEPARATOR,
+      // An incognito window forgets its tabs: none could come back.
+      ...(incognito
+        ? []
+        : [
+            {
+              label: 'Snooze',
+              enabled: tab.url !== 'about:blank',
+              submenu: [
+                ...snoozeChoices().map(({ label, at }) => ({ label: `${label} · ${momentLabel(at)}`, run: does('snoozeTab', tabId, at) })),
+                SEPARATOR,
+                { label: 'Pick a Date and Time…', run: { snooze: tabId } },
+              ],
+            },
+          ]),
       { label: zone === 'today' ? 'Close Tab' : 'Unload Tab', run: does('close', tabId) },
       ...(zone === 'today'
         ? [
@@ -1246,6 +1264,40 @@ async function start() {
     if (chromeId === undefined) store.updateTab(tabId, { muted: !tab.muted });
     else void chrome.tabs.update(chromeId, { muted: !tab.muted });
   }
+
+  // ---- snoozed tabs (lib/snooze.ts) -------------------------------------------------
+  // They are kept in the Store, so they outlive the session and go with exported Spaces. One
+  // alarm is set for the next one due; the browser rings it late if the computer was asleep.
+
+  function snoozeTab(tabId: string, wakeAt: number) {
+    const win = here();
+    if (!(wakeAt > Date.now())) return flash(win, 'That time has passed');
+    const space = store.activeSpaceOf(win.view);
+    // The phone mirror beside it has no life of its own.
+    if (space.splitMode === 'responsive' && space.split?.includes(tabId)) exitSplit(win);
+    if (!store.snoozeTab(win.view, tabId, wakeAt)) return;
+    void unload([tabId]);
+    flash(win, `Snoozed until ${momentLabel(wakeAt)}`);
+  }
+
+  function wakeSnoozed() {
+    const back = store.wakeSnoozed();
+    if (back.length) flash(focused(), back.length === 1 ? 'A snoozed tab is back' : `${back.length} snoozed tabs are back`);
+    snoozeAlarm = undefined;
+    setSnoozeAlarm();
+  }
+
+  let snoozeAlarm: number | undefined;
+  function setSnoozeAlarm() {
+    const next = nextWake(store.state.snoozed);
+    if (incognito || next === snoozeAlarm) return;
+    snoozeAlarm = next;
+    if (next === undefined) void chrome.alarms.clear(SNOOZE_ALARM);
+    // Overdue already in Spaces imported from a file: at once.
+    else void chrome.alarms.create(SNOOZE_ALARM, { when: Math.max(next, Date.now()) });
+  }
+  setSnoozeAlarm();
+  store.onChange(setSnoozeAlarm);
 
   /** Spaces, pins and favorites: an incognito window has none of them, so these do nothing there. */
   const spacesOnly = <A extends unknown[]>(fn: (...args: A) => unknown) => (incognito ? () => undefined : fn);
@@ -1428,6 +1480,7 @@ async function start() {
     clearToday: () => void unload(store.clearToday(here().view)),
     renameTab: (id: string, title: string) => store.updateTab(id, { customTitle: String(title).trim() || undefined }),
     toggleMute: (id: string) => toggleMute(String(id)),
+    snoozeTab: spacesOnly((id: string, wakeAt: number) => snoozeTab(String(id), Number(wakeAt))),
     flash: (message: string) => flash(here(), String(message)),
     openPalette: (mode: string) => openPalette(mode),
     closePalette: () => {
@@ -1817,7 +1870,7 @@ async function start() {
   const archiveStale = () => void unload(store.archiveStale());
 
   store.onChange(saveWindowsSoon);
-  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, saveWindowsSoon };
+  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, wakeSnoozed, saveWindowsSoon };
 }
 
 const url = (tab: chrome.tabs.Tab) => tab.pendingUrl || tab.url || '';
@@ -1887,6 +1940,7 @@ chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_I
 chrome.windows.onRemoved.addListener((id) => void ready.then((r) => r.closeWin(id)));
 chrome.windows.onBoundsChanged.addListener(() => void ready.then((r) => r.saveWindowsSoon()));
 chrome.alarms.onAlarm.addListener((alarm) => alarm.name === ARCHIVE_ALARM && void ready.then((r) => r.archiveStale()));
+chrome.alarms.onAlarm.addListener((alarm) => alarm.name === SNOOZE_ALARM && void ready.then((r) => r.wakeSnoozed()));
 
 // Until the native patch opens it on its own, the toolbar button opens the sidebar.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });

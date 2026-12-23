@@ -17,6 +17,8 @@ export type MenuRun =
   | { copy: string; message: string }
   /** The sidebar's inline rename of a tab row. */
   | { rename: string }
+  /** Asks for a date and time, in the page, then snoozes the tab until then. */
+  | { snooze: string }
   /** Asks first, in the page, then deletes the folder and its tabs. */
   | { deleteFolder: string }
   /** Asks first, in the page, then deletes the Space. */

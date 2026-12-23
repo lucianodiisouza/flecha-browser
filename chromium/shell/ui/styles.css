@@ -857,6 +857,17 @@ body {
   color: var(--amber);
 }
 
+/* A tab back from a snooze, until you look at it; its Space's icon has a dot meanwhile. */
+.returned-mark {
+  display: grid;
+  color: var(--selection);
+}
+
+.returned-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
 .row:hover .split-badge,
 .row:hover .device-badge,
 .row:hover .boost-mark {
@@ -1269,6 +1280,10 @@ footer > .icon-button {
   transition: opacity var(--fast) var(--ease), background var(--fast) var(--ease);
 }
 
+.space-dot.returned {
+  position: relative;
+}
+
 /* A Space or extension being dragged along its row (app.ts reorderable): its place in the row, dimmed. */
 .space-dot.reordering,
 .extension.reordering {
@@ -1286,6 +1301,17 @@ footer > .icon-button {
   opacity: 1;
   background: var(--fill-active);
   box-shadow: var(--shadow-row);
+}
+
+.space-dot.returned:not(.active)::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--selection);
 }
 
 .space-emoji {

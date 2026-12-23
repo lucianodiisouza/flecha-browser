@@ -15,6 +15,8 @@ export interface TabInfo {
   /** Pinned and favorite tabs remember where they started, like Arc. */
   homeUrl?: string;
   loading?: boolean;
+  /** Back from a snooze, and not looked at since. */
+  returned?: boolean;
   lastActive: number;
   /** Back/forward entries (with scroll position) so a tab comes back as it was after a restart. */
   history?: { entries: Array<{ url: string; title: string; pageState?: string }>; index: number };
@@ -74,6 +76,13 @@ export interface ArchivedTab {
   url: string;
   title: string;
   closedAt: number;
+}
+
+/** A tab put away until `wakeAt`, when it comes back in its Space's Today list. */
+export interface SnoozedTab extends Pick<TabInfo, 'id' | 'url' | 'title' | 'favicon' | 'customTitle' | 'muted'> {
+  /** Where it comes back; the active Space, if this one is gone by then. */
+  spaceId: string;
+  wakeAt: number;
 }
 
 /**
@@ -172,6 +181,7 @@ export interface BrowserState {
   favoritesPerSpace?: boolean;
   tabs: Record<string, TabInfo>;
   archive: ArchivedTab[];
+  snoozed?: SnoozedTab[];
   sidebarVisible: boolean;
   window?: WindowBounds;
   theme?: 'system' | 'light' | 'dark';
@@ -475,6 +485,11 @@ export interface SettingsApi {
   /** Reopens archived tabs (as Today tabs) or forgets them; `clear` forgets them all. Resolves with what's left. */
   editArchive(edit: { op: 'reopen' | 'remove'; closedAt: number; url: string } | { op: 'clear' }): Promise<ArchivedTab[]>;
   onArchive(cb: (archive: ArchivedTab[]) => void): void;
+  /** Snoozed tabs, the next one back first, in the Archive pane too. */
+  snoozed(): Promise<SnoozedTab[]>;
+  /** Opens a snoozed tab now, or cancels: it goes to the archive. Resolves with what's left. */
+  editSnoozed(edit: { op: 'open' | 'cancel'; id: string }): Promise<SnoozedTab[]>;
+  onSnoozed(cb: (snoozed: SnoozedTab[]) => void): void;
   /** Settings → Privacy: clears browsing data from the last `sinceHours` (0: all time), every Space included. */
   clearBrowsingData(request: { sinceHours: number; history: boolean; cookies: boolean; cache: boolean }): Promise<void>;
   /** Saves every Space, pinned tab and favorite to a file in Downloads. */
@@ -579,6 +594,8 @@ export interface FlechaApi {
   copyText(text: string, message?: string): void;
   renameTab(tabId: string, title: string): void;
   toggleMute(tabId: string): void;
+  /** Puts a tab away until `wakeAt`; without it, asks for a date and time. */
+  snoozeTab(tabId: string, wakeAt?: number): void;
   /** Screenshot of the active page, to the clipboard. */
   capturePage(): void;
   clearSiteData(origin: string): void;
