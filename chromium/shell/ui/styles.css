@@ -1126,7 +1126,7 @@ body {
   display: none;
 }
 
-/* ---- notices (a site that needs DRM) -------------------------------------- */
+/* ---- notices (a site that needs DRM, graphics off) ------------------------ */
 
 .sidebar-notice {
   display: grid;
@@ -1146,6 +1146,11 @@ body {
 .sidebar-notice small {
   color: var(--text-3);
   line-height: 1.4;
+}
+
+/* What a restart costs: to be read before pressing the button. */
+.sidebar-notice #graphics-notice-lost {
+  color: var(--text-2);
 }
 
 .sidebar-notice-actions {

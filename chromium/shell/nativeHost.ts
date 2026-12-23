@@ -619,6 +619,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
   return {
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
+    /** Quits Flecha and opens it again; answers only if it is still here. */
+    restartFlecha: () => call('restartFlecha'),
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */
     agentActivity(): UiState['agent'] {
       return (

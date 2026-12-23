@@ -17,6 +17,8 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** Quits this Flecha and opens it again. Answers only when that failed: 'held' if a page or a download kept it open. macOS only. */
+  restartFlecha(): 'held';
 }
 
 export type ToShell =

@@ -1155,6 +1155,35 @@ $('drm-safari').onclick = () => {
   api.openInSafari(drmUrl);
 };
 
+// ---- graphics acceleration off ------------------------------------------------------------
+
+const graphicsRestart = $<HTMLButtonElement>('graphics-restart');
+api.onGraphicsOff(({ still, canRestart, windowsReopen }) => {
+  $('graphics-notice-title').textContent = still ? 'Graphics acceleration is still off' : 'Graphics acceleration is off';
+  $('graphics-notice-text').textContent = still
+    ? 'Flecha restarted, but 3D, maps and some effects are still missing. Restarting your computer may bring them back.'
+    : `It stopped responding several times, so 3D, maps and some effects are missing on every site. ${canRestart ? 'Restart Flecha' : 'Quit Flecha and open it again'} to get them back.`;
+  // Another restart wouldn't help; and before one, what it costs.
+  graphicsRestart.hidden = still || !canRestart;
+  $('graphics-notice-lost').hidden = graphicsRestart.hidden;
+  $('graphics-notice-lost').textContent = windowsReopen
+    ? 'Your windows and tabs come back. Incognito windows, Flechinhas and text typed in a page don’t.'
+    : 'Your tabs stay in the sidebar, but only one window opens again. Incognito windows, Flechinhas and text typed in a page are lost.';
+  $('graphics-notice').hidden = false;
+});
+$('graphics-dismiss').onclick = () => ($('graphics-notice').hidden = true);
+graphicsRestart.onclick = async () => {
+  graphicsRestart.disabled = true;
+  graphicsRestart.textContent = 'Restarting…';
+  const problem = await api.restartFlecha().catch(() => 'failed' as const);
+  // Still here.
+  $('graphics-notice-text').textContent =
+    problem === 'held' ? 'Flecha didn’t restart: a page or a download is keeping it open. Answer its question, then try again.' : 'Flecha couldn’t restart itself. Quit it and open it again.';
+  graphicsRestart.disabled = false;
+  graphicsRestart.textContent = 'Restart Flecha';
+  graphicsRestart.hidden = $('graphics-notice-lost').hidden = problem === 'failed';
+};
+
 // ---- Space editor -------------------------------------------------------------------
 
 const spaceEditor = $('space-editor');
