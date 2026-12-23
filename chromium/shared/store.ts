@@ -186,6 +186,7 @@ export class Store {
     if (loc.zone !== 'today' || !loc.space) {
       if (tab.homeUrl) tab.url = tab.homeUrl;
       delete tab.history;
+      delete tab.scroll;
       for (const s of this.state.spaces) {
         if (s.activeTabId === tabId) s.activeTabId = undefined;
         for (const view of this.views) if (view.activeTabs[s.id] === tabId) view.activeTabs[s.id] = null;
@@ -883,6 +884,13 @@ export class Store {
 
   setArchiveAfter(hours: number) {
     this.state.archiveAfterHours = Math.max(0, hours);
+    this.changed();
+  }
+
+  /** When idle tabs go to sleep, in hours (0: never), and the sites that stay awake. */
+  setSleep(prefs: { afterHours?: number; neverSites?: string[] }) {
+    if (typeof prefs.afterHours === 'number') this.state.sleepAfterHours = Math.max(0, prefs.afterHours);
+    if (Array.isArray(prefs.neverSites)) this.state.neverSleepSites = [...new Set(prefs.neverSites.map(String))].sort();
     this.changed();
   }
 

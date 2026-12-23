@@ -799,6 +799,13 @@ body {
   font-weight: 500;
 }
 
+/* Asleep: its page is out of memory until you pick it. */
+.row.asleep:not(.active) > .favicon,
+.row.asleep:not(.active) > .title,
+.fav.asleep:not(.active) .favicon {
+  opacity: 0.6;
+}
+
 .row-icon {
   display: grid;
   place-items: center;

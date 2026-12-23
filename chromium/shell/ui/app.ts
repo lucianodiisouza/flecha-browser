@@ -169,7 +169,7 @@ function render(s: UiState) {
       .map((id) => s.tabs[id])
       .filter(Boolean)
       .map((tab) => {
-        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}`, title: tabTitle(tab) }, favicon(tab));
+        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}${s.asleep.includes(tab.id) ? ' asleep' : ''}`, title: tabTitle(tab) }, favicon(tab));
         wireTab(el, tab, { zone: 'favorites', beforeTabId: tab.id });
         el.addEventListener('dblclick', () => api.goHome(tab.id));
         return el;
@@ -483,7 +483,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
   const row = h(
     'button',
     {
-      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${
+      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${state?.asleep.includes(tab.id) ? ' asleep' : ''}${
         state?.agent?.busy && state.agent.tabId === tab.id ? ' agent-driving' : ''
       }`,
     },

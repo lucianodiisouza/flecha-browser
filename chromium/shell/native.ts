@@ -352,6 +352,8 @@ function registerPeek(ctx: NativeContext) {
   const soon = () => setTimeout(apply, 0);
   chrome.tabs.onCreated.addListener(soon);
   chrome.tabs.onRemoved.addListener(soon);
+  // Put to sleep, it becomes another Chromium tab.
+  chrome.tabs.onReplaced.addListener(soon);
 }
 
 // ---- Flechinha (patch 0023) --------------------------------------------------------------

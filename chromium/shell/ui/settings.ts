@@ -349,6 +349,7 @@ bookmarksFile.addEventListener('change', async () => {
 // ---- appearance & tabs -------------------------------------------------------------
 
 const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElement;
+const sleepAfter = document.getElementById('sleepAfter') as HTMLSelectElement;
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
@@ -364,6 +365,8 @@ for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
   card.addEventListener('click', async () => render(await api.set({ theme: card.dataset.theme as SettingsView['theme'] })));
 }
 archiveAfter.addEventListener('change', async () => render(await api.set({ archiveAfterHours: Number(archiveAfter.value) })));
+sleepAfter.addEventListener('change', async () => render(await api.set({ sleepAfterHours: Number(sleepAfter.value) })));
+document.getElementById('clearNeverSleep')!.addEventListener('click', async () => render(await api.set({ neverSleepSites: [] })));
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
@@ -563,6 +566,9 @@ function render(view: SettingsView) {
     card.setAttribute('aria-checked', String(card.dataset.theme === view.theme));
   }
   archiveAfter.value = String(view.archiveAfterHours);
+  sleepAfter.value = String(view.sleepAfterHours);
+  document.getElementById('neverSleepRow')!.hidden = !view.neverSleepSites.length;
+  document.getElementById('neverSleepSites')!.textContent = view.neverSleepSites.join(', ');
   peekPinnedLinks.checked = view.peekPinnedLinks;
   peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;

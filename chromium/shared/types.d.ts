@@ -15,6 +15,8 @@ export interface TabInfo {
   /** Pinned and favorite tabs remember where they started, like Arc. */
   homeUrl?: string;
   loading?: boolean;
+  /** Where its page was scrolled when it was put to sleep, to go back there once it loads again. */
+  scroll?: { url: string; x: number; y: number };
   /** Back from a snooze, and not looked at since. */
   returned?: boolean;
   lastActive: number;
@@ -210,6 +212,10 @@ export interface BrowserState {
   autoPictureInPicture?: boolean;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
+  /** Tabs not looked at for this many hours free their memory until picked; 0 never. Default 3 (lib/tabSleep.ts). */
+  sleepAfterHours?: number;
+  /** Sites whose tabs never sleep by themselves, by host without `www.`. */
+  neverSleepSites?: string[];
   /** Remembered answers to site permission prompts, by origin then permission. */
   sitePermissions?: Record<string, Record<string, 'allow' | 'block'>>;
   searchEngine?: SearchEngineId;
@@ -258,6 +264,8 @@ export interface UiState extends BrowserState {
   localServers: LocalServer[];
   /** Console errors since each tab's last page load (only tabs that have some). */
   consoleErrors: Record<string, number>;
+  /** Tabs put to sleep: open, but their page is out of memory until they are picked. */
+  asleep: string[];
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
@@ -359,6 +367,8 @@ export interface SettingsView {
   /** The active Space's colour (the light one; the page darkens it in dark mode), for the sidebar. */
   tint: string;
   archiveAfterHours: number;
+  sleepAfterHours: number;
+  neverSleepSites: string[];
   peekPinnedLinks: boolean;
   peekShiftClick: boolean;
   monochromeIcons: boolean;

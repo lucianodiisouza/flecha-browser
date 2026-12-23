@@ -7,6 +7,7 @@ import type { Store } from '../../shared/store';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
+import { SLEEP_AFTER_HOURS } from './tabSleep';
 import { SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
 
 /** A modifier and a key, or a function key alone: "Alt+Cmd+K", "F5". */
@@ -42,6 +43,8 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     theme: s.theme ?? 'system',
     tint: (s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0])?.color ?? '#cdd9f7',
     archiveAfterHours: s.archiveAfterHours ?? 12,
+    sleepAfterHours: s.sleepAfterHours ?? SLEEP_AFTER_HOURS,
+    neverSleepSites: s.neverSleepSites ?? [],
     peekPinnedLinks: s.peekPinnedLinks !== false,
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
@@ -132,6 +135,9 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   }
   if (patch.autoPictureInPicture !== undefined) store.setAutoPictureInPicture(patch.autoPictureInPicture);
   if (typeof patch.archiveAfterHours === 'number') store.setArchiveAfter(patch.archiveAfterHours);
+  if (patch.sleepAfterHours !== undefined || patch.neverSleepSites !== undefined) {
+    store.setSleep({ afterHours: patch.sleepAfterHours, neverSites: patch.neverSleepSites });
+  }
   if (patch.linkRules !== undefined) store.setLinkRules(patch.linkRules);
   if (patch.blockThirdPartyCookies !== undefined) {
     store.setBlockThirdPartyCookies(patch.blockThirdPartyCookies);
