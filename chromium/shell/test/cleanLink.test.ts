@@ -118,6 +118,9 @@ test('YouTube: the share id goes, the time stays', () => {
 test('Spotify: the share id goes', () => {
   clean('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=0123456789abcdef', 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC');
   clean('https://open.spotify.com/album/1?si=x&utm_source=copy-link&context=spotify%3Aplaylist%3A2', 'https://open.spotify.com/album/1?context=spotify%3Aplaylist%3A2');
+  // As the address of a tab opened from a shared link.
+  clean('https://open.spotify.com/intl-fr/track/4cOdK2wGLETKBW3PvgPWqT?si=2f1e3d4c5b6a7988&nd=1&dlsi=93caeb15c7ee4faa', 'https://open.spotify.com/intl-fr/track/4cOdK2wGLETKBW3PvgPWqT');
+  same('https://example.com/?nd=1&dlsi=93caeb15c7ee4faa');
   same('https://example.com/track/1?si=x');
 });
 
@@ -136,6 +139,11 @@ test('Amazon: the ref path part and the tracking parameters go', () => {
   clean(
     'https://www.amazon.com/dp/B08N5WRWNW/ref=sr_1_1?crid=1A2B&keywords=echo+dot&qid=1700000000&sprefix=echo%2Caps%2C200&sr=1-1&pd_rd_i=B08N5WRWNW&psc=1',
     'https://www.amazon.com/dp/B08N5WRWNW?keywords=echo+dot&psc=1',
+  );
+  // Taken from a real search result, as the tab's address was after the page had loaded (it opens the same product).
+  clean(
+    'https://www.amazon.com/Anker-Charging-MacBook-Galaxy-Charger/dp/B088NRLMPV/ref=sr_1_1?dib=eyJ2IjoiMSJ9.NRfx&dib_tag=se&keywords=usb%2Bc%2Bcable&qid=1798065604&sr=8-1&th=1',
+    'https://www.amazon.com/Anker-Charging-MacBook-Galaxy-Charger/dp/B088NRLMPV?keywords=usb%2Bc%2Bcable&th=1',
   );
   clean('https://www.amazon.co.uk/Some-Title/dp/B000000000/ref=pd_rhf_dp_s_pd_crcd_d_sccl_1_1/258-1?pd_rd_w=a&pf_rd_p=b&pf_rd_r=c&pd_rd_r=d&pd_rd_wg=e&th=1', 'https://www.amazon.co.uk/Some-Title/dp/B000000000/258-1?th=1');
   clean('https://www.amazon.de/gp/product/B000/ref=ppx_yo_dt_b_asin_title_o00_s00?ie=UTF8&psc=1', 'https://www.amazon.de/gp/product/B000?ie=UTF8&psc=1');

@@ -31,7 +31,8 @@ interface SiteRule {
 const SITES: SiteRule[] = [
   // `t` is the time in a video link: never removed here.
   { host: /^(?:.+\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/, names: ['si', 'pp'] },
-  { host: /^(?:.+\.)?spotify\.com$/, names: ['si'] },
+  // `nd` and `dlsi` are what open.spotify.com adds to the address once a link with `si` is opened.
+  { host: /^(?:.+\.)?spotify\.com$/, names: ['si', 'nd', 'dlsi'] },
   { host: /^(?:.+\.)?(?:x\.com|twitter\.com)$/, names: ['s', 't', 'ref_src', 'ref_url'] },
   {
     host: /^(?:.+\.)?amazon\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})$/,
