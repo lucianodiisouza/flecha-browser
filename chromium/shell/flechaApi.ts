@@ -4,7 +4,7 @@
  */
 import { SIDEBAR_SLIDE_MS } from './lib/sidebarSlide';
 import type { FlechaApi, PaletteMode, UiState } from '../shared/types';
-import { spaceTint } from './lib/spaceTint';
+import { reducedTransparency, shownTint } from './ui/glass';
 import { cmd, invoke, on } from './client';
 import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
 import { incognito } from './incognito';
@@ -28,7 +28,7 @@ const stateListeners: Array<(state: UiState) => void> = [];
 let lastState: UiState | undefined;
 function emitState(state: UiState) {
   lastState = state;
-  const shown = { ...state, tint: spaceTint(state.tint, systemDark.matches), faviconUrls: siteIcons };
+  const shown = { ...state, tint: shownTint(state, systemDark.matches), faviconUrls: siteIcons };
   for (const cb of stateListeners) cb(shown);
   applyFrame();
 }
@@ -56,7 +56,7 @@ function applyFrame() {
     return;
   }
   appliedSidebar = frameState.sidebar;
-  const background = spaceTint(lastState.tint, systemDark.matches);
+  const background = shownTint(lastState, systemDark.matches);
   void windowId.then((id) => chrome.flechaPrivate.setFrame({ ...frameState!, background }, id));
 }
 on('frame', (state) => {
@@ -96,7 +96,7 @@ async function openPaletteHere(mode: PaletteMode) {
 const paletteListeners: Array<(mode: PaletteMode) => void> = [];
 const renameListeners: Array<(tabId: string) => void> = [];
 setupWindowUi({ rename: (tabId) => renameListeners.forEach((cb) => cb(tabId)), state: () => lastState });
-systemDark.addEventListener('change', () => lastState && emitState(lastState));
+for (const query of [systemDark, reducedTransparency]) query.addEventListener('change', () => lastState && emitState(lastState));
 
 const api: FlechaApi = {
   onState: (cb) => void stateListeners.push(cb),

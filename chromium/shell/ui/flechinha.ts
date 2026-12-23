@@ -1,5 +1,6 @@
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
+import { wearGlass } from './glass';
 import { IS_WINDOWS, displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
 
 declare global {
@@ -71,6 +72,7 @@ function render(s: FlechinhaState) {
   const moved = state?.url !== s.url;
   state = s;
   document.documentElement.style.setProperty('--tint', s.tint);
+  wearGlass(s, s.tint);
   const empty = !s.url;
   document.body.classList.toggle('is-empty', empty);
   $('empty').hidden = !empty;
