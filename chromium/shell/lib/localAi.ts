@@ -1,5 +1,5 @@
 /**
- * What Flecha asks a model on this computer, through Ollama: which model, with what words, and how
+ * What Flecha asks a model, on this computer (Ollama) or Claude: which model, with what words, and how
  * its answer is read as it comes. Nothing here touches the browser, so the tests can run it.
  */
 
@@ -128,19 +128,38 @@ export async function* readAnswer(chunks: AsyncIterable<Uint8Array>): AsyncGener
 /** Models still slip in some Markdown; the window shows plain text. */
 export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6} /gm, '').replace(/^[*•] /gm, '- ');
 
+// ---- Claude, beside the models on this computer ---------------------------------------------
+
+export interface ClaudeModel {
+  id: string;
+  name: string;
+  /** For the picker. */
+  about: string;
+}
+
+/** Cheapest first: that one is what adding a key switches to. */
+export const CLAUDE_MODELS: ClaudeModel[] = [
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', about: 'fastest and cheapest' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', about: 'better writing' },
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', about: 'the most thorough' },
+];
+
+export const isClaude = (model: string | undefined): model is string => CLAUDE_MODELS.some((m) => m.id === model);
+
 // ---- what a feature has to know about the model it uses ---------------------------------------
 
 /** Its name, for people. */
-export const modelName = (model: string) => model;
+export const modelName = (model: string) => CLAUDE_MODELS.find((m) => m.id === model)?.name ?? model;
 
 /** Whether it runs somewhere else than on this computer. */
-export const isRemote = (_model: string | undefined) => false;
+export const isRemote = (model: string | undefined) => isClaude(model);
 
-/** How much of a page it can take, in characters. */
-export const maxText = (_model: string | undefined) => MAX_TEXT;
+/** How much of a page it can take, in characters. Claude reads far more at once; beyond this, a page costs more than it's likely worth. */
+export const maxText = (model: string | undefined) => (isClaude(model) ? 60_000 : MAX_TEXT);
 
 /** Where the text goes, said wherever a model can be chosen. `here`: what stays; `sent`: what a model elsewhere gets. */
-export const whereItRuns = (_model: string | undefined, here = 'The page isn’t sent anywhere.', _sent = 'The text is') => `Runs on this computer. ${here}`;
+export const whereItRuns = (model: string | undefined, here = 'The page isn’t sent anywhere.', sent = 'The text is') =>
+  isClaude(model) ? `${sent} sent to Anthropic and billed to your API key.` : `Runs on this computer. ${here}`;
 
 /** Cuts the page in a conversation to what a model can take: one started with a bigger model may go on with a smaller one. */
 export function fitPage(messages: AiMessage[], max: number): AiMessage[] {

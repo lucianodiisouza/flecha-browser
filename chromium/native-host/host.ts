@@ -17,7 +17,8 @@ import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
-import type { HostMethods, ToHost, ToShell } from './protocol';
+import { askClaude, claudeStatus, explain, forgetClaudeKey, saveClaudeKey } from './claude';
+import type { ClaudeAsk, HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -87,6 +88,9 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
     }),
+  claudeStatus: () => claudeStatus(),
+  saveClaudeKey: (key: string) => saveClaudeKey(String(key)),
+  forgetClaudeKey: () => forgetClaudeKey(),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {
@@ -106,11 +110,32 @@ async function receive(message: ToHost) {
     } catch (err) {
       send({ type: 'reply', id: message.id, error: err instanceof Error ? err.message : String(err) });
     }
+  } else if (message.type === 'claude') {
+    await answer(message.id, message.ask);
+  } else if (message.type === 'claudeStop') {
+    asking.get(message.id)?.abort();
   } else if (message.type === 'agent') {
     token = String(message.token ?? '');
     await setAgent(!!message.enabled && !!token);
   } else if (message.type === 'toolResult') {
     tools.get(message.id)?.(message.result);
+  }
+}
+
+// ---- Claude ---------------------------------------------------------------------
+
+const asking = new Map<number, AbortController>();
+
+async function answer(id: number, ask: ClaudeAsk) {
+  const control = new AbortController();
+  asking.set(id, control);
+  try {
+    for await (const text of askClaude(ask, control.signal)) send({ type: 'claudeText', id, text });
+    send({ type: 'claudeDone', id });
+  } catch (err) {
+    send({ type: 'claudeDone', id, error: control.signal.aborted ? 'Stopped' : explain(err) });
+  } finally {
+    asking.delete(id);
   }
 }
 
