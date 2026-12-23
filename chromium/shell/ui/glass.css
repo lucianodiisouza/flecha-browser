@@ -187,11 +187,11 @@
 }
 
 [data-glass] #urlbar-wrap:hover,
-[data-glass] .fav:hover {
+[data-glass] #sidebar .fav:hover {
   background: linear-gradient(var(--fill-subtle), var(--fill-subtle)), var(--pane);
 }
 
-[data-glass] .fav.active {
+[data-glass] #sidebar .fav.active {
   background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--pane);
   box-shadow: var(--rim), var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--selection) 75%, transparent);
 }
@@ -232,7 +232,9 @@
   border-color: var(--surface-line);
 }
 
-[data-glass] :is(.item .item-icon, #palette-mode, #palette-detail) {
+[data-glass] .item .item-icon,
+[data-glass] #palette-mode,
+[data-glass] #palette-detail {
   background: var(--fill-hover);
 }
 
