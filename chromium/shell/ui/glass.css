@@ -173,6 +173,13 @@
   backdrop-filter: var(--frost-deep);
 }
 
+[data-glass] #agent-status {
+  background: linear-gradient(color-mix(in srgb, var(--agent) 18%, transparent) 0 0), var(--pane);
+  box-shadow: var(--rim), var(--lift);
+  backdrop-filter: var(--frost);
+  color: var(--text);
+}
+
 /* The Space switcher is a bar of glass the tabs pass under, when nothing else sits between them. */
 [data-glass] #sidebar > footer {
   position: relative;
@@ -193,7 +200,7 @@
 
 [data-glass] #sidebar .fav.active {
   background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--pane);
-  box-shadow: var(--rim), var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--selection) 75%, transparent);
+  box-shadow: var(--rim), var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 75%, transparent);
 }
 
 [data-glass] #sidebar .row:hover:not(.active, :active) {
@@ -202,7 +209,26 @@
 
 [data-glass] #sidebar :is(.row, .fav).selected {
   background: color-mix(in srgb, var(--selection) 22%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--selection) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 70%, transparent);
+}
+
+/* What is dragged is a pane, solid enough to read over anything it passes. */
+[data-glass] #sidebar :is(.row, .fav):-webkit-drag {
+  background: var(--surface);
+  box-shadow: var(--rim);
+}
+
+/* While a tab is dragged the list goes on under the switcher: it clears, and lets the pointer through,
+   or the list wouldn't scroll at its bottom edge and the tabs there would take no drop. */
+[data-glass] #sidebar:has(> #favorites.show-empty) > footer {
+  opacity: 0.2;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+/* An incognito window has no Spaces to switch: the bar is as long as what's in it. */
+[data-glass][data-incognito] #sidebar > footer {
+  align-self: flex-start;
 }
 
 /* Two halves on one pane: they are lit, not glass of their own. */
@@ -478,16 +504,26 @@
   background: color-mix(in srgb, var(--lit) 20%, transparent);
 }
 
-[data-glass] #onboarding :is(.tour-emoji.on, .tour-challenge.current, .tour-input:focus) {
-  box-shadow: inset 0 0 0 1.5px var(--lit);
-}
-
 [data-glass] #onboarding .tour-challenge.current {
   animation: none;
 }
 
 [data-glass] #onboarding :is(.tour-browser, .tour-challenge:not(.current, .done), .tour-feature, .tour-note, .tour-input, .tour-segmented, .tour-ghost) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 0 0 0.5px var(--tour-line), 0 8px 20px -8px rgb(0 0 0 / 0.5);
+}
+
+[data-glass] #onboarding :is(.tour-emoji.on, .tour-challenge.current, .tour-input:focus) {
+  box-shadow: inset 0 0 0 1.5px var(--lit);
+}
+
+/* What is lit in this room is lit by its Space. */
+[data-glass] #onboarding :is(.tour-primary, .tour-key, .tour-segmented button.on) {
+  background: oklch(from var(--glass-tint) 0.95 min(c * 0.4, 0.02) h);
+  color: var(--room);
+}
+
+[data-glass] #onboarding .tour-primary kbd {
+  color: inherit;
 }
 
 [data-glass] #onboarding .tour-primary {
@@ -506,6 +542,10 @@
 [data-glass] .mock :is(.mock-url, .mock-row.active) {
   background: var(--pane);
   box-shadow: var(--rim), var(--lift);
+}
+
+[data-glass] .mock-server small {
+  opacity: 0.85;
 }
 
 /* More contrast without less transparency (macOS turns on both): solid panes, plain ink, drawn edges. */
