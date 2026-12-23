@@ -6,7 +6,7 @@
  * pinned tabs costs nothing until you use them. Chromium tabs that pages open themselves
  * (links to a new tab, window.open) become Flecha tabs.
  */
-import { Store, findFolder, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
+import { NOTE_LIMIT, Store, findFolder, hasNote, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
 import { isBrowserPage, resolveInput, searchEngine } from './lib/url';
 import { shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
@@ -35,6 +35,7 @@ import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
+import { addPageToNote, mergeEdit } from './lib/notes';
 import { nextZoom } from './lib/zoom';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
@@ -494,8 +495,12 @@ async function start() {
   function uiState(win: Win): UiState {
     const tabs = Object.fromEntries(Object.entries(store.state.tabs).map(([id, { history, ...tab }]) => [id, tab]));
     const active = store.activeTabOf(win.view);
+    const state = store.stateFor(win.view);
     return {
-      ...store.stateFor(win.view),
+      ...state,
+      // The notes travel on their own (space-note events), not with every change of tab.
+      spaces: state.spaces.map(({ note, ...space }) => space),
+      notedSpaces: state.spaces.filter((s) => hasNote(s.note)).map((s) => s.id),
       tabs,
       searchEngineName: searchEngine(store.state.searchEngine).name,
       // The light tint; pages darken it themselves, since only they know the system appearance.
@@ -1354,6 +1359,36 @@ async function start() {
       return copyToClipboard(`${quote}\n>\n> — [${tab.customTitle ?? tab.title}](${tab.url})`, 'Quote copied', win);
     },
     exportSpaces: spacesOnly(() => exportSpaces()),
+    // A Space's note, shared by every window (store.editNote puts their edits together).
+    getSpaceNote: spacesOnly((id: string) => store.noteOf(String(id))),
+    editSpaceNote: spacesOnly((id: string, base: string, text: string, from: string) => {
+      const note = store.setNote(String(id), mergeEdit(String(base), String(text), store.noteOf(String(id))));
+      if (note !== undefined) {
+        broadcast('space-note', String(id), note, String(from));
+        // At once: an editor sends its last words as its window goes, and Flecha may quit right after.
+        store.saveNow();
+      }
+      return note;
+    }),
+    addPageToNotes: spacesOnly(async () => {
+      const win = here();
+      const space = store.activeSpaceOf(win.view);
+      const tab = store.activeTabOf(win.view);
+      const chromeId = activeChromeId(win);
+      if (!tab) return flash(win, 'Open a page first');
+      const results =
+        chromeId === undefined
+          ? []
+          : await chrome.scripting
+              .executeScript({ target: { tabId: chromeId, allFrames: true }, func: () => String(getSelection() ?? '').trim() })
+              .catch(() => []);
+      const selection = results.map((r) => r.result).find((t): t is string => typeof t === 'string' && !!t);
+      const added = addPageToNote(store.noteOf(space.id), { title: tab.customTitle ?? tab.title, url: tab.url, selection }, NOTE_LIMIT);
+      const note = added === undefined ? undefined : store.setNote(space.id, added);
+      if (note === undefined) return flash(win, `The note of ${space.name} is full`);
+      broadcast('space-note', space.id, note);
+      flash(win, `Added to the note of ${space.name}`);
+    }),
     importSpaces: spacesOnly((json: string) => call('importFlechaState', String(json))),
     // Ungroup keeps its tabs where the folder was; otherwise they go to the archive.
     deleteFolder: spacesOnly((id: string, keepTabs: boolean) => void unload(store.deleteFolder(String(id), !!keepTabs))),
@@ -1507,6 +1542,8 @@ async function start() {
       const open = [...live.keys()];
       if (!state || !store.replaceState(state)) return flash(win, 'That isn’t a Flecha state file');
       void unload(open);
+      // The imported Spaces come with their notes; the editors that have a note open take them up.
+      for (const space of store.state.spaces) broadcast('space-note', space.id, store.noteOf(space.id));
       const tabs = Object.keys(state.tabs).length;
       flash(win, `Imported ${state.spaces.length} Spaces and ${tabs} tabs`);
     }),

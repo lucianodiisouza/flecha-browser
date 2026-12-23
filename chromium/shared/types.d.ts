@@ -53,6 +53,8 @@ export interface Space {
   pinnedCollapsed?: boolean;
   /** This Space's own favorites, used instead of the shared row when `favoritesPerSpace` is on. */
   favorites?: string[];
+  /** The Space's notepad: plain text, up to NOTE_LIMIT characters. Not sent with the UI state (`UiState.notedSpaces`). */
+  note?: string;
 }
 
 /**
@@ -246,6 +248,8 @@ export interface UiState extends BrowserState {
   /** Set when the active tab is on one of the configured environments. */
   environment?: ActiveEnvironment;
   localServers: LocalServer[];
+  /** The Spaces that have a note. The notes themselves go by their own events: every keystroke would otherwise carry them to every window. */
+  notedSpaces: string[];
   /** Console errors since each tab's last page load (only tabs that have some). */
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
@@ -514,6 +518,8 @@ export interface FlechaApi {
   onPeek(cb: (peek: PeekState | null) => void): void;
   /** `started` is set when this update is a new download beginning. */
   onDownloads(cb: (items: DownloadInfo[], started?: DownloadInfo) => void): void;
+  /** A Space's note changed (typed in another window, or a page added to it): its whole text now. `from` is the editor that wrote it. */
+  onSpaceNote(cb: (spaceId: string, text: string, from?: string) => void): void;
   ready(): void;
   searchHistory(query: string): Promise<HistoryEntry[]>;
   /** Most visited sites, one per host. */
@@ -624,4 +630,14 @@ export interface FlechaApi {
   /** The page's selected text as a Markdown quote, with a link back. */
   copyQuote(): void;
   exportSpaces(): void;
+  /** A Space's note, to start editing it. */
+  getSpaceNote(spaceId: string): Promise<string>;
+  /**
+   * Saves an edit of a note: `text` is `base` (what the editor last had from here) with the
+   * edit made. Edits made elsewhere meanwhile are kept; resolves with the note as stored, or
+   * nothing if the Space is gone. `from` names the editor, which isn't told of its own change as an event.
+   */
+  editSpaceNote(spaceId: string, base: string, text: string, from: string): Promise<string | undefined>;
+  /** The active page's title and address, and the text selected on it, at the end of the active Space's note. */
+  addPageToNotes(): void;
 }

@@ -130,7 +130,7 @@ export async function confirmDeleteSpace(spaceId: string) {
   const response = await overWindow('dialog', () =>
     askDialog({
       message: `Delete “${space.name}”?`,
-      detail: 'Its pinned and today tabs are closed. This can’t be undone.',
+      detail: `Its pinned and today tabs are closed${state!.notedSpaces.includes(spaceId) ? ', and its note is deleted' : ''}. This can’t be undone.`,
       buttons: ['Delete Space', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
