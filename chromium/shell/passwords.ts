@@ -66,4 +66,3 @@ export async function setAutofill(key: AutofillSetting, on: boolean): Promise<Pa
   if (AUTOFILL_SETTINGS.includes(key)) await setting(key)?.set({ value: !!on });
   return passwordsView();
 }
-
