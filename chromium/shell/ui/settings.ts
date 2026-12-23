@@ -727,13 +727,17 @@ function renderBackup(backup: SettingsView['spacesBackup']) {
   backUpNow.disabled = backup.running || !backup.folder;
 }
 
-spacesBackup.addEventListener('change', async () => render(await api.set({ spacesBackupEnabled: spacesBackup.checked })));
-chooseBackupFolder.addEventListener('click', async () => {
-  // One picker at a time.
-  chooseBackupFolder.disabled = true;
-  render(await api.chooseBackupFolder());
-  chooseBackupFolder.disabled = false;
-});
+/** Both may open the folder picker: one at a time. */
+async function pickingFolder(change: Promise<SettingsView>) {
+  spacesBackup.disabled = chooseBackupFolder.disabled = true;
+  try {
+    render(await change);
+  } finally {
+    spacesBackup.disabled = chooseBackupFolder.disabled = false;
+  }
+}
+spacesBackup.addEventListener('change', () => pickingFolder(api.set({ spacesBackupEnabled: spacesBackup.checked })));
+chooseBackupFolder.addEventListener('click', () => pickingFolder(api.chooseBackupFolder()));
 backUpNow.addEventListener('click', async () => render(await api.backUpNow()));
 
 // ---- Archive ---------------------------------------------------------------------------
