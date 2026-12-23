@@ -12,3 +12,28 @@ html {
 }
 
 /* Menus, questions and notes (settingsUi.ts) are styled in shell.css, shared with the window. */
+
+/* The API key field in Settings › AI. */
+#claudeKey {
+  width: 190px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--fill-subtle);
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+  color: inherit;
+  font: inherit;
+}
+
+#claudeKeyForm [hidden] {
+  display: none;
+}
+
+/* Model names are long; the list shows them whole once open. */
+#aiModel {
+  max-width: 230px;
+}
+
+#claudeKey {
+  margin-left: auto;
+}

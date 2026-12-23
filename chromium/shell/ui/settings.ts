@@ -5,6 +5,9 @@ import { setupTabsPane } from './tabsPane.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { spaceTint } from '../lib/spaceTint';
 import { askDialog } from '../settingsUi';
+import { claudeStatus, forgetClaudeKey, saveClaudeKey } from '../claudeHost';
+import { CLAUDE_MODELS, isClaude, whereItRuns } from '../lib/localAi';
+import { chooseModel, chosenModel, listModels, type Models } from '../models';
 
 /** Yes or no in Settings' own dialog: the destructive button first, Cancel the default. */
 const confirmed = async (message: string, detail: string, yes: string) =>
@@ -654,6 +657,62 @@ clearButton.addEventListener('click', async () => {
   }
   syncClearButton();
 });
+
+// ---- AI: the model every AI feature uses, and Claude's API key -----------------------------
+
+const aiModel = document.getElementById('aiModel') as HTMLSelectElement;
+const claudeKey = document.getElementById('claudeKey') as HTMLInputElement;
+const claudeKeyStatus = document.getElementById('claudeKeyStatus')!;
+const saveKeyButton = document.getElementById('saveClaudeKey') as HTMLButtonElement;
+const forgetKeyButton = document.getElementById('forgetClaudeKey') as HTMLButtonElement;
+
+async function renderAi() {
+  const [models, claude] = await Promise.all([listModels().catch((): Models => ({ local: [], claude: false })), claudeStatus()]);
+  aiModel.replaceChildren(
+    new Option(models.local.length ? 'Automatic, on this computer' : 'Automatic (Ollama isn’t ready)', ''),
+    ...models.local.map((m) => new Option(m.name, m.name)),
+    ...(claude.hasKey ? CLAUDE_MODELS.map((m) => new Option(`${m.name}, ${m.about}`, m.id)) : []),
+  );
+  const chosen = chosenModel() ?? '';
+  aiModel.value = [...aiModel.options].some((o) => o.value === chosen) ? chosen : '';
+  document.getElementById('aiWhere')!.textContent = whereItRuns(aiModel.value);
+  claudeKey.hidden = saveKeyButton.hidden = claude.hasKey;
+  forgetKeyButton.hidden = !claude.hasKey;
+  claudeKey.disabled = saveKeyButton.disabled = !claude.available;
+  claudeKeyStatus.classList.remove('host-error');
+  claudeKeyStatus.textContent = claude.hasKey ? 'Saved in your keychain.' : claude.available ? 'None yet.' : 'Not available: on macOS only for now, and it needs Flecha’s helper.';
+}
+
+aiModel.addEventListener('change', () => {
+  chooseModel(aiModel.value);
+  document.getElementById('aiWhere')!.textContent = whereItRuns(aiModel.value);
+});
+document.getElementById('claudeKeyForm')!.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const key = claudeKey.value.trim();
+  if (!key) return claudeKey.focus();
+  saveKeyButton.disabled = true;
+  claudeKeyStatus.classList.remove('host-error');
+  claudeKeyStatus.textContent = 'Checking with Anthropic…';
+  try {
+    await saveClaudeKey(key);
+    claudeKey.value = '';
+    // Adding a key is asking for Claude: start with the cheapest, unless one was already chosen.
+    if (!isClaude(chosenModel())) chooseModel(CLAUDE_MODELS[0].id);
+    await renderAi();
+  } catch (err) {
+    saveKeyButton.disabled = false;
+    claudeKeyStatus.classList.add('host-error');
+    claudeKeyStatus.textContent = err instanceof Error ? err.message : String(err);
+  }
+});
+forgetKeyButton.addEventListener('click', async () => {
+  if (!(await confirmed('Remove the Claude API key?', 'It is deleted from your keychain. AI features go back to a model on this computer. The key itself stays valid until you delete it in the Claude Console.', 'Remove'))) return;
+  await forgetClaudeKey().catch(() => undefined);
+  if (isClaude(chosenModel())) chooseModel('');
+  await renderAi();
+});
+void renderAi();
 
 // ---- Air Traffic Control ---------------------------------------------------------------
 

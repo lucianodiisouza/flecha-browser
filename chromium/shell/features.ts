@@ -10,10 +10,12 @@ import type { WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
+import type { AiTask } from './lib/localAi';
 import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
+import { openAi } from './features/localAi';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
@@ -79,6 +81,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       // No site (a blank tab): the list, as Electron opened the folder.
       await boosts.openPage(name);
     },
+    openAi: (task: AiTask) => openAi(task, ctx.activeChromeTabId()),
     openBoostsFolder: () => boosts.openPage(),
     'settings:open-boosts': () => boosts.openPage(),
     'boosts:list': () => boosts.list(),

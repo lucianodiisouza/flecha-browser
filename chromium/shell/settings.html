@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <!-- MV3 extension page: scripts only from the extension itself, no inline code. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self'; img-src * data:; style-src 'self'; script-src 'self'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:11434; font-src 'self'; img-src * data:; style-src 'self'; script-src 'self'; object-src 'none'" />
     <title>Settings</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="settings.css" />
@@ -25,6 +25,7 @@
       <button class="nav-item" data-pane="archive"><span class="nav-icon gray"><i data-icon="archive"></i></span>Archive</button>
       <button class="nav-item" data-pane="privacy"><span class="nav-icon blue"><i data-icon="lock"></i></span>Privacy</button>
       <button class="nav-item" data-pane="downloads"><span class="nav-icon green"><i data-icon="download"></i></span>Downloads</button>
+      <button class="nav-item" data-pane="ai"><span class="nav-icon indigo"><i data-icon="sparkle"></i></span>AI</button>
       <div class="nav-label">Developer</div>
       <button class="nav-item" data-pane="environments"><span class="nav-icon amber"><i data-icon="code"></i></span>Environments</button>
       <button class="nav-item" data-pane="boosts"><span class="nav-icon orange"><i data-icon="zap"></i></span>Boosts</button>
@@ -323,6 +324,36 @@
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
         </div>
+      </section>
+
+      <section class="pane" data-pane="ai">
+        <p class="lead">Summaries, translations and answers about the page in front, from the command bar. A model on this computer does it through Ollama, or Claude if you add a key.</p>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Model</strong>
+              <small id="aiWhere"></small>
+            </div>
+            <select id="aiModel" class="select"></select>
+          </label>
+        </div>
+        <h2 class="section-title">Claude</h2>
+        <div class="card">
+          <form id="claudeKeyForm" class="row" autocomplete="off">
+            <div class="row-text">
+              <strong>API key</strong>
+              <small id="claudeKeyStatus" role="status"></small>
+            </div>
+            <input id="claudeKey" class="text-input" type="password" placeholder="sk-ant-…" aria-label="Claude API key" autocomplete="off" spellcheck="false" />
+            <button id="saveClaudeKey" class="button" type="submit">Save</button>
+            <button id="forgetClaudeKey" class="button danger" type="button" hidden>Remove</button>
+          </form>
+        </div>
+        <p class="footnote">
+          Make a key in the Claude Console (platform.claude.com). It is kept in your Mac's keychain and used only to ask Claude, which Anthropic bills by use:
+          a long page costs well under a cent with Haiku, a few cents with Opus. A claude.ai subscription can't be used here. With Claude,
+          the text of the page you ask about is sent to Anthropic; never from an incognito window.
+        </p>
       </section>
 
       <section class="pane" data-pane="environments">
