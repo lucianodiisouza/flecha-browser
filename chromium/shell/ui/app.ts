@@ -1314,6 +1314,11 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     icon: 'import',
     run: () => api.importMenu(),
   },
+  { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', run: () => api.openAi('summarize') },
+  { label: 'Ask About Page', keywords: 'ai local model ollama question chat demander poser page selection', icon: 'sparkle', run: () => api.openAi('ask') },
+  { label: 'Translate Page Text', keywords: 'ai local model ollama translation traduire traduction language selection', icon: 'sparkle', run: () => api.openAi('translate') },
+  { label: 'Explain Page', keywords: 'ai local model ollama explain simple expliquer selection', icon: 'sparkle', run: () => api.openAi('explain') },
+  { label: 'Find To-Dos on Page', keywords: 'ai local model ollama todos tasks dates deadlines tâches échéances', icon: 'sparkle', run: () => api.openAi('todos') },
   { label: 'Open Boosts', keywords: 'boosts folder scripts css', icon: 'zap', run: () => api.openBoostsFolder() },
   { label: 'Reveal Tab in Sidebar', keywords: 'reveal find show tab sidebar where', icon: 'sidebar', run: () => api.revealTab() },
   {
