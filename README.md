@@ -83,7 +83,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Import bookmarks, history and cookies (so you stay signed in) from other browsers, and Arc's sidebar (needs the native host): Spaces keep their colour and icon, and Spaces from other Arc profiles get their own logins. Chromium browsers' cookies are decrypted with the key in your keychain, so macOS asks first
 - Chrome extensions: install from the Chrome Web Store, without its "Switch to Chrome" banner; their buttons appear under the address bar
 - Extensions that talk to a desktop app (1Password and other password managers): Flecha also finds the native messaging hosts those apps register with Chrome, Chromium, Arc, Brave, Edge or Vivaldi, so they need no setup of their own. That includes the hosts installed for the whole Mac, such as the one macOS puts in Chrome's system folder for Apple Passwords: the iCloud Passwords extension from the Chrome Web Store fills in your Apple passwords. An app that checks which browser is calling has to be told to trust Flecha; in 1Password that is Settings, Browser, Add browser
-- Glass, in Settings › Appearance: frosted, translucent tabs and menus over a softly lit Space colour
+- Glass, in Settings › Appearance: the sidebar, tabs, menus, command bar and Settings as frosted glass cut from the Space's colour, in three strengths; off while macOS reduces transparency
 - Light, dark or system theme; Flecha's shortcuts can be re-recorded in Settings (except a few Chromium keeps, like ⌘T and ⌘W) (⌘/ lists them)
 - Settings (⌘,): importing from other browsers, search engine (Google, DuckDuckGo, Bing, Brave, Kagi, Ecosia), ad blocking, default browser, Peek behaviour, shortcuts, environments
 

@@ -112,10 +112,27 @@
           <label class="row">
             <div class="row-text">
               <strong>Glass</strong>
-              <small>Frosted, translucent tabs and menus over a softly lit Space colour. Follows the system setting to reduce transparency.</small>
+              <small>Draws the sidebar, tabs, menus and command bar as frosted glass in the Space's colour. Follows the system setting to reduce transparency.</small>
             </div>
             <input type="checkbox" id="glass" class="switch" />
           </label>
+          <div class="row glass-strength" id="glassStrengthRow" hidden>
+            <strong>Glass strength</strong>
+            <div class="glass-cards" role="radiogroup" aria-label="Glass strength">
+              <button type="button" class="glass-card" data-strength="subtle" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Subtle</span>
+              </button>
+              <button type="button" class="glass-card" data-strength="normal" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Normal</span>
+              </button>
+              <button type="button" class="glass-card" data-strength="strong" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Strong</span>
+              </button>
+            </div>
+          </div>
           <label class="row">
             <div class="row-text">
               <strong>Monochrome Space icons</strong>

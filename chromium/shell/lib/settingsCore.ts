@@ -47,6 +47,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     monochromeIcons: !!s.monochromeIcons,
     compactFavorites: !!s.compactFavorites,
     glass: !!s.glass,
+    glassStrength: s.glassStrength ?? 'normal',
     sectionTitles: s.sectionTitles !== false,
     spaceNameFirst: !!s.spaceNameFirst,
     favoritesPerSpace: !!s.favoritesPerSpace,
@@ -112,7 +113,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.glass !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.glass !== undefined || patch.glassStrength !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,
       peekPinnedLinks: patch.peekPinnedLinks,
@@ -120,6 +121,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
       monochromeIcons: patch.monochromeIcons,
       compactFavorites: patch.compactFavorites,
       glass: patch.glass,
+      glassStrength: patch.glassStrength,
       sectionTitles: patch.sectionTitles,
       spaceNameFirst: patch.spaceNameFirst,
       restoreWindows: patch.restoreWindows,

@@ -33,6 +33,8 @@ export type PinnedNode =
   /** `emoji` replaces the folder icon, as in Arc. */
   | { kind: 'folder'; id: string; name: string; open: boolean; children: PinnedNode[]; emoji?: string };
 
+export type GlassStrength = 'subtle' | 'normal' | 'strong';
+
 export interface Space {
   id: string;
   name: string;
@@ -183,8 +185,10 @@ export interface BrowserState {
   monochromeIcons?: boolean;
   /** Favorites as small tiles, so the row takes less of the sidebar. */
   compactFavorites?: boolean;
-  /** Frosted, translucent surfaces over a softly lit Space colour (ui/glass.css). */
+  /** Frosted panes over a ground cut from the Space's colour (ui/glass.css). */
   glass?: boolean;
+  /** How strong the glass is drawn. Normal when unset. */
+  glassStrength?: GlassStrength;
   /** The sidebar's Pinned and Today titles. Off, a line parts them and the Space's name folds the pinned tabs, as in Arc. Default on. */
   sectionTitles?: boolean;
   /** The Space's name goes above the favorites instead of below them. */
@@ -306,6 +310,8 @@ export interface FlechinhaState {
   loading: boolean;
   /** The active Space's colour, darkened in dark mode; the toolbar wears it. */
   tint: string;
+  glass?: boolean;
+  glassStrength?: GlassStrength;
   /** Where "Open in Flecha" puts the page. */
   space: { name: string; emoji?: string };
   searchEngineName: string;
@@ -356,6 +362,7 @@ export interface SettingsView {
   monochromeIcons: boolean;
   compactFavorites: boolean;
   glass: boolean;
+  glassStrength: GlassStrength;
   sectionTitles: boolean;
   spaceNameFirst: boolean;
   favoritesPerSpace: boolean;

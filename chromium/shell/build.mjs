@@ -35,7 +35,7 @@ function copyStatic() {
   const manifest = JSON.parse(fs.readFileSync(path.join(here, 'manifest.json'), 'utf8'));
   manifest.version = shellVersion();
   fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const f of fs.readdirSync(ui)) if (f.endsWith('.css')) fs.copyFileSync(path.join(ui, f), path.join(out, f));
+  for (const f of fs.readdirSync(ui)) if (/\.(css|svg)$/.test(f)) fs.copyFileSync(path.join(ui, f), path.join(out, f));
   fs.copyFileSync(
     path.join(root, 'node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'),
     path.join(out, 'fonts/jetbrains-mono.woff2'),
@@ -61,10 +61,17 @@ function copyStatic() {
   fs.writeFileSync(path.join(out, 'flechinha.html'), fs.readFileSync(path.join(ui, 'flechinha.html'), 'utf8'));
   for (const f of ['settings.html', 'settings-shell.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   copyFeatureStatic(out);
+  // Every other page of the shell's gets Glass (glassPage.ts), whatever feature it belongs to.
+  for (const f of fs.readdirSync(out)) {
+    const page = path.join(out, f);
+    const text = f.endsWith('.html') ? fs.readFileSync(page, 'utf8') : '';
+    if (!text.includes('href="tokens.css"') || text.includes('href="glass.css"')) continue;
+    fs.writeFileSync(page, text.replace('</head>', '  <link rel="stylesheet" href="glass.css" />\n    <script type="module" src="glassPage.js"></script>\n  </head>'));
+  }
 }
 
 const options = {
-  entryPoints: { background: path.join(here, 'background.ts'), sidebar: path.join(here, 'sidebar.ts'), settings: path.join(here, 'settings.ts'), flechinha: path.join(here, 'flechinha.ts'), ...featureEntries },
+  entryPoints: { background: path.join(here, 'background.ts'), sidebar: path.join(here, 'sidebar.ts'), settings: path.join(here, 'settings.ts'), flechinha: path.join(here, 'flechinha.ts'), glassPage: path.join(here, 'glassPage.ts'), ...featureEntries },
   bundle: true,
   format: 'esm',
   target: 'chrome140',

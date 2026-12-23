@@ -5,7 +5,7 @@
  */
 import type { FlechinhaApi, FlechinhaState, UiState } from '../shared/types';
 import { resolveInput } from './lib/url';
-import { spaceTint } from './lib/spaceTint';
+import { reducedTransparency, shownTint } from './ui/glass';
 import { tabHistory, type TabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
@@ -38,7 +38,9 @@ function emit() {
     canGoBack: !isBlank(url) && pageHistory.canGoBack,
     canGoForward: !isBlank(url) && pageHistory.canGoForward,
     loading: tab?.status === 'loading',
-    tint: spaceTint(ui.tint, systemDark.matches),
+    tint: shownTint(ui, systemDark.matches),
+    glass: ui.glass,
+    glassStrength: ui.glassStrength,
     space: { name: space.name, emoji: space.emoji },
     searchEngineName: ui.searchEngineName,
   };
@@ -78,7 +80,7 @@ on('state', (state: UiState) => {
   ui = state;
   emit();
 });
-systemDark.addEventListener('change', emit);
+for (const query of [systemDark, reducedTransparency]) query.addEventListener('change', emit);
 chrome.tabs.onUpdated.addListener(async (_id, info, updated) => {
   if (updated.windowId === (await windowId) && updated.active) {
     tab = updated;

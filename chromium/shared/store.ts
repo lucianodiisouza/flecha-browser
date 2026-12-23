@@ -1,4 +1,4 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, GlassStrength, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
@@ -624,13 +624,14 @@ export class Store {
     this.changed();
   }
 
-  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; peekShiftClick?: boolean; monochromeIcons?: boolean; compactFavorites?: boolean; glass?: boolean; sectionTitles?: boolean; spaceNameFirst?: boolean; restoreWindows?: boolean }) {
+  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; peekShiftClick?: boolean; monochromeIcons?: boolean; compactFavorites?: boolean; glass?: boolean; glassStrength?: GlassStrength; sectionTitles?: boolean; spaceNameFirst?: boolean; restoreWindows?: boolean }) {
     if (prefs.theme && ['system', 'light', 'dark'].includes(prefs.theme)) this.state.theme = prefs.theme;
     if (typeof prefs.peekPinnedLinks === 'boolean') this.state.peekPinnedLinks = prefs.peekPinnedLinks;
     if (typeof prefs.peekShiftClick === 'boolean') this.state.peekShiftClick = prefs.peekShiftClick;
     if (typeof prefs.monochromeIcons === 'boolean') this.state.monochromeIcons = prefs.monochromeIcons;
     if (typeof prefs.compactFavorites === 'boolean') this.state.compactFavorites = prefs.compactFavorites;
     if (typeof prefs.glass === 'boolean') this.state.glass = prefs.glass;
+    if (prefs.glassStrength && ['subtle', 'normal', 'strong'].includes(prefs.glassStrength)) this.state.glassStrength = prefs.glassStrength;
     if (typeof prefs.sectionTitles === 'boolean') this.state.sectionTitles = prefs.sectionTitles;
     if (typeof prefs.spaceNameFirst === 'boolean') this.state.spaceNameFirst = prefs.spaceNameFirst;
     if (typeof prefs.restoreWindows === 'boolean') this.state.restoreWindows = prefs.restoreWindows;
