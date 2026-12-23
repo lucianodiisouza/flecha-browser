@@ -34,6 +34,7 @@ import { registerExtensions } from './extensions';
 import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
+import { linkToCopy } from './lib/cleanLink';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
 import { ClosedWindows } from './lib/closedWindows';
@@ -1117,8 +1118,8 @@ async function start() {
     return [
       ...split,
       ...(split.length ? [SEPARATOR] : []),
-      { label: 'Copy Link', run: { copy: tab.url, message: 'Link copied' } },
-      { label: 'Copy as Markdown Link', run: { copy: `[${name}](${tab.url})`, message: 'Markdown link copied' } },
+      { label: 'Copy Link', run: { copy: copyable(tab.url), message: 'Link copied' } },
+      { label: 'Copy as Markdown Link', run: { copy: `[${name}](${copyable(tab.url)})`, message: 'Markdown link copied' } },
       { label: 'Rename…', run: { rename: tabId } },
       ...(zone === 'pinned'
         ? [
@@ -1208,8 +1209,8 @@ async function start() {
     const tabs = pinnedTabIds(folder.children)
       .map((id) => store.state.tabs[id])
       .filter(Boolean);
-    const links = tabs.map((t) => t.url);
-    const markdown = tabs.map((t) => `- [${t.customTitle ?? t.title}](${t.url})`);
+    const links = tabs.map((t) => copyable(t.url));
+    const markdown = tabs.map((t) => `- [${t.customTitle ?? t.title}](${copyable(t.url)})`);
     const otherSpaces = store.state.spaces.filter((s) => s.id !== space.id);
     return [
       { label: 'Rename…', run: { rename: folderId } },
@@ -1351,7 +1352,7 @@ async function start() {
       const text = results.map((r) => r.result).find((t) => typeof t === 'string' && t);
       if (!text) return flash(win, 'Select some text on the page first');
       const quote = String(text).split(/\n+/).map((line) => `> ${line}`).join('\n');
-      return copyToClipboard(`${quote}\n>\n> — [${tab.customTitle ?? tab.title}](${tab.url})`, 'Quote copied', win);
+      return copyToClipboard(`${quote}\n>\n> — [${tab.customTitle ?? tab.title}](${copyable(tab.url)})`, 'Quote copied', win);
     },
     exportSpaces: spacesOnly(() => exportSpaces()),
     importSpaces: spacesOnly((json: string) => call('importFlechaState', String(json))),
@@ -1517,6 +1518,9 @@ async function start() {
 
   // ---- commands by id, for keyboard shortcuts (the Electron spike's buildMenu) ----
 
+  /** A tab's address as a copy should have it: without its trackers, unless Settings say otherwise. */
+  const copyable = (address: string) => linkToCopy(address, store.state.cleanLinks);
+
   /** Copies through the window's frame page: the background has no document for the clipboard. */
   async function copyToClipboard(text: string, message: string, win = here()) {
     broadcast('clipboard', await windowIdOf(win), { text, message });
@@ -1631,7 +1635,7 @@ async function start() {
     const tab = store.activeTabOf(win.view);
     if (tab) return copyToClipboard(one(tab), `${noun[0].toUpperCase()}${noun.slice(1)} copied`, win);
   };
-  const markdownLink = (tab: TabInfo) => `[${tab.customTitle ?? tab.title}](${tab.url})`;
+  const markdownLink = (tab: TabInfo) => `[${tab.customTitle ?? tab.title}](${copyable(tab.url)})`;
 
   const commands: Record<ShortcutId | 'closePeek', () => unknown> = {
     newTab: () => openPalette('new-tab'),
@@ -1660,7 +1664,7 @@ async function start() {
     duplicateTab: withTab((tab) => openTab(tab.url)),
     muteTab: withTab((tab) => toggleMute(tab.id)),
     clearToday: () => call('clearToday'),
-    copyLink: copyTabs((tab) => tab.url, (tabs) => tabs.map((t) => t.url).join('\n'), 'link'),
+    copyLink: copyTabs((tab) => copyable(tab.url), (tabs) => tabs.map((t) => copyable(t.url)).join('\n'), 'link'),
     copyMarkdown: copyTabs(markdownLink, (tabs) => tabs.map((t) => `- ${markdownLink(t)}`).join('\n'), 'Markdown link'),
     screenshot: () => call('capturePage'),
     nextSpace: () => cycleSpace(1),
@@ -1785,7 +1789,8 @@ async function start() {
         if (inPeek.kind === 'close') return void chrome.flechaPrivate.closePeek(windowId);
         if (inPeek.kind === 'link') {
           const markdown = inPeek.command === 'copyMarkdown';
-          void copyToClipboard(markdown ? `[${peek.title || peek.url}](${peek.url})` : peek.url, markdown ? 'Markdown link copied' : 'Link copied');
+          const link = copyable(peek.url);
+          void copyToClipboard(markdown ? `[${peek.title || peek.url}](${link})` : link, markdown ? 'Markdown link copied' : 'Link copied');
         }
         return;
       }

@@ -576,6 +576,7 @@ function render(view: SettingsView) {
   openLinksInFlechinha.checked = view.openLinksInFlechinha;
   favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
+  cleanLinks.checked = view.cleanLinks;
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;
   renderLinkRules();
@@ -633,6 +634,8 @@ adBlock.addEventListener('change', async () => render(await api.set({ adBlock: a
 
 const blockThirdPartyCookies = document.getElementById('blockThirdPartyCookies') as HTMLInputElement;
 blockThirdPartyCookies.addEventListener('change', async () => render(await api.set({ blockThirdPartyCookies: blockThirdPartyCookies.checked })));
+const cleanLinks = document.getElementById('cleanLinks') as HTMLInputElement;
+cleanLinks.addEventListener('change', async () => render(await api.set({ cleanLinks: cleanLinks.checked })));
 
 const clearChecks = ['clearHistory', 'clearCookies', 'clearCache'].map((id) => document.getElementById(id) as HTMLInputElement);
 const clearButton = document.getElementById('clearData') as HTMLButtonElement;
