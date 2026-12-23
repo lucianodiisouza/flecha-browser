@@ -19,6 +19,8 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { fillPassword, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
+import { showPasswordMenu } from './features/passwordMenu';
 
 export interface FeaturesContext {
   store: Store;
@@ -30,6 +32,8 @@ export interface FeaturesContext {
   liveTabId(flechaTabId: string): number | undefined;
   /** The Chromium tab of the active Flecha tab. */
   activeChromeTabId(): number | undefined;
+  /** Opens a page in a tab of the window the running command is for. */
+  openTab(url: string): void;
 }
 
 /** What the background's uiState() reads from the features. */
@@ -37,6 +41,7 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  signIn(): Record<string, 'fill' | 'new'>;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -55,6 +60,12 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
+
+  // ---- passwords: the key in the address bar, and the right-click menu, follow the page ----
+  watchSignInFields(() => {
+    void showPasswordMenu();
+    ctx.broadcastState();
+  });
 
   // ---- responsive view ----
   const phone = responsive(ctx);
@@ -109,6 +120,10 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
     toggleResponsive: () => phone.toggle(),
 
+    fillPassword: () => fillPassword(ctx.activeChromeTabId()),
+    suggestPassword: () => suggestPassword(ctx.activeChromeTabId()),
+    sitePasswords: () => ctx.openTab(sitePasswordsPage(store.activeTabOf(ctx.view())?.url)),
+
     // The sidebar's error badge: that tab, with DevTools open.
     showConsole: async (tabId: string) => {
       if (!store.state.tabs[tabId]) return;
@@ -129,5 +144,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    signIn: () => signInKinds(flechaIdFor),
   };
 }

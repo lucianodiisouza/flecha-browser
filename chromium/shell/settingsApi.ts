@@ -83,6 +83,7 @@ const api: SettingsApi = {
   setAutofill: (key, on) => invoke<PasswordsView>('settings:set-autofill', key, on),
   openPasswords: (page) => invoke('settings:open-passwords', page).then(() => undefined),
   installICloudPasswords: () => invoke('settings:install-icloud-passwords').then(() => undefined),
+  getPasswordManager: () => invoke('settings:get-password-manager').then(() => undefined),
   onPane: (cb) => {
     on('settings:pane', cb);
     window.addEventListener('hashchange', () => location.hash.length > 1 && cb(location.hash.slice(1)));

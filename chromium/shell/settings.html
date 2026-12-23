@@ -296,7 +296,7 @@
       </section>
 
       <section class="pane" data-pane="passwords">
-        <p class="lead">Flecha saves and fills your passwords, addresses and cards on this Mac, and can fill from Apple Passwords too.</p>
+        <p class="lead">Flecha saves and fills your passwords, addresses and cards, and keeps them on this Mac.</p>
         <div class="card">
           <label class="row">
             <div class="row-text">
@@ -315,7 +315,7 @@
           <label class="row">
             <div class="row-text">
               <strong>Fill payment cards</strong>
-              <small>Cards you chose to save. The security code is always asked for.</small>
+              <small>Cards you chose to save, with their security code.</small>
             </div>
             <input type="checkbox" id="autofillCards" class="switch" data-autofill="cards" />
           </label>
@@ -327,30 +327,52 @@
             <button id="openPasswords" class="button" type="button">Open</button>
           </div>
         </div>
-        <h2 class="section-title">Bring Passwords Over</h2>
+        <h2 class="section-title">Passwords from Chrome</h2>
         <div class="card">
           <div class="row">
             <div class="row-text">
-              <strong>Import a passwords file</strong>
-              <small>Export a CSV file from the other browser first: in Arc or Chrome, Settings › Passwords › Export; in Safari, File › Export › Passwords. Then choose it under Import passwords.</small>
+              <strong>1. Export them from Chrome</strong>
+              <small>Paste this address in Chrome, then choose Download file under Export passwords. Arc has the same page. In Safari: File › Export Browsing Data to File › Passwords.</small>
+            </div>
+            <button id="copyExportPage" class="button" type="button">Copy Address</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>2. Import the file here</strong>
+              <small>Choose Select file, then the file. When it's done, tick the box that deletes the file.</small>
             </div>
             <button id="importPasswords" class="button" type="button">Import…</button>
+          </div>
+          <div id="passwordsFileReminder" class="row" hidden>
+            <div class="row-text">
+              <strong>Delete the passwords file</strong>
+              <small>Anyone who opens it can read every password in it. If the import didn't delete it, move it to the Trash and empty the Trash.</small>
+            </div>
+            <button id="passwordsFileDeleted" class="button" type="button">It's Deleted</button>
+          </div>
+        </div>
+        <p class="footnote">
+          This copies them once. Google keeps Chrome's password sync to Chrome, so a password saved in one browser later isn't in the other.
+        </p>
+        <h2 class="section-title">The Same Passwords Everywhere</h2>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>A password manager in both browsers</strong>
+              <small>Bitwarden, for one: its extension fills and saves the same passwords and passkeys in Flecha, in Chrome and on your phone. It needs an account of its own.</small>
+            </div>
+            <button id="getPasswordManager" class="button" type="button">Get</button>
           </div>
           <div class="row">
             <div class="row-text">
               <strong>Apple Passwords</strong>
-              <small id="iCloudPasswordsStatus">Fills the passwords and codes saved in the Passwords app, the ones Safari and your iPhone use, and saves new ones there. Install it in Chrome too and both browsers share the same passwords, always up to date.</small>
+              <small id="iCloudPasswordsStatus">Fills the passwords and codes saved in iCloud, the ones your iPhone uses, and saves new ones there.</small>
             </div>
             <button id="installICloudPasswords" class="button" type="button">Install</button>
           </div>
         </div>
         <p class="footnote">
-          Google keeps Chrome's own password sync to Chrome, so Flecha can't join it. To share what Chrome has already saved, export it from
-          Chrome, then import the file in the Passwords app (File › Import Passwords).
-        </p>
-        <p class="footnote">
-          Delete the exported CSV file once it's imported: anyone who opens it can read your passwords.
-          When a site offers a passkey, Flecha lists where it can be kept; a phone always works, by scanning the code it shows.
+          Passkeys: when a site offers one, Flecha can use a phone, by scanning the code it shows, or a security key.
         </p>
       </section>
 

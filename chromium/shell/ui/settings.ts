@@ -675,10 +675,13 @@ function renderPasswords(view: PasswordsView) {
     input.checked = !!view[key];
     input.disabled = view.locked.includes(key);
   }
-  iCloudButton.hidden = view.iCloudPasswords;
-  iCloudStatus.textContent = view.iCloudPasswords
-    ? 'Installed. Click its key in the toolbar once to link it to the Passwords app with the code it shows.'
-    : iCloudAbout;
+  // macOS starts Apple's helper only for browsers Apple has approved, and stops it for any other (passwords.ts).
+  iCloudButton.hidden = view.iCloudPasswords || IS_MAC;
+  iCloudStatus.textContent = IS_MAC
+    ? 'Not in Flecha yet: macOS only opens the Passwords app to browsers Apple has approved, so the iCloud Passwords extension can’t connect here.'
+    : view.iCloudPasswords
+      ? 'Installed. Click its key in the toolbar once to link it to iCloud with the code it shows.'
+      : iCloudAbout;
 }
 
 const refreshPasswords = () => api.passwords().then(renderPasswords, () => undefined);
@@ -686,7 +689,26 @@ for (const input of autofillSwitches) {
   input.addEventListener('change', async () => renderPasswords(await api.setAutofill(input.dataset.autofill as AutofillSetting, input.checked)));
 }
 document.getElementById('openPasswords')!.addEventListener('click', () => api.openPasswords('passwords'));
-document.getElementById('importPasswords')!.addEventListener('click', () => api.openPasswords('import'));
+// The file is every password in plain text: from Import on, the pane says to delete it until you say it's gone.
+const FILE_REMINDER = 'passwordsFile';
+const showFileReminder = () => (document.getElementById('passwordsFileReminder')!.hidden = !localStorage.getItem(FILE_REMINDER));
+document.getElementById('importPasswords')!.addEventListener('click', () => {
+  localStorage.setItem(FILE_REMINDER, '1');
+  showFileReminder();
+  void api.openPasswords('import');
+});
+document.getElementById('passwordsFileDeleted')!.addEventListener('click', () => {
+  localStorage.removeItem(FILE_REMINDER);
+  showFileReminder();
+});
+showFileReminder();
+const copyExportPage = document.getElementById('copyExportPage')!;
+copyExportPage.addEventListener('click', async () => {
+  await navigator.clipboard.writeText('chrome://password-manager/settings');
+  copyExportPage.textContent = 'Copied';
+  setTimeout(() => (copyExportPage.textContent = 'Copy Address'), 1500);
+});
+document.getElementById('getPasswordManager')!.addEventListener('click', () => api.getPasswordManager());
 iCloudButton.addEventListener('click', () => api.installICloudPasswords());
 // Installing happens in the Web Store tab: look again when Settings is back in front.
 window.addEventListener('focus', refreshPasswords);

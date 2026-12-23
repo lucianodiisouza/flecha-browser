@@ -9,7 +9,7 @@ import { applySettings, renewAgentToken, settingsView } from './lib/settingsCore
 import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
-import { ICLOUD_PASSWORDS_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, type PasswordPage } from './passwords';
+import { ICLOUD_PASSWORDS_PAGE, PASSWORD_MANAGER_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, type PasswordPage } from './passwords';
 import type { AutofillSetting } from '../shared/types';
 
 export interface SettingsContext {
@@ -169,6 +169,10 @@ export function registerSettings(ctx: SettingsContext) {
     },
     'settings:install-icloud-passwords': async () => {
       ctx.reopen?.(ICLOUD_PASSWORDS_PAGE);
+      await focusMain();
+    },
+    'settings:get-password-manager': async () => {
+      ctx.reopen?.(PASSWORD_MANAGER_PAGE);
       await focusMain();
     },
     // Settings → Privacy. Isolated Spaces keep their cookies in partitions of their own, cleared one by one.

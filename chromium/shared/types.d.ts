@@ -250,6 +250,8 @@ export interface UiState extends BrowserState {
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
+  /** Tabs whose page has a field to fill a saved password in, or only new ones (a sign-up page). */
+  signIn: Record<string, 'fill' | 'new'>;
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
   faviconHosts: string[];
   /**
@@ -474,6 +476,8 @@ export interface SettingsApi {
   openPasswords(page: 'passwords' | 'import'): Promise<void>;
   /** The iCloud Passwords extension's Web Store page, in a tab. */
   installICloudPasswords(): Promise<void>;
+  /** Bitwarden's Web Store page, in a tab. */
+  getPasswordManager(): Promise<void>;
   onPane(cb: (pane: string) => void): void;
   /** ⌘F while Settings is in front: focus its search field. */
   onFind(cb: () => void): void;
@@ -646,4 +650,10 @@ export interface FlechaApi {
   /** The page's selected text as a Markdown quote, with a link back. */
   copyQuote(): void;
   exportSpaces(): void;
+  /** Opens Chromium's list of the site's accounts, on the page's sign-in field. */
+  fillPassword(): void;
+  /** Types a new strong password in the page's new password fields. */
+  suggestPassword(): void;
+  /** Chromium's password manager, searched for the active tab's site. */
+  sitePasswords(): void;
 }

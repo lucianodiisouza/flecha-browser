@@ -505,6 +505,7 @@ async function start() {
       localServers: (features?.localServers() ?? []).filter((s) => !store.state.ignoredLocalPorts?.includes(s.port)),
       consoleErrors: features?.consoleErrors() ?? {},
       boostedHosts: features?.boostedHosts() ?? [],
+      signIn: features?.signIn() ?? {},
       faviconHosts: favicons.list(),
       faviconUrl: favicons.url,
       shortcuts: shortcutHints(store.state),
@@ -1733,7 +1734,7 @@ async function start() {
   chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_ID_NONE && void refreshDefaultBrowser());
 
   // Boosts, environments, local servers, the responsive view, console errors and ad blocking.
-  features = registerFeatures({ store, view: () => here().view, broadcastState: sendState, liveTabId: (id) => live.get(id), activeChromeTabId: () => activeChromeId() });
+  features = registerFeatures({ store, view: () => here().view, broadcastState: sendState, liveTabId: (id) => live.get(id), activeChromeTabId: () => activeChromeId(), openTab: (url) => void openTab(url) });
 
   // Imports and the coding-agent bridge, through Flecha's native messaging host. Both are
   // about your regular Spaces, so incognito windows have neither.

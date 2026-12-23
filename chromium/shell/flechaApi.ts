@@ -230,6 +230,9 @@ const api: FlechaApi = {
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
   exportSpaces: cmd('exportSpaces'),
+  fillPassword: cmd('fillPassword'),
+  suggestPassword: cmd('suggestPassword'),
+  sitePasswords: cmd('sitePasswords'),
 };
 
 window.flecha = api;

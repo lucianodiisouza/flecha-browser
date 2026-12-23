@@ -292,6 +292,10 @@ function renderUrlbar(s: UiState, active: TabInfo | undefined) {
   $('urlbar-icon').className = url?.startsWith('http:') && !isDevUrl(url) ? 'insecure' : '';
   $('urlbar-text').textContent = url ? host(url) : 'Search or enter URL';
   $('urlbar').classList.toggle('empty', !url);
+  // A sign-in or sign-up form on the page brings the key.
+  const signIn = active && s.signIn[active.id];
+  $('btn-password').hidden = !signIn;
+  $('btn-password').dataset.tip = signIn === 'new' ? 'Suggest a strong password' : 'Fill password';
   $('urlbar-env').replaceChildren(
     ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: `${s.environment.name} · ${s.shortcuts.nextEnvironment} to switch` }, s.environment.label)] : []),
   );
@@ -1008,6 +1012,7 @@ $('btn-extensions-toggle').onclick = () => api.setExtensionsCollapsed(!extension
 $('btn-more-extensions').onclick = () => toggleSitePanel();
 
 $('btn-site').onclick = () => toggleSitePanel();
+$('btn-password').onclick = () => (state?.signIn[activeTab()?.id ?? ''] === 'new' ? api.suggestPassword() : api.fillPassword());
 $('btn-copy-link').onclick = () => {
   const tab = activeTab();
   if (tab) api.copyText(tab.url);
@@ -1326,6 +1331,9 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
+  { label: 'Fill Password', keywords: 'fill password sign in log in login autofill account key', icon: 'key', run: () => api.fillPassword() },
+  { label: 'Suggest a Strong Password', keywords: 'suggest strong password generate new random sign up key', icon: 'key', run: () => api.suggestPassword() },
+  { label: 'Passwords for This Site', keywords: 'passwords site saved accounts logins manage show edit key', icon: 'key', run: () => api.sitePasswords() },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
   // The sidebar can't open a file picker, so this lands on Settings' Import… button.

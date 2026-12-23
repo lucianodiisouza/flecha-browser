@@ -150,8 +150,13 @@ body {
 }
 
 #urlbar-wrap:hover .url-action,
-.url-action:focus-visible {
+.url-action:focus-visible,
+#btn-password {
   opacity: 1;
+}
+
+.url-action[hidden] {
+  display: none;
 }
 
 .url-action:hover {

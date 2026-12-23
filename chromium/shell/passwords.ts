@@ -5,7 +5,13 @@
  */
 import type { AutofillSetting, PasswordsView } from '../shared/types';
 
-/** The iCloud Passwords extension in the Chrome Web Store. It reaches the Passwords app through patch 0068. */
+/**
+ * The iCloud Passwords extension in the Chrome Web Store. Patch 0068 finds its helper, but on macOS
+ * that helper has a launch constraint: it only runs for the browsers on Apple's list (by bundle id
+ * and team) and those signed with com.apple.developer.web-browser.public-key-credential. Flecha is
+ * neither yet, so macOS stops the helper ("Launch Constraint Violation") and the extension can't
+ * connect. The pane says so instead of offering it; once Flecha has the entitlement, offer it again.
+ */
 export const ICLOUD_PASSWORDS = 'pejdijmoenmkgeppbflobdenhhabjlaj';
 export const ICLOUD_PASSWORDS_PAGE = `https://chromewebstore.google.com/detail/${ICLOUD_PASSWORDS}`;
 
@@ -14,6 +20,9 @@ export const PASSWORD_PAGES = {
   passwords: 'chrome://password-manager/passwords',
   import: 'chrome://password-manager/settings',
 } as const;
+/** Bitwarden in the Chrome Web Store: open source, free, and the same in Chrome. */
+export const PASSWORD_MANAGER_PAGE = 'https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb';
+
 export type PasswordPage = keyof typeof PASSWORD_PAGES;
 
 type PrivacySetting = chrome.types.ChromeSetting<boolean>;
