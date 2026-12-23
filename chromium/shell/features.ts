@@ -20,6 +20,8 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
 import { toggleReader } from './features/readerMode';
+import { setDark, syncDarkMode } from './features/darkSites';
+import { darkFor, darkSiteOf } from './lib/darkMode';
 
 export interface FeaturesContext {
   store: Store;
@@ -64,9 +66,13 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
+  // ---- Dark Mode for sites that have none ----
+  syncDarkMode(store.state);
+
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
+    syncDarkMode(store.state);
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));
@@ -109,6 +115,19 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     },
 
     toggleResponsive: () => phone.toggle(),
+
+    toggleDarkSite: async () => {
+      const win = windowOf(caller());
+      const url = store.activeTabOf(ctx.view())?.url;
+      const site = darkSiteOf(url);
+      const chromeId = ctx.activeChromeTabId();
+      if (!site || chromeId === undefined) return flashIn(win, 'Dark Mode isn’t available on this page');
+      const on = !darkFor(store.state, url);
+      store.setDarkSite(site, on);
+      const state = await setDark(chromeId, on);
+      const messages = { on: `Dark Mode on for ${site}`, off: `Dark Mode off for ${site}`, already: `${site} is already dark`, light: `${site} will be dark when Flecha is` };
+      flashIn(win, state ? messages[state] : 'Dark Mode isn’t available on this page');
+    },
 
     toggleReader: async () => {
       const win = windowOf(caller());

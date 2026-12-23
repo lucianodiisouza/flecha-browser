@@ -12,7 +12,8 @@ dialog {
   --line: rgba(11, 37, 69, 0.12);
   --link: #1f6fb5;
   --ring: rgba(58, 166, 217, 0.55);
-  color-scheme: light;
+  /* `only`: Dark Mode (darkMode.ts) leaves the reader's own colours alone. */
+  color-scheme: only light;
 
   position: fixed;
   inset: 0;
