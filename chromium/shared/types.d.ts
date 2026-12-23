@@ -591,6 +591,10 @@ export interface FlechaApi {
   toggleResponsive(): void;
   showConsole(tabId: string): void;
   editBoost(kind: 'script' | 'styles'): void;
+  /** The AI window on the page in front (a model on this computer, through Ollama). */
+  openAi(task: 'summarize' | 'explain' | 'todos' | 'translate' | 'ask'): void;
+  /** Compares tabs there: these, else the ones selected in the sidebar, else the two in split view. */
+  compareTabs(tabIds?: string[]): void;
   openBoostsFolder(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */

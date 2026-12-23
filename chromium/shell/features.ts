@@ -10,10 +10,13 @@ import type { WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
+import type { AiTask } from './lib/localAi';
 import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
+import { MAX_PAGES, MIN_PAGES } from './lib/aiCompare';
+import { compareTabs, openAi } from './features/localAi';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
@@ -30,6 +33,10 @@ export interface FeaturesContext {
   liveTabId(flechaTabId: string): number | undefined;
   /** The Chromium tab of the active Flecha tab. */
   activeChromeTabId(): number | undefined;
+  /** The Flecha tabs selected in the calling window's sidebar. */
+  selectedTabIds(): string[];
+  /** The Chromium tab showing a Flecha tab, opened in the background if it wasn't. */
+  loadTab(flechaTabId: string): Promise<number | undefined>;
 }
 
 /** What the background's uiState() reads from the features. */
@@ -78,6 +85,18 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       if (name) boostsChanged();
       // No site (a blank tab): the list, as Electron opened the folder.
       await boosts.openPage(name);
+    },
+    openAi: (task: AiTask) => openAi(task, ctx.activeChromeTabId()),
+    compareTabs: async (ids?: string[]) => {
+      const from = caller();
+      const space = store.activeSpaceOf(ctx.view());
+      const selected = ctx.selectedTabIds();
+      // A phone-sized mirror is the same page twice.
+      const split = space.splitMode === 'responsive' ? [] : (space.split ?? []);
+      const chosen = Array.isArray(ids) ? ids.map(String).filter((id) => store.state.tabs[id]) : selected.length > 1 ? selected : split;
+      if (chosen.length < MIN_PAGES || chosen.length > MAX_PAGES) return flashIn(windowOf(from), `Select ${MIN_PAGES} to ${MAX_PAGES} tabs to compare, or put two in split view`);
+      const tabs = await Promise.all(chosen.map((id) => callAs(from, () => ctx.loadTab(id))));
+      await compareTabs(tabs.filter((id) => id !== undefined));
     },
     openBoostsFolder: () => boosts.openPage(),
     'settings:open-boosts': () => boosts.openPage(),
