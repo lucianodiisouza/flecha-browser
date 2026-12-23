@@ -502,6 +502,15 @@ export interface PageSearchStatus {
   multilingual?: boolean;
 }
 
+/** What "Search my history for…" found. */
+export interface FoundPages {
+  pages: HistoryEntry[];
+  /** The words the model gave, which were looked for. */
+  terms: string[];
+  /** The model's name. */
+  model: string;
+}
+
 export interface InstalledExtension {
   id: string;
   name: string;
@@ -537,6 +546,8 @@ export interface FlechaApi {
   searchHistory(query: string): Promise<HistoryEntry[]>;
   /** Pages you have seen whose meaning is near the query; none unless Settings → Privacy has that on. */
   searchPages(query: string): Promise<HistoryEntry[]>;
+  /** Pages of the history that fit a description, with words from the chosen AI model; rejects with what to do when there's none. */
+  findInHistory(description: string, signal: AbortSignal): Promise<FoundPages>;
   /** Most visited sites, one per host. */
   topSites(): Promise<HistoryEntry[]>;
   /** An installed app's icon as a data URL, by its name in /Applications. */

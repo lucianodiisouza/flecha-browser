@@ -669,7 +669,7 @@ function pageSearchNote(status: PageSearchStatus) {
   if (!status.ollama) return 'Ollama isn’t running. Open it (or install it from ollama.com) to find pages by meaning.';
   if (!status.model) return 'Ollama has no model for this yet. In Terminal, run: ollama pull embeddinggemma';
   const left = status.waiting ? `, ${status.waiting} still to read` : '';
-  const weak = status.multilingual ? '' : ' It finds pages in English and few in other languages. For those, run in Terminal: ollama pull embeddinggemma (622 MB).';
+  const weak = status.multilingual ? '' : ' It finds pages in English and few in other languages. For those, run in Terminal: ollama pull embeddinggemma (622 MB); or use “Search my history for…” at the bottom of the command bar.';
   return `Read by ${status.model}${left}.${weak}`;
 }
 

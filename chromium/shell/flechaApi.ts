@@ -6,6 +6,7 @@ import { SIDEBAR_SLIDE_MS } from './lib/sidebarSlide';
 import type { FlechaApi, PaletteMode, UiState } from '../shared/types';
 import { spaceTint } from './lib/spaceTint';
 import { cmd, invoke, on } from './client';
+import { findInHistory } from './findPages';
 import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
@@ -118,6 +119,7 @@ const api: FlechaApi = {
   ready: cmd('ready'),
   searchHistory: (query) => invoke('searchHistory', query),
   searchPages: (query) => invoke('searchPages', query),
+  findInHistory,
   topSites: () => invoke('topSites'),
   // Extensions can't read other apps' icons; the onboarding falls back to the name.
   appIcon: async () => undefined,
