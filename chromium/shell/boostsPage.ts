@@ -3,11 +3,13 @@
  * opens that boost. Saving applies it at once (styles in place, scripts by reloading the site's
  * tabs), as saving the file did in Electron.
  */
+import { keepLanguageWhile } from './pageLanguage';
 import './noPageMenu';
 import { invoke, on } from './client';
 import type { BoostFile } from './features/boosts';
 import { compileBoost } from './features/compileBoost';
 import { showKeys } from './lib/shortcuts';
+import { locale, t, tMessage } from '../shared/i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $<HTMLUListElement>('list');
@@ -21,6 +23,7 @@ let savedCode = '';
 showKeys();
 
 const dirty = () => !!current && code.value !== savedCode;
+keepLanguageWhile(dirty);
 const selected = () => decodeURIComponent(location.hash.slice(1));
 
 function setStatus(text: string, error = false) {
@@ -48,7 +51,7 @@ async function renderList() {
 }
 
 async function open(name: string) {
-  if (dirty() && !confirm(`Discard your changes to ${current!.name}?`)) {
+  if (dirty() && !confirm(t('Discard your changes to {name}?', { name: current!.name }))) {
     history.replaceState(null, '', `#${encodeURIComponent(current!.name)}`);
     return;
   }
@@ -58,8 +61,8 @@ async function open(name: string) {
   if (current) {
     $('name').textContent = current.name;
     code.value = savedCode = current.code;
-    if (current.error) setStatus(current.error, true);
-    else setStatus(current.kind === 'styles' ? 'Applies as you save' : 'Open tabs of this site reload when you save');
+    if (current.error) setStatus(tMessage(current.error), true);
+    else setStatus(t(current.kind === 'styles' ? 'Applies as you save' : 'Open tabs of this site reload when you save'));
     code.focus();
   }
   void renderList();
@@ -69,17 +72,17 @@ async function save() {
   if (!current) return;
   const build = current.kind === 'script' ? compileBoost(current.name, code.value) : undefined;
   const result = await invoke<BoostFile | undefined>('boosts:save', current.name, code.value, build);
-  if (!result) return setStatus('Couldn’t save', true);
+  if (!result) return setStatus(t('Couldn’t save'), true);
   current = result;
   savedCode = result.code;
-  if (result.error) setStatus(result.error, true);
-  else setStatus(`Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`);
+  if (result.error) setStatus(tMessage(result.error), true);
+  else setStatus(t('Saved {time}', { time: new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }));
   void renderList();
 }
 
 $('save').onclick = () => void save();
 $('delete').onclick = async () => {
-  if (!current || !confirm(`Delete ${current.name}?`)) return;
+  if (!current || !confirm(t('Delete {name}?', { name: current.name }))) return;
   await invoke('boosts:delete', current.name);
   savedCode = code.value;
   location.hash = '';
@@ -90,7 +93,7 @@ $<HTMLFormElement>('new').onsubmit = async (e) => {
   const host = $<HTMLInputElement>('new-host').value.trim().toLowerCase();
   const kind = $<HTMLSelectElement>('new-kind').value;
   const name = await invoke<string | undefined>('boosts:create', host, kind);
-  if (!name) return alert('That isn’t a site name, like github.com (or “all” for every site).');
+  if (!name) return alert(t('That isn’t a site name, like github.com (or “all” for every site).'));
   $<HTMLInputElement>('new-host').value = '';
   location.hash = encodeURIComponent(name);
 };
@@ -104,7 +107,7 @@ code.addEventListener('keydown', (e) => {
     document.execCommand('insertText', false, '  ');
   }
 });
-code.addEventListener('input', () => dirty() && setStatus('Not saved'));
+code.addEventListener('input', () => dirty() && setStatus(t('Not saved')));
 window.addEventListener('beforeunload', (e) => {
   if (dirty()) e.preventDefault();
 });

@@ -9,6 +9,8 @@
  */
 import type { BrowserState, PinnedNode, Space } from '../../shared/types';
 import type { ShortcutId } from './shortcuts';
+// With its extension, so the tests can load this file.
+import { t } from '../../shared/i18n.ts';
 
 export interface MenuItem {
   /** None: a separator. */
@@ -44,6 +46,14 @@ export interface MenuOptions {
   keys(id: ShortcutId): string | undefined;
   /** The modifier of ⌃1…⌃9, which switch Spaces. */
   spaceModifier: string;
+  /** What Chromium calls its Window menu, in its own language: Flecha's items go in the menu of that name. */
+  windowMenu?: string;
+}
+
+/** In the current language, except what has a name of its own: your Spaces and the archived tabs. */
+function translated({ title, items }: Menu): Menu {
+  const named = (item: MenuItem) => /^menu:(space|reopen):/.test(item.command ?? '');
+  return { title: t(title), items: items.map((item) => (item.text && !named(item) ? { ...item, text: t(item.text) } : item)) };
 }
 
 export function flechaMenus(state: BrowserState, options: MenuOptions): Menu[] {
@@ -126,5 +136,5 @@ export function flechaMenus(state: BrowserState, options: MenuOptions): Menu[] {
     ],
   };
 
-  return [spaces, tabs, archive, window];
+  return [...[spaces, tabs, archive].map(translated), { ...translated(window), title: options.windowMenu ?? window.title }];
 }

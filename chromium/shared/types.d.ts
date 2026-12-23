@@ -175,6 +175,8 @@ export interface BrowserState {
   sidebarVisible: boolean;
   window?: WindowBounds;
   theme?: 'system' | 'light' | 'dark';
+  /** The language of Flecha's interface; the system's when unset. */
+  language?: import('./i18n').Language;
   /** Links that leave a pinned tab or favorite open in Peek. Default on. */
   peekPinnedLinks?: boolean;
   /** A Shift+clicked link opens in Peek instead of a new window. Default on. */
@@ -346,6 +348,7 @@ export interface SettingsView {
   /** Why Flecha's native host (imports, the agent bridge) last failed; undefined while it works. */
   hostError?: string;
   theme: 'system' | 'light' | 'dark';
+  language: 'auto' | import('./i18n').Language;
   /** The active Space's colour (the light one; the page darkens it in dark mode), for the sidebar. */
   tint: string;
   archiveAfterHours: number;

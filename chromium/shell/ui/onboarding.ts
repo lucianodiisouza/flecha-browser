@@ -2,6 +2,7 @@ import type { IconName } from './icons.js';
 import type { FlechaApi, UiState } from '../../shared/types';
 import { browserDetail, importSummary } from './browserImport.js';
 import { IS_MAC } from '../lib/shortcuts.js';
+import { t, tn } from '../../shared/i18n';
 
 /**
  * The first-run tour, full window: steps on the left, a live miniature Flecha on the right
@@ -162,19 +163,20 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
   const keys = (id: string) => state?.shortcuts[id] || '';
   const space = () => state?.spaces.find((s) => s.id === state!.activeSpaceId);
 
+  /** Its texts are translated here, as feature()'s are. */
   function heading(kicker: string, title: string, lead: string) {
-    return h('header', { class: 'tour-head' }, h('span', { class: 'tour-kicker' }, kicker), h('h2', {}, title), h('p', { class: 'tour-lead' }, lead));
+    return h('header', { class: 'tour-head' }, h('span', { class: 'tour-kicker' }, t(kicker)), h('h2', {}, t(title)), h('p', { class: 'tour-lead' }, t(lead)));
   }
 
   function welcome() {
     return h(
       'div',
       { class: 'tour-step tour-welcome' },
-      h('h1', {}, 'Your browser,', h('br'), h('em', {}, 'sharpened.')),
+      h('h1', {}, t('Your browser,'), h('br'), h('em', {}, t('sharpened.'))),
       h(
         'p',
         { class: 'tour-lead' },
-        'Flecha keeps tabs tidy in Spaces, puts everything behind one command bar, and comes with real tools for the web you build. Two minutes and it’s yours.',
+        t('Flecha keeps tabs tidy in Spaces, puts everything behind one command bar, and comes with real tools for the web you build. Two minutes and it’s yours.'),
       ),
     );
   }
@@ -182,7 +184,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
   function spaceStep() {
     const sp = space();
     if (!sp) return h('div');
-    const name = h('input', { class: 'tour-input', value: sp.name, maxlength: '40', spellcheck: 'false', placeholder: 'Personal, Work, Side project…' }) as HTMLInputElement;
+    const name = h('input', { class: 'tour-input', value: sp.name, maxlength: '40', spellcheck: 'false', placeholder: t('Personal, Work, Side project…') }) as HTMLInputElement;
     name.addEventListener('input', () => name.value.trim() && api.updateSpace(sp.id, { name: name.value }));
     name.addEventListener('keydown', (e) => e.key === 'Enter' && next());
     const theme = state?.theme ?? 'system';
@@ -204,8 +206,8 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
       h(
         'div',
         { class: 'tour-segmented' },
-        ...(['system', 'light', 'dark'] as const).map((t) =>
-          h('button', { class: theme === t ? 'on' : '', onclick: () => api.setPreferences({ theme: t }) }, t === 'system' ? 'Auto' : t === 'light' ? 'Light' : 'Dark'),
+        ...(['system', 'light', 'dark'] as const).map((choice) =>
+          h('button', { class: theme === choice ? 'on' : '', onclick: () => api.setPreferences({ theme: choice }) }, t({ system: 'Auto', light: 'Light', dark: 'Dark' }[choice])),
         ),
       ),
     );
@@ -233,7 +235,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
       if (r.cookiesRefused) refused.add(b.id);
       else refused.delete(b.id);
     } catch {
-      imported.set(b.id, 'Couldn’t import this one');
+      imported.set(b.id, t('Couldn’t import this one'));
     }
     importing.delete(b.id);
     draw();
@@ -247,9 +249,9 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
       );
     }
     const list = !browsers
-      ? h('div', { class: 'tour-note' }, h('span', { class: 'tour-spinner' }), 'Looking for your browsers…')
+      ? h('div', { class: 'tour-note' }, h('span', { class: 'tour-spinner' }), t('Looking for your browsers…'))
       : !browsers.length
-        ? h('div', { class: 'tour-note' }, 'No other browsers with data on this computer. You can import later from Settings › Import.')
+        ? h('div', { class: 'tour-note' }, t('No other browsers with data on this computer. You can import later from Settings › Import.'))
         : h(
             'div',
             { class: 'tour-browsers' },
@@ -263,7 +265,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
                 h('span', { class: 'tour-browser-text' }, h('strong', {}, b.name), h('small', {}, done ?? browserDetail(b))),
                 done && !refused.has(b.id)
                   ? h('span', { class: 'tour-done' }, icon('check'))
-                  : h('button', { class: 'tour-ghost', disabled: busy, onclick: () => runImport(b) }, busy ? 'Importing…' : refused.has(b.id) ? 'Try Again' : 'Import'),
+                  : h('button', { class: 'tour-ghost', disabled: busy, onclick: () => runImport(b) }, t(busy ? 'Importing…' : refused.has(b.id) ? 'Try Again' : 'Import')),
               );
             }),
           );
@@ -274,7 +276,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
       list,
       // macOS guards each browser's cookie key: say so before its Keychain prompt shows up.
       browsers?.length && IS_MAC
-        ? h('div', { class: 'tour-note' }, 'To bring logins over, macOS asks once for that browser’s Keychain item. Choose “Allow”; if you’d rather not, everything but logins still comes over.')
+        ? h('div', { class: 'tour-note' }, t('To bring logins over, macOS asks once for that browser’s Keychain item. Choose “Allow”; if you’d rather not, everything but logins still comes over.'))
         : null,
     );
   }
@@ -294,7 +296,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
             'button',
             { class: `tour-challenge${done ? ' done' : ''}${c === current ? ' current' : ''}`, onclick: () => tourKey(c.id) },
             h('kbd', { class: 'tour-key' }, keys(c.id) || '—'),
-            h('span', { class: 'tour-challenge-text' }, h('strong', {}, c.label), h('small', {}, done ? c.done : c === current ? 'Press the keys now' : '')),
+            h('span', { class: 'tour-challenge-text' }, h('strong', {}, t(c.label)), h('small', {}, t(done ? c.done : c === current ? 'Press the keys now' : ''))),
             done ? h('span', { class: 'tour-done' }, icon('check')) : null,
           );
         }),
@@ -307,11 +309,11 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
     return h(
       'div',
       { class: 'tour-step' },
-      heading('For developers', 'Built for the web you build', servers.length ? `Flecha already found ${servers.length} dev server${servers.length === 1 ? '' : 's'} running on this computer. They live at the top of the sidebar.` : 'Start a dev server and it shows up at the top of the sidebar, with its console errors.'),
+      heading('For developers', 'Built for the web you build', servers.length ? tn('Flecha already found {n} dev server running on this computer. It lives at the top of the sidebar.', 'Flecha already found {n} dev servers running on this computer. They live at the top of the sidebar.', servers.length) : 'Start a dev server and it shows up at the top of the sidebar, with its console errors.'),
       h(
         'div',
         { class: 'tour-features' },
-        feature('sparkle', 'Coding agents', 'Claude Code and Cursor can read, click and debug your tabs over MCP.', h('button', { class: 'tour-ghost', onclick: () => api.openSettings('agents') }, 'Connect')),
+        feature('sparkle', 'Coding agents', 'Claude Code and Cursor can read, click and debug your tabs over MCP.', h('button', { class: 'tour-ghost', onclick: () => api.openSettings('agents') }, t('Connect'))),
         feature('zap', 'Boosts', 'Your own TypeScript and CSS for any site, edited right in Flecha.', h('kbd', {}, keys('editBoost'))),
         feature('phone', 'Responsive view', 'Desktop and phone side by side, following each other.', h('kbd', {}, keys('responsive'))),
         feature('code', 'Environments', 'Local → staging → prod for the same page, with a badge so prod never looks safe.', h('kbd', {}, keys('nextEnvironment'))),
@@ -320,7 +322,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
   }
 
   function feature(name: IconName, title: string, text: string, action: HTMLElement) {
-    return h('div', { class: 'tour-feature' }, h('span', { class: 'tour-feature-icon' }, icon(name)), h('span', { class: 'tour-feature-text' }, h('strong', {}, title), h('small', {}, text)), action);
+    return h('div', { class: 'tour-feature' }, h('span', { class: 'tour-feature-icon' }, icon(name)), h('span', { class: 'tour-feature-text' }, h('strong', {}, t(title)), h('small', {}, t(text))), action);
   }
 
   function doneStep() {
@@ -328,22 +330,25 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
     // Links from other apps open in a Flechinha (Flecha's Little Arc) unless Settings says otherwise.
     const flechinha = state?.openLinksInFlechinha !== false;
     const where = flechinha
-      ? 'open in a Flechinha: a small window of their own that stays out of your Spaces. Keep one with Open in Flecha.'
-      : 'open in Flecha.';
+      ? 'Links from Slack, Mail and your terminal open in a Flechinha: a small window of their own that stays out of your Spaces. Keep one with Open in Flecha.'
+      : 'Links from Slack, Mail and your terminal open in Flecha.';
+    const then = flechinha
+      ? 'Links from Slack, Mail and your terminal then open in a Flechinha: a small window of their own that stays out of your Spaces. Keep one with Open in Flecha.'
+      : 'Links from Slack, Mail and your terminal then open in Flecha.';
     return h(
       'div',
       { class: 'tour-step' },
       heading(
         'Last thing',
         d?.isDefault ? 'You’re all set' : 'Make it the default?',
-        d?.isDefault ? `Links from Slack, Mail and your terminal ${where}` : `Links from Slack, Mail and your terminal then ${where}`,
+        d?.isDefault ? where : then,
       ),
       d?.isDefault
-        ? h('div', { class: 'tour-note ok' }, h('span', { class: 'tour-done' }, icon('check')), 'Flecha is your default browser')
+        ? h('div', { class: 'tour-note ok' }, h('span', { class: 'tour-done' }, icon('check')), t('Flecha is your default browser'))
         : d?.canSet
-          ? h('button', { class: 'tour-ghost big', onclick: () => api.makeDefaultBrowser() }, icon('link'), 'Make Flecha the default browser')
+          ? h('button', { class: 'tour-ghost big', onclick: () => api.makeDefaultBrowser() }, icon('link'), t('Make Flecha the default browser'))
           : null,
-      h('div', { class: 'tour-tips' }, h('span', {}, h('kbd', {}, keys('newTab')), ' Command bar'), h('span', {}, h('kbd', {}, keys('newFlechinha')), ' Flechinha'), h('span', {}, h('kbd', {}, keys('shortcuts')), ' All shortcuts'), h('span', {}, h('kbd', {}, keys('settings')), ' Settings')),
+      h('div', { class: 'tour-tips' }, h('span', {}, h('kbd', {}, keys('newTab')), ` ${t('Command bar')}`), h('span', {}, h('kbd', {}, keys('newFlechinha')), ' Flechinha'), h('span', {}, h('kbd', {}, keys('shortcuts')), ` ${t('All shortcuts')}`), h('span', {}, h('kbd', {}, keys('settings')), ` ${t('Settings')}`)),
     );
   }
 
@@ -369,7 +374,7 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
     if (!root.firstChild) root.append(h('div', { class: 'tour-grid' }), h('div', { class: 'tour' }, left, h('section', { class: 'tour-stage' }, mock)));
     progress.style.width = `${((index + 1) / STEPS.length) * 100}%`;
     left.replaceChildren(
-      h('div', { class: 'tour-top' }, brand, step === 'done' ? null : h('button', { class: 'tour-skip', onclick: finish }, 'Skip tour')),
+      h('div', { class: 'tour-top' }, brand, step === 'done' ? null : h('button', { class: 'tour-skip', onclick: finish }, t('Skip tour'))),
       body,
       h(
         'footer',
@@ -378,8 +383,8 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
         h(
           'div',
           { class: 'tour-buttons' },
-          index ? h('button', { class: 'tour-back', onclick: back }, 'Back') : h('span'),
-          h('button', { class: 'tour-primary', onclick: step === 'done' ? finish : next }, primaryLabel(), h('kbd', {}, '↩')),
+          index ? h('button', { class: 'tour-back', onclick: back }, t('Back')) : h('span'),
+          h('button', { class: 'tour-primary', onclick: step === 'done' ? finish : next }, t(primaryLabel()), h('kbd', {}, '↩')),
         ),
       ),
     );

@@ -1,4 +1,6 @@
 import type { BrowserState, ShortcutInfo } from '../../shared/types';
+// With its extension, so the tests can load this file.
+import { t } from '../../shared/i18n.ts';
 
 /** macOS shows keys as symbols (⌥⌘T); Linux and Windows spell them out (Ctrl+Alt+T). */
 export const IS_MAC = navigator.userAgent.includes('Mac');
@@ -105,7 +107,7 @@ export function displayKeys(keys: string | undefined) {
     const keyName = ({ Escape: 'Esc', CmdOrCtrl: 'Ctrl', CommandOrControl: 'Ctrl' } as Record<string, string>)[key] ?? (key.length === 1 ? key.toUpperCase() : key);
     return [...named, keyName].join('+');
   }
-  const names: Record<string, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓', Return: '↩', Enter: '↩', Tab: '⇥', Space: 'Space', Escape: 'Esc', Backspace: '⌫', Delete: '⌦', '-': '−' };
+  const names: Record<string, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓', Return: '↩', Enter: '↩', Tab: '⇥', Space: t('Space'), Escape: 'Esc', Backspace: '⌫', Delete: '⌦', '-': '−' };
   return (
     (mods.has('Ctrl') ? '⌃' : '') + (mods.has('Alt') ? '⌥' : '') + (mods.has('Shift') ? '⇧' : '') + (mods.has('Cmd') ? '⌘' : '') + (names[key] ?? key.toUpperCase())
   );
@@ -118,7 +120,9 @@ export function shortcutList(state: BrowserState): ShortcutInfo[] {
     return { id: s.id, group: s.group, label: s.label, keys: displayKeys(keys), changed: state.keybindings?.[s.id] !== undefined };
   });
   const groups = [...new Set(SHORTCUTS.map((s) => s.group))];
-  return groups.flatMap((g) => [...editable.filter((s) => s.group === g), ...FIXED.filter((s) => s.group === g)]);
+  return groups
+    .flatMap((g) => [...editable.filter((s) => s.group === g), ...FIXED.filter((s) => s.group === g)])
+    .map((s) => ({ ...s, group: t(s.group), label: t(s.label) }));
 }
 
 /** The sidebar's tooltips and hints, by command: { newTab: '⌘T', … }, plus the first Space's key. */

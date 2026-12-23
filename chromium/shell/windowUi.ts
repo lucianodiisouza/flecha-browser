@@ -8,6 +8,7 @@
  * a question is up it covers the whole window (an "overlay", like the command bar): clicks
  * on the page dismiss the menu, and the dialog has room.
  */
+import { t } from '../shared/i18n';
 import type { PinnedNode, UiState } from '../shared/types';
 import { cmd, invoke, on } from './client';
 import type { MenuRun } from './protocol';
@@ -60,7 +61,9 @@ export function setupWindowUi(h: WindowUiHooks) {
 export async function showMenu(name: 'tabMenu' | 'spaceMenu' | 'folderMenu' | 'extensionMenu', id: string) {
   const items = await invoke<MenuEntry<MenuRun>[] | undefined>(name, id);
   if (!items?.length) return;
-  const picked = await overWindow('menu', () => popupMenu(items));
+  // In the page's language. What the submenus list (your Spaces, your folders) has names of its own.
+  const translated = items.map((item) => ('label' in item ? { ...item, label: t(item.label) } : item));
+  const picked = await overWindow('menu', () => popupMenu(translated));
   if (picked) await runMenuItem(picked.run);
 }
 

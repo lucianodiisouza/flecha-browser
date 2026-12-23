@@ -13,6 +13,7 @@ import type { BoostKind } from './lib/boostFiles';
 import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
+import { t } from '../shared/i18n';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
@@ -121,7 +122,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
         if (tab?.active) break;
         await new Promise((r) => setTimeout(r, 50));
       }
-      if (!callAs(from, () => run('openDevTools', { console: true }))) flashIn(windowOf(from), `Press ${displayKeys('Alt+CmdOrCtrl+I')} for the console`);
+      if (!callAs(from, () => run('openDevTools', { console: true }))) flashIn(windowOf(from), t('Press {keys} for the console', { keys: displayKeys('Alt+CmdOrCtrl+I') }));
     },
   });
 

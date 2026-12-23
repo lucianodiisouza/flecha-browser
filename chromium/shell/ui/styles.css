@@ -738,7 +738,7 @@ body {
 }
 
 #pinned:empty::before {
-  content: 'Drag tabs here to pin them';
+  content: var(--pin-hint);
   display: flex;
   align-items: center;
   height: 30px;
@@ -1040,7 +1040,7 @@ body {
 
 .row.drop-split-left::after,
 .row.drop-split-right::after {
-  content: '+ Split';
+  content: var(--split-hint);
   position: absolute;
   top: 2px;
   bottom: 2px;
@@ -2332,6 +2332,16 @@ body[data-sidebar='floating'] #sidebar.peek-leaving {
 .site-action svg {
   width: 14px;
   height: 14px;
+}
+
+/* French words are longer: "Copier le lien", and "Demander" beside its arrow. */
+.site-panel:lang(fr) {
+  --control: 94px;
+}
+
+.site-action:lang(fr) {
+  gap: 6px;
+  padding: 0 3px 0 8px;
 }
 
 .site-action:hover:not(:disabled) {

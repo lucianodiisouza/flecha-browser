@@ -1,5 +1,7 @@
 import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
+// With its extension, so the tests can load this file.
+import { isLanguage, t, type Language } from './i18n.ts';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
 const SPACE_EMOJIS = ['🏠', '💼', '🎨', '📚', '🧪', '🎮'];
@@ -395,12 +397,12 @@ export class Store {
   }
 
   /** In the Space `where` names (`view`'s, to say the one its window shows), optionally inside a folder. Returns the new folder's id. */
-  newFolder(name = 'New Folder', where: { view?: WindowView; spaceId?: string; parentId?: string } = {}): string | undefined {
+  newFolder(name = t('New Folder'), where: { view?: WindowView; spaceId?: string; parentId?: string } = {}): string | undefined {
     const space = where.spaceId ? this.state.spaces.find((s) => s.id === where.spaceId) : where.view && this.activeSpaceOf(where.view);
     const list = where.parentId ? (space && findFolder(space.pinned, where.parentId))?.children : space?.pinned;
     if (!list) return undefined;
     const id = randomUUID();
-    list.push({ kind: 'folder', id, name: name.trim().slice(0, 80) || 'New Folder', open: true, children: [] });
+    list.push({ kind: 'folder', id, name: name.trim().slice(0, 80) || t('New Folder'), open: true, children: [] });
     this.changed();
     return id;
   }
@@ -468,7 +470,7 @@ export class Store {
     const n = this.state.spaces.length;
     const space: Space = {
       id: randomUUID(),
-      name: `Space ${n + 1}`,
+      name: t('Space {n}', { n: n + 1 }),
       emoji: SPACE_EMOJIS[n % SPACE_EMOJIS.length],
       color: SPACE_COLORS[n % SPACE_COLORS.length],
       pinned: [],
@@ -638,6 +640,12 @@ export class Store {
 
   setOnboarded(done: boolean) {
     this.state.onboarded = done;
+    this.changed();
+  }
+
+  /** 'auto' (or anything that isn't a language) follows the system. */
+  setLanguage(language: Language | 'auto') {
+    this.state.language = isLanguage(language) ? language : undefined;
     this.changed();
   }
 
@@ -1162,7 +1170,7 @@ export class Store {
   }
 
   private initialState(): BrowserState {
-    const space: Space = { id: randomUUID(), name: 'Personal', emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
+    const space: Space = { id: randomUUID(), name: t('Personal'), emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
     return { spaces: [space], activeSpaceId: space.id, favorites: [], tabs: {}, archive: [], sidebarVisible: true };
   }
 }

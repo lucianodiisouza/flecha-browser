@@ -10,6 +10,8 @@ import { SHORTCUTS, SPACE_MODIFIER, keysFor } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run as runHub, sendToWindow, windowOf } from './hub';
 import type { WindowView } from '../shared/types';
 import { flechaMenus } from './lib/menus';
+import { t } from '../shared/i18n';
+import { browserLanguage } from './language';
 import { incognito, sessionKey } from './incognito';
 import { PHONE } from './features/responsive';
 import { SETTINGS_PAGE } from './settingsHandlers';
@@ -120,6 +122,7 @@ function registerMenus(ctx: NativeContext) {
       peek: focusedWindow !== undefined && peekWindows.has(focusedWindow),
       keys: (id) => keysFor(state, id),
       spaceModifier: SPACE_MODIFIER,
+      windowMenu: t('Window', {}, browserLanguage()),
     });
     const json = JSON.stringify(menus);
     if (json === sent) return;
