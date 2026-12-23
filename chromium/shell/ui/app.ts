@@ -1314,7 +1314,7 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     icon: 'import',
     run: () => api.importMenu(),
   },
-  { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', run: () => api.openAi('summarize') },
+  { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', shortcut: 'summarizePage', run: () => api.openAi('summarize') },
   { label: 'Ask About Page', keywords: 'ai local model ollama question chat demander poser page selection', icon: 'sparkle', run: () => api.openAi('ask') },
   { label: 'Translate Page Text', keywords: 'ai local model ollama translation traduire traduction language selection', icon: 'sparkle', run: () => api.openAi('translate') },
   { label: 'Explain Page', keywords: 'ai local model ollama explain simple expliquer selection', icon: 'sparkle', run: () => api.openAi('explain') },

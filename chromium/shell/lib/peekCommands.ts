@@ -4,7 +4,7 @@
  * ('page': the browser runs it there, chrome.flechaPrivate.peekCommand), the shell's own
  * with the Peek's address ('link'), closes the Peek ('close': Close tab closes what is in
  * front), or does nothing ('none': it is about a tab, such as pinning). Any other shortcut is
- * the window's and runs as always.
+ * the window's and runs as always (Summarize page looks for a Peek itself: features.ts, openAi).
  */
 const PAGE = ['reload', 'hardReload', 'back', 'forward', 'zoomIn', 'zoomOut', 'actualSize', 'devTools'] as const;
 const LINK = ['copyLink', 'copyMarkdown'] as const;

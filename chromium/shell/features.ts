@@ -15,6 +15,8 @@ import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
+import { peekIn } from './native';
+import './features/aiMenu';
 import { openAi } from './features/localAi';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
@@ -81,7 +83,13 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       // No site (a blank tab): the list, as Electron opened the folder.
       await boosts.openPage(name);
     },
-    openAi: (task: AiTask) => openAi(task, ctx.activeChromeTabId()),
+    // `flechinhaTab`: the page of the Flechinha that asks, which no main window has.
+    openAi: async (task: AiTask, flechinhaTab?: number) => {
+      const windowId = windowOf(caller());
+      const tab = flechinhaTab ?? ctx.activeChromeTabId();
+      // A Peek is in front of the active tab.
+      await openAi(task, (await peekIn(windowId)) ? { peek: windowId } : { tab });
+    },
     openBoostsFolder: () => boosts.openPage(),
     'settings:open-boosts': () => boosts.openPage(),
     'boosts:list': () => boosts.list(),

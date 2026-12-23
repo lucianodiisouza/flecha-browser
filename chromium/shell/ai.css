@@ -1,4 +1,4 @@
-/* The local AI window: the page's name, what to do with it, the answers, a question. Values come from tokens.css. */
+/* The AI window: the page's name, what to do with it, the answers, a question. Values come from tokens.css. */
 
 html {
   background: var(--surface);

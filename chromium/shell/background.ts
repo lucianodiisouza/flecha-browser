@@ -1671,6 +1671,7 @@ async function start() {
     zoomIn: () => call('zoom', 1),
     zoomOut: () => call('zoom', -1),
     actualSize: () => call('zoom', 0),
+    summarizePage: () => call('openAi', 'summarize'),
     // Owned by other shell modules, which handle a hub command of the same name.
     devTools: () => call('devTools'),
     responsive: () => call('toggleResponsive'),
