@@ -1,0 +1,79 @@
+/* Settings › Appearance › Glass: light falls on the Space colour, and tabs, menus and the command
+   bar are frosted panes over it. `data-glass` is set on <html> by app.ts and settings.ts.
+
+   The light is part of an opaque background, not see-through: Chromium doesn't clear stale frames
+   under transparent pixels of the sidebar (styles.css, #sidebar). The browser paints the rest of the
+   frame, and Settings' title bar, in the flat Space colour, so the light fades back to it there. */
+
+@media not (prefers-reduced-transparency: reduce) {
+  [data-glass] {
+    --glass-tint: var(--space-color, var(--tint, #cdd9f7));
+    --glass-light: rgba(255, 255, 255, 0.75);
+    --glass-shade: color-mix(in oklch, var(--glass-tint) 82%, #6f7fe0);
+    --glass-warm: color-mix(in oklch, var(--glass-tint) 84%, #f08fb4);
+    --glass-edge: rgba(255, 255, 255, 0.85);
+    --glass-pane: rgba(255, 255, 255, 0.72);
+    --glass-fade: to right;
+    --glass-blur: blur(28px) saturate(1.7);
+
+    --fill-subtle: rgba(255, 255, 255, 0.34);
+    --fill-hover: rgba(255, 255, 255, 0.5);
+    --fill-active: rgba(255, 255, 255, 0.78);
+    --shadow-row: 0 4px 14px rgba(11, 37, 69, 0.1), inset 0 0 0 0.5px rgba(255, 255, 255, 0.6), inset 0 1px 0 var(--glass-edge);
+    --shadow-pop: 0 24px 60px rgba(11, 37, 69, 0.26), 0 0 0 0.5px rgba(11, 37, 69, 0.14), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5), inset 0 1px 0 var(--glass-edge);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-glass] {
+      --glass-light: rgba(255, 255, 255, 0.13);
+      --glass-shade: color-mix(in oklch, var(--glass-tint) 80%, #5a6bff);
+      --glass-warm: color-mix(in oklch, var(--glass-tint) 84%, #c0508a);
+      --glass-edge: rgba(255, 255, 255, 0.2);
+      --glass-pane: rgba(26, 35, 51, 0.74);
+
+      --fill-subtle: rgba(255, 255, 255, 0.07);
+      --fill-hover: rgba(255, 255, 255, 0.1);
+      --fill-active: rgba(255, 255, 255, 0.17);
+      --shadow-row: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08), inset 0 1px 0 var(--glass-edge);
+      --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(0, 0, 0, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), inset 0 1px 0 var(--glass-edge);
+    }
+  }
+
+  /* The lit Space colour. */
+  [data-glass] #sidebar,
+  [data-glass][data-surface='window'] body,
+  [data-glass][data-surface='newtab'] body,
+  [data-glass] #nav {
+    background:
+      linear-gradient(var(--glass-fade), transparent 55%, var(--glass-tint)),
+      radial-gradient(420px 300px at 0 0, var(--glass-light), transparent 70%),
+      radial-gradient(520px 420px at 240px 100%, var(--glass-warm), transparent 72%),
+      radial-gradient(460px 460px at 0 62%, var(--glass-shade), transparent 72%),
+      var(--glass-tint);
+  }
+
+  /* Settings' title bar is above its list; its panes are another colour, so nothing to join there. */
+  [data-glass] #nav {
+    --glass-fade: to top;
+  }
+
+  /* Panes over it. */
+  [data-glass] :is(.popover, .shell-menu, .shell-dialog, .empty-search, .local-chip, .top-site-icon) {
+    background: var(--glass-pane);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  /* The web page isn't part of this one's backdrop, so what's under the command bar can't be
+     blurred there: it stays nearly solid to be readable over any page. */
+  [data-glass] .palette-box {
+    background: color-mix(in srgb, var(--surface) 93%, var(--glass-tint));
+  }
+
+  [data-glass] :is(.fav, #urlbar-wrap) {
+    box-shadow: inset 0 0 0 0.5px var(--line), inset 0 1px 0 var(--glass-edge);
+  }
+
+  [data-glass] .fav.active {
+    box-shadow: var(--shadow-row), inset 0 0 0 1.5px color-mix(in srgb, var(--glass-tint) 55%, transparent);
+  }
+}

@@ -183,6 +183,8 @@ export interface BrowserState {
   monochromeIcons?: boolean;
   /** Favorites as small tiles, so the row takes less of the sidebar. */
   compactFavorites?: boolean;
+  /** Frosted, translucent surfaces over a softly lit Space colour (ui/glass.css). */
+  glass?: boolean;
   /** The sidebar's Pinned and Today titles. Off, a line parts them and the Space's name folds the pinned tabs, as in Arc. Default on. */
   sectionTitles?: boolean;
   /** The Space's name goes above the favorites instead of below them. */
@@ -353,6 +355,7 @@ export interface SettingsView {
   peekShiftClick: boolean;
   monochromeIcons: boolean;
   compactFavorites: boolean;
+  glass: boolean;
   sectionTitles: boolean;
   spaceNameFirst: boolean;
   favoritesPerSpace: boolean;

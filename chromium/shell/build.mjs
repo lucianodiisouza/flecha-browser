@@ -44,7 +44,7 @@ function copyStatic() {
   const html = fs
     .readFileSync(path.join(ui, 'index.html'), 'utf8')
     .replace('src="app.js"', 'src="sidebar.js"')
-    .replace('<link rel="stylesheet" href="onboarding.css" />', '$&\n    <link rel="stylesheet" href="shell.css" />');
+    .replace('<link rel="stylesheet" href="onboarding.css" />', '$&\n    <link rel="stylesheet" href="shell.css" />\n    <link rel="stylesheet" href="glass.css" />');
   const pages = { window: 'window.html', panel: 'sidebar.html', newtab: 'newtab.html' };
   for (const [surface, page] of Object.entries(pages)) {
     let pageHtml = html.replace('<html>', `<html data-surface="${surface}">`);

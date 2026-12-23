@@ -161,6 +161,7 @@ function render(s: UiState) {
   // never draws the empty state, the new tab page always does.
   renderEmptyState(s, space, surface === 'newtab' || (!active && surface !== 'panel'));
 
+  document.documentElement.toggleAttribute('data-glass', !!s.glass);
   $('favorites').classList.toggle('compact', !!s.compactFavorites);
   // The Space's own favorites when each Space has its own, else the row every Space shares.
   $('favorites').replaceChildren(

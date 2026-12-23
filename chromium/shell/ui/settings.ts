@@ -351,6 +351,7 @@ const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElemen
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
+const glass = document.getElementById('glass') as HTMLInputElement;
 const compactFavorites = document.getElementById('compactFavorites') as HTMLInputElement;
 const sectionTitles = document.getElementById('sectionTitles') as HTMLInputElement;
 const spaceNameFirst = document.getElementById('spaceNameFirst') as HTMLInputElement;
@@ -366,6 +367,7 @@ archiveAfter.addEventListener('change', async () => render(await api.set({ archi
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
+glass.addEventListener('change', async () => render(await api.set({ glass: glass.checked })));
 compactFavorites.addEventListener('change', async () => render(await api.set({ compactFavorites: compactFavorites.checked })));
 sectionTitles.addEventListener('change', async () => render(await api.set({ sectionTitles: sectionTitles.checked })));
 spaceNameFirst.addEventListener('change', async () => render(await api.set({ spaceNameFirst: spaceNameFirst.checked })));
@@ -566,6 +568,8 @@ function render(view: SettingsView) {
   peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;
   compactFavorites.checked = view.compactFavorites;
+  glass.checked = view.glass;
+  document.documentElement.toggleAttribute('data-glass', view.glass);
   sectionTitles.checked = view.sectionTitles;
   spaceNameFirst.checked = view.spaceNameFirst;
   restoreWindows.checked = view.restoreWindows;
