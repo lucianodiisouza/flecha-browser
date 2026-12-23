@@ -1,8 +1,10 @@
-/** Notices when Chromium has turned graphics acceleration off for good (lib/graphics.ts). */
-import { sessionKey } from './incognito';
-import { graphicsAfter, type GraphicsKnown, type WebglAttempt } from './lib/graphics';
+/** Notices when Chromium has turned graphics acceleration off for good, and whether starting again helped (lib/graphics.ts). */
+import { incognito, sessionKey } from './incognito';
+import { graphicsAfter, type GraphicsKnown, type GraphicsNews, type WebglAttempt } from './lib/graphics';
 
 const KEY = sessionKey('graphics');
+/** In chrome.storage.local, so that the next run knows graphics went off in this one. */
+const WENT_OFF_KEY = 'graphicsWentOff';
 /** An attempt takes a few milliseconds; pages can load many times a minute. */
 const EVERY_MS = 60_000;
 let tried = 0;
@@ -17,13 +19,17 @@ function tryWebgl(): WebglAttempt {
   return { opened: !!gl, refusal };
 }
 
-/** Whether graphics went off since they last worked. True once per run of the browser. */
-export async function graphicsWentOff(): Promise<boolean> {
-  if (Date.now() - tried < EVERY_MS) return false;
+/** What there is to say about graphics now, each thing once per run of the browser. */
+export async function graphicsNews(): Promise<GraphicsNews | undefined> {
+  if (Date.now() - tried < EVERY_MS) return undefined;
   tried = Date.now();
   const before = (await chrome.storage.session.get(KEY))[KEY] as GraphicsKnown | undefined;
-  if (before === 'said') return false;
-  const { known, say } = graphicsAfter(before, tryWebgl());
+  if (before === 'said') return undefined;
+  // Only the regular windows' copy: the incognito one can't tell a new run from its first window.
+  const restarted = !before && !incognito && !!(await chrome.storage.local.get(WENT_OFF_KEY))[WENT_OFF_KEY];
+  const { known, say } = graphicsAfter(restarted ? 'restarted' : before, tryWebgl());
   if (known !== before) await chrome.storage.session.set({ [KEY]: known });
+  if (restarted) await chrome.storage.local.remove(WENT_OFF_KEY);
+  if (say === 'off' && !incognito) await chrome.storage.local.set({ [WENT_OFF_KEY]: true });
   return say;
 }

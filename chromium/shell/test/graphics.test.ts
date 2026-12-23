@@ -1,4 +1,4 @@
-/** When the sidebar says that graphics acceleration went off. Run with `npm test`. */
+/** When the sidebar says that graphics acceleration went off, or came back. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { graphicsAfter } from '../lib/graphics.ts';
@@ -14,17 +14,26 @@ const BLOCKED = { opened: false, refusal: 'Web page caused context loss and was 
 
 test('graphics that worked and went off are said once', () => {
   const first = graphicsAfter(undefined, WORKS);
-  assert.deepEqual(first, { known: 'worked', say: false });
+  assert.deepEqual(first, { known: 'worked' });
   const off = graphicsAfter(first.known, OFF);
-  assert.deepEqual(off, { known: 'said', say: true });
-  assert.deepEqual(graphicsAfter(off.known, OFF), { known: 'said', say: false });
+  assert.deepEqual(off, { known: 'said', say: 'off' });
+  assert.deepEqual(graphicsAfter(off.known, OFF), { known: 'said' });
 });
 
 test('off from the start stays quiet: starting again would change nothing', () => {
-  assert.deepEqual(graphicsAfter(undefined, OFF), { known: undefined, say: false });
+  assert.deepEqual(graphicsAfter(undefined, OFF), { known: undefined });
+});
+
+test('after a restart it says whether graphics are back, once either way', () => {
+  assert.deepEqual(graphicsAfter('restarted', WORKS), { known: 'worked', say: 'back' });
+  const still = graphicsAfter('restarted', OFF);
+  assert.deepEqual(still, { known: 'said', say: 'still off' });
+  assert.deepEqual(graphicsAfter(still.known, OFF), { known: 'said' });
+  // Not sure yet: the next attempt tells.
+  assert.deepEqual(graphicsAfter('restarted', BLOCKED), { known: 'restarted' });
 });
 
 test('the short block after a crash is not graphics being off', () => {
-  assert.deepEqual(graphicsAfter('worked', BLOCKED), { known: 'worked', say: false });
-  assert.deepEqual(graphicsAfter('worked', { opened: false, refusal: '' }), { known: 'worked', say: false });
+  assert.deepEqual(graphicsAfter('worked', BLOCKED), { known: 'worked' });
+  assert.deepEqual(graphicsAfter('worked', { opened: false, refusal: '' }), { known: 'worked' });
 });

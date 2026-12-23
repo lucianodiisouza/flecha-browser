@@ -5,6 +5,7 @@
  * - Importing from other browsers (browserImport.ts), or from a bookmarks file one exported:
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
+ * - Restarting Flecha (restart.ts), which an extension can't ask for.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -17,6 +18,7 @@ import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
+import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -95,7 +97,10 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  // One at a time: asked again while Flecha is quitting, it's the same restart.
+  restartFlecha: () => (restarting ??= restartFlecha(appSupport('Flecha Browser')).finally(() => (restarting = undefined))),
 };
+let restarting: Promise<'held'> | undefined;
 
 async function receive(message: ToHost) {
   if (message.type === 'call') {

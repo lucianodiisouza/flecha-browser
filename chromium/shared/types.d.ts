@@ -547,8 +547,10 @@ export interface FlechaApi {
   onDrmSite(cb: (info: { site: string; url: string }) => void): void;
   /** Opens a page in Safari, or copies its link where Flecha can't. */
   openInSafari(url: string): void;
-  /** Chromium turned graphics acceleration off until Flecha is started again (lib/graphics.ts). */
-  onGraphicsOff(cb: () => void): void;
+  /** Chromium turned graphics acceleration off until Flecha is started again, or that didn't help (`still`) (lib/graphics.ts). */
+  onGraphicsOff(cb: (info: { still: boolean; canRestart: boolean; windowsReopen: boolean }) => void): void;
+  /** Quits Flecha and opens it again. Answers only if it is still open: a page or a download held it, or it couldn't be asked. */
+  restartFlecha(): Promise<'held' | 'failed'>;
   /** Tabs ⌘- or ⇧-clicked in the sidebar, in sidebar order; ⌘⇧C and ⌥⌘C copy all of them. */
   setTabSelection(tabIds: string[]): void;
   /** A folder at the end of the active Space's pinned tabs. */

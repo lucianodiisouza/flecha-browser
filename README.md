@@ -84,7 +84,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Chrome extensions: install from the Chrome Web Store, without its "Switch to Chrome" banner; their buttons appear under the address bar
 - Extensions that talk to a desktop app (1Password and other password managers): Flecha also finds the native messaging hosts those apps register with Chrome, Chromium, Arc, Brave, Edge or Vivaldi, so they need no setup of their own. That includes the hosts installed for the whole Mac, such as the one macOS puts in Chrome's system folder for Apple Passwords: the iCloud Passwords extension from the Chrome Web Store fills in your Apple passwords. An app that checks which browser is calling has to be told to trust Flecha; in 1Password that is Settings, Browser, Add browser
 - Light, dark or system theme; Flecha's shortcuts can be re-recorded in Settings (except a few Chromium keeps, like ⌘T and ⌘W) (⌘/ lists them)
-- When Chromium turns graphics acceleration off (its graphics process hung or crashed three times in a few minutes), the sidebar says so once: until Flecha is opened again, 3D and maps are missing on every site
+- When Chromium turns graphics acceleration off (its graphics process hung or crashed three times in a few minutes), the sidebar says so once, with a button that restarts Flecha (on macOS), since until then 3D and maps are missing on every site; after the restart it says whether they are back
 - Settings (⌘,): importing from other browsers, search engine (Google, DuckDuckGo, Bing, Brave, Kagi, Ecosia), ad blocking, default browser, Peek behaviour, shortcuts, environments
 
 Not there yet in the Chromium build: choosing the downloads folder from Settings.
@@ -206,7 +206,7 @@ flowchart LR
 - **The shell** is a Manifest V3 extension loaded as a component extension, so it can't be removed or turned off. Its service worker (`background.ts`) owns the Store and the tabs; everything the user sees is shell HTML and TypeScript. The Store is one for every window; each window has a view of it (`WindowView`: its Space, its active tabs), and a command acts on the window it came from.
 - **The frame page** is a shell page that Chromium's frame view hosts around the web contents. It draws the sidebar and command bar, and its drag regions move the window.
 - **`chrome.flechaPrivate`** (`shell/flechaPrivate.d.ts`) is the private extension API the patches add, for what the standard APIs lack: frame state, shortcuts, theme, split ratio, Peek, Flechinha, partitions, DevTools, the find bar and default-browser. It is available to the shell only.
-- **The native host** does what an extension can't: read other browsers' bookmarks and history, and serve MCP to coding agents on 127.0.0.1.
+- **The native host** does what an extension can't: read other browsers' bookmarks and history, serve MCP to coding agents on 127.0.0.1, and quit Flecha and open it again (macOS).
 
 ## Status and roadmap
 

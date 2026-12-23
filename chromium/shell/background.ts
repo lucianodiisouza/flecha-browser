@@ -8,12 +8,12 @@
  */
 import { Store, findFolder, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
 import { isBrowserPage, resolveInput, searchEngine } from './lib/url';
-import { shortcutHints, type ShortcutId } from './lib/shortcuts';
+import { IS_MAC, shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
 import { drmSite } from './lib/drm';
-import { graphicsWentOff } from './graphics';
+import { graphicsNews } from './graphics';
 import { hold, release, send } from './features/debuggee';
 import type { MenuRun } from './protocol';
 import type { MenuEntry } from './settingsUi';
@@ -488,9 +488,21 @@ async function start() {
     if (frameId !== 0) return;
     setTimeout(async () => {
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-      if (tab?.active && !(await isFlechinhaWindow(tab.windowId)) && (await graphicsWentOff())) toWindow(tab.windowId, 'graphics-off');
+      if (tab?.active && !(await isFlechinhaWindow(tab.windowId))) void sayGraphics(tab.windowId);
     }, 3000);
   });
+  async function sayGraphics(windowId: number) {
+    const news = await graphicsNews();
+    if (news === 'back') flashIn(windowId, 'Graphics acceleration is back');
+    else if (news) {
+      toWindow(windowId, 'graphics-off', {
+        still: news === 'still off',
+        // Flecha's helper restarts it, on a Mac (native-host/restart.ts); incognito windows have none.
+        canRestart: IS_MAC && !!nativeHost,
+        windowsReopen: canRestore && store.state.restoreWindows !== false,
+      });
+    }
+  }
   const favicons = new Favicons(
     () => sendStateSoon(),
     (hosts) => void siteIcons.want(hosts),
@@ -1409,6 +1421,15 @@ async function start() {
       if (!open) return copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome');
       return open.catch(() => copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome'));
     },
+    // Answers only if Flecha is still here after all.
+    restartFlecha: async () => {
+      try {
+        return (await nativeHost?.restartFlecha()) ?? 'failed';
+      } catch (err) {
+        console.warn('Flecha shell: Flecha couldn’t restart itself:', err);
+        return 'failed';
+      }
+    },
     setTabSelection: (ids: string[]) => {
       here().selected = Array.isArray(ids) ? ids.map(String).filter((id) => store.state.tabs[id]) : [];
     },
@@ -1766,6 +1787,8 @@ async function start() {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
     if (page.windowId !== undefined && !page.flechinha && !wins.has(page.windowId)) void ensureWin(page.windowId).then(sendState);
     sendState();
+    // As Flecha starts, so that after a restart it says whether graphics are back.
+    if (page.windowId !== undefined && !page.flechinha) setTimeout(sayGraphics, 3000, page.windowId);
     void siteIcons.all().then((icons) => broadcast('site-icons', icons));
   });
 
