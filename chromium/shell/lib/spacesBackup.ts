@@ -19,19 +19,22 @@ export function dayOf(time: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * What is this computer's own, so it stays out of files and no file changes it. The agent token
+ * is a password to this browser: a file that could set it would let in whoever made the file.
+ */
+const own = ({ agent, spacesBackup, window }: Partial<BrowserState>) => ({ agent, spacesBackup, window });
+
 /** Every Space, pinned tab and favorite; Today, the archive and the settings come along. */
 export function spacesJson(state: BrowserState): string {
-  // The agent token is a password to this browser: it stays out of files. The backup's folder is this computer's.
-  const { agent, window: _bounds, spacesBackup, ...rest } = state;
-  const tabs = Object.fromEntries(Object.entries(rest.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
-  return JSON.stringify({ ...rest, tabs }, null, 2);
+  const tabs = Object.fromEntries(Object.entries(state.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
+  return JSON.stringify({ ...state, ...own({}), tabs }, null, 2);
 }
 
-/** The state in such a file, with the backup settings of the computer it is read on. Nothing if it isn't one. */
+/** The state in such a file, with what is `current`'s own. Nothing if it isn't JSON; Store.replaceState checks the rest. */
 export function parseSpaces(json: string, current: BrowserState): BrowserState | undefined {
   try {
-    const { spacesBackup: _theirs, ...state } = JSON.parse(json) as BrowserState;
-    return current.spacesBackup ? { ...state, spacesBackup: current.spacesBackup } : state;
+    return { ...(JSON.parse(json) as BrowserState), ...own(current) };
   } catch {
     return undefined;
   }

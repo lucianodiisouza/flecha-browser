@@ -43,22 +43,37 @@ test('the file has the Spaces and settings, not the agent token, the backup sett
   assert.equal(store.state.agent?.token, 'secret-token');
 });
 
-test('a backup imports back unchanged, and the computer keeps its own backup settings', () => {
+test('a backup imports back unchanged, and the computer keeps its own agent, backup and window settings', () => {
   const { store } = setup();
   store.setSpacesBackup({ enabled: true, folder: '/Users/me/Backups' });
   const json = spacesJson(store.state);
 
   const other = new Store({ load: () => undefined, save: () => undefined });
-  const mine = { enabled: true, folder: '/Users/other/Elsewhere', lastAt: at(3) };
-  other.setSpacesBackup(mine);
+  const mine = {
+    agent: { enabled: true, token: 'my-token' },
+    spacesBackup: { enabled: true, folder: '/Users/other/Elsewhere', lastAt: at(3) },
+    window: { x: 1, y: 2, width: 800, height: 600 },
+  };
+  Object.assign(other.state, structuredClone(mine));
+  const kept = ({ agent, spacesBackup, window }: Store['state']) => ({ agent, spacesBackup, window });
   assert.ok(other.replaceState(parseSpaces(json, other.state)!));
   assert.equal(spacesJson(other.state), json);
-  assert.deepEqual(other.state.spacesBackup, mine);
+  assert.deepEqual(kept(other.state), mine);
 
   // Not even a file that has some (a state file from elsewhere) sets them.
+  const theirs = JSON.stringify({ ...JSON.parse(json), agent: { enabled: true, token: 'their-token' }, spacesBackup: { enabled: true, folder: '/theirs' }, window: {} });
+  assert.deepEqual(kept(parseSpaces(theirs, other.state)!), mine);
   const fresh = new Store({ load: () => undefined, save: () => undefined });
-  assert.ok(!('spacesBackup' in parseSpaces(JSON.stringify({ ...JSON.parse(json), spacesBackup: mine }), fresh.state)!));
-  for (const bad of ['', '{"spaces": [', 'null']) assert.equal(parseSpaces(bad, fresh.state), undefined);
+  assert.ok(fresh.replaceState(parseSpaces(theirs, fresh.state)!));
+  assert.deepEqual(kept(fresh.state), { agent: undefined, spacesBackup: undefined, window: undefined });
+});
+
+test('a file that isn’t a backup changes nothing', () => {
+  const { store } = setup();
+  const before = spacesJson(store.state);
+  for (const bad of ['', '{"spaces": [']) assert.equal(parseSpaces(bad, store.state), undefined);
+  for (const bad of ['null', '[]', '"text"', '{"spaces": []}']) assert.equal(store.replaceState(parseSpaces(bad, store.state)!), false);
+  assert.equal(spacesJson(store.state), before);
 });
 
 // ---- when -------------------------------------------------------------------
