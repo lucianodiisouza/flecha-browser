@@ -1,7 +1,7 @@
 /** The local AI window's rules: which model, what is asked, and how the answer is read. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitHistory, pickModel, plain, readAnswer, startMessages, trimText, type AiMessage } from '../lib/localAi.ts';
+import { fitHistory, orStop, pickModel, plain, readAnswer, startMessages, trimText, type AiMessage } from '../lib/localAi.ts';
 
 const GB = 1e9;
 const models = [
@@ -58,6 +58,14 @@ test('an answer is read however it was cut, accents included', async () => {
   const lines = ['Résumé ', 'très ', 'court'].map((content) => JSON.stringify({ message: { content } })).join('\n');
   for (const size of [1, 7, 500]) assert.equal(await collect(readAnswer(bytes(lines, size))), 'Résumé très court');
   await assert.rejects(collect(readAnswer(bytes('{"error":"model not found"}\n', 5))), /model not found/);
+});
+
+test('stopping doesn’t wait for a page that hangs', async () => {
+  const stop = new AbortController();
+  const waiting = orStop(new Promise(() => undefined), stop.signal);
+  stop.abort();
+  await assert.rejects(waiting, { name: 'AbortError' });
+  assert.equal(await orStop(Promise.resolve(3), new AbortController().signal), 3);
 });
 
 test('leftover Markdown is taken out', () => assert.equal(plain('## Title\n* **One** thing'), 'Title\n- One thing'));

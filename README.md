@@ -71,7 +71,9 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Environments: group a project's origins (local, staging, production) in Settings; ⌥⌘E moves the page to the next one with the same path, and the address bar shows a LOCAL, STAGING or PROD badge
 - Chromium's DevTools (⌥⌘I), View source (⌥⌘U), zoom and Find in page
 - Coding agents (MCP): Settings, Coding agents turns on a local MCP server (127.0.0.1, token required) so Claude Code, Cursor and others can list tabs, read pages and console logs, take screenshots, click, type, run JavaScript, and list or install extensions from the Chrome Web Store (an extension that asks for broad permissions still waits for you to confirm it). It needs the native host (see Install)
-- Local AI: from the command bar, summarize, explain or translate the page (or what's selected on it), list what it asks you to do, or ask it questions. A model on your own computer answers, through [Ollama](https://ollama.com), so the page isn't sent anywhere; Flecha picks an installed model, or you choose one in the window
+- AI: from the command bar, summarize, explain or translate the page (or what's selected on it), list what it asks you to do, or ask it questions. A model on your own computer answers, through [Ollama](https://ollama.com), so the page isn't sent anywhere; Flecha picks an installed model, or you choose one in the window
+- AI on YouTube: the same works from what's said in the video, read from its captions (those a person wrote if there are any, else the automatic ones); times in the answer jump to that moment, and long videos are read part by part
+- Compare tabs with AI: select two to five tabs in the sidebar (⌘-click) and right-click them, or run Compare Tabs on a split view, for a table with a column per page and a short summary. A value has to quote its page, else the cell stays "Not stated"; name what to compare if you like, and copy the table as Markdown or for a spreadsheet
 
 **Privacy and the rest of the browser**
 

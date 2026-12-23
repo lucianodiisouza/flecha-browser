@@ -1,4 +1,4 @@
-/* The local AI window: the page's name, what to do with it, the answers, a question. Values come from tokens.css. */
+/* The AI window: the page's name, what to do with it, the answers, a question. Values come from tokens.css. */
 
 html {
   background: var(--surface);
@@ -94,6 +94,78 @@ main {
 
 .answer.error {
   color: var(--red);
+}
+
+.time {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+  font: var(--text-sm) / 1.5 var(--mono);
+}
+
+.time:hover {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
+.table {
+  overflow-x: auto;
+  white-space: normal;
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table :is(td, th) {
+  min-width: 130px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--surface-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* What each row is about stays in view when five pages don't fit. */
+.table tr > :first-child {
+  position: sticky;
+  left: 0;
+  min-width: 90px;
+  max-width: 130px;
+  overflow-wrap: normal;
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.table small {
+  font-weight: 400;
+}
+
+.table .none {
+  color: var(--text-3);
+}
+
+.page {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-align: left;
+  font-weight: 600;
+}
+
+.page:hover {
+  text-decoration: underline;
+}
+
+.summary {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.summary.waiting {
+  color: var(--text-2);
 }
 
 .actions {

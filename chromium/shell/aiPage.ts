@@ -1,12 +1,16 @@
 /**
- * The local AI window (ai.html). It reads the page it was opened on, or what's selected there, and
+ * The AI window (ai.html). It reads the page it was opened on, or what's selected there, and
  * asks a model on this computer through Ollama. Nothing is stored but the chosen model and language.
  */
 import './noPageMenu';
 import {
-  AI_TASKS, fitHistory, languageName, maxText, modelName, plain, startMessages, trimText, whereItRuns,
+  AI_TASKS, fitHistory, isRemote, languageName, maxText, modelName, orStop, plain, startMessages, trimText, whereItRuns,
   type AiMessage, type AiPage, type AiTask,
 } from './lib/localAi';
+import { checkTimes, videoId, videoMessages, type AiVideo } from './lib/aiVideo';
+import { MAX_PAGES, readFocus } from './lib/aiCompare';
+import { compareTabs } from './aiCompare';
+import { NoCaptions, askVideo, drawAnswer, jumpTo, readVideo } from './aiVideo';
 import { fillPicker, onPick } from './modelPicker';
 import { NoModel, ask, listModels, modelFor, type Models } from './models';
 
@@ -24,7 +28,14 @@ const remembered = (key: string) => localStorage.getItem(`ai:${key}`) ?? undefin
 
 let models: Models | undefined;
 let tabId: number | undefined;
+/** The tabs to compare, when that's what the window was opened for. */
+let compared: number[] = [];
 let page: AiPage | undefined;
+/** The video the page is about: what's said in it is asked about, not the page's text. */
+let video: AiVideo | undefined;
+/** The video whose description is to be read instead of its captions, once. */
+let described: string | undefined;
+let description = '';
 /** The conversation so far, starting with the page. */
 let messages: AiMessage[] = [];
 let running: AbortController | undefined;
@@ -49,8 +60,9 @@ function readPage() {
   return { title: document.title, url: location.href, selection: selected.length > 20, text: selected.length > 20 ? selected : longest.length > 500 ? longest : all };
 }
 
-async function loadPage(max: number) {
-  page = undefined;
+/** `asking`: something was asked of the page, until stopped. Before that, a video's captions aren't touched. */
+async function loadPage(max: number, asking?: AbortSignal) {
+  page = video = undefined;
   let read: ReturnType<typeof readPage> | undefined;
   try {
     if (tabId === undefined) throw new Error('no tab');
@@ -58,14 +70,38 @@ async function loadPage(max: number) {
   } catch {
     throw new Error('Flecha can’t read this page. Open a web page, then try again.');
   }
-  const { text, cut } = trimText(read?.text ?? '', max);
+  asking?.throwIfAborted();
+  const id = read && !read.selection ? videoId(read.url) : undefined;
+  const instead = !!id && id === described;
+  // For this request only: the captions may be there next time (an ad was playing).
+  described = undefined;
+  if (read && id && !instead) {
+    page = { title: read.title.replace(/^\(\d+\) | - YouTube$/g, ''), url: read.url, text: '' };
+    $('page-title').textContent = page.title;
+    $('page-detail').textContent = 'YouTube · works from what is said in the video';
+    if (!asking) return;
+    const found = await readVideo(tabId!, id, languageSelect.value, max);
+    asking.throwIfAborted();
+    video = found.video;
+    $('page-title').textContent = page.title = video.title;
+    $('page-detail').textContent = `YouTube · ${found.detail}`;
+    return;
+  }
+  const { text, cut } = trimText(instead ? description : (read?.text ?? ''), max);
   if (!read || !text) throw new Error('There’s no text to read on this page.');
   page = { title: read.title, url: read.url, text, selection: read.selection };
   $('page-title').textContent = read.title || read.url;
-  $('page-detail').textContent = [read.selection ? 'Your selection' : new URL(read.url).host, cut && 'long page: only the beginning is read'].filter(Boolean).join(' · ');
+  $('page-detail').textContent = [read.selection ? 'Your selection' : instead ? 'The video’s description, not what is said in it' : new URL(read.url).host, cut && 'long page: only the beginning is read'].filter(Boolean).join(' · ');
 }
 
 // ---- asking -------------------------------------------------------------------------------
+
+/** Puts an answer on screen; a video's has times to click. */
+function show(answer: HTMLElement, text: string) {
+  if (!video) return void (answer.textContent = plain(text));
+  const { id, times } = video;
+  drawAnswer(answer, checkTimes(plain(text), times), (at) => void jumpTo(tabId!, id, at));
+}
 
 const el = (tag: string, className: string, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 
@@ -75,8 +111,8 @@ function setRunning(on: boolean) {
   $('stop').hidden = !on;
 }
 
-/** Does `task` with the page as it is now, or puts a question after what was already said. */
-async function run(task: AiTask, asked = '') {
+/** Does `task` with the page as it is now, or puts a question after what was already said. To compare, `asked` is what. */
+async function run(task: AiTask | 'compare', asked = '') {
   running?.abort();
   const mine = (running = new AbortController());
   setRunning(true);
@@ -87,26 +123,60 @@ async function run(task: AiTask, asked = '') {
   }
   for (const b of taskButtons) b.classList.toggle('on', b.dataset.task === task);
   const answer = el('div', 'answer waiting', 'Reading the page…');
-  answers.append(el('div', 'question', task === 'ask' ? asked : TASK_LABELS[task]), answer);
+  const status = el('small', '');
+  answers.append(el('div', 'question', task === 'ask' ? asked : task === 'compare' ? asked || 'What matters most' : TASK_LABELS[task]), answer, status);
   answers.scrollTop = answers.scrollHeight;
   let text = '';
+  let tsv = '';
   try {
     if (!models) await loadModels();
-    const model = modelFor(models!, task, modelSelect.value);
-    if (!followUp) await loadPage(maxText(model));
-    if (mine.signal.aborted) return;
-    messages = followUp ? [...messages, { role: 'user', content: asked }] : startMessages(task, page!, languageSelect.value, asked);
+    const model = modelFor(models!, task === 'compare' ? 'ask' : task, modelSelect.value);
+    const signal = mine.signal;
+    if (!followUp && task !== 'compare') await orStop(loadPage(maxText(model), signal), signal);
+    signal.throwIfAborted();
+    const language = languageSelect.value;
     answer.textContent = `${modelName(model)} is starting…`;
-    for await (const piece of ask(model, fitHistory(messages), { signal: mine.signal })) {
+    if (task === 'compare') {
+      ({ markdown: text, tsv } = await compareTabs({
+        tabs: compared,
+        points: readFocus(asked),
+        language,
+        signal,
+        max: maxText(model),
+        remote: isRemote(model),
+        // Facts need no liberty.
+        ask: (what, schema, maxTokens) => ask(model, what, { signal, schema, maxTokens, ...(schema && { temperature: 0 }) }),
+        progress: (message) => (answer.textContent = message),
+        into: answer,
+      }));
+    } else if (followUp) messages = [...messages, { role: 'user', content: asked }];
+    else messages = video ? videoMessages(task, video, languageName(language), asked) : startMessages(task, page!, language, asked);
+    const pieces =
+      task === 'compare' ? [] : video && (video.parts.length > 1 || task === 'translate')
+        ? askVideo({
+            video,
+            task,
+            question: asked,
+            language,
+            earlier: messages.slice(2, -1),
+            byLine: !isRemote(model),
+            ask: (what, maxTokens, schema) => ask(model, what, { signal, maxTokens, schema }),
+            progress: (message) => ((text ? status : answer).textContent = message),
+          })
+        : ask(model, fitHistory(messages), { signal });
+    for await (const piece of pieces) {
       const atEnd = answers.scrollHeight - answers.scrollTop - answers.clientHeight < 40;
       text += piece;
       answer.classList.remove('waiting');
-      answer.textContent = plain(text);
+      show(answer, text);
       if (atEnd) answers.scrollTop = answers.scrollHeight;
     }
     if (!text.trim()) throw new Error('The model gave no answer. Try again, or choose another model below.');
   } catch (err) {
-    if (!mine.signal.aborted) {
+    const stopped = mine.signal.aborted;
+    // What was asked at the same time has nobody left to answer to.
+    mine.abort();
+    if (!stopped) {
       answer.className = 'answer error';
       answer.textContent = err instanceof TypeError ? 'Lost the connection to Ollama. Check that it’s running, then try again.' : String(err instanceof Error ? err.message : err);
       const again = el('button', 'button', 'Try Again') as HTMLButtonElement;
@@ -117,24 +187,38 @@ async function run(task: AiTask, asked = '') {
       });
       const actions = el('div', 'actions');
       actions.append(again);
+      if (err instanceof NoCaptions && err.description) {
+        const instead = el('button', 'button', 'Use Its Description') as HTMLButtonElement;
+        instead.addEventListener('click', () => {
+          described = videoId(page?.url ?? '');
+          description = err.description;
+          messages = [];
+          void run(task, asked);
+        });
+        actions.append(instead);
+      }
       answers.append(actions);
       if (err instanceof NoModel) models = undefined;
       text = '';
     } else if (!text) answer.textContent = 'Stopped.';
   }
+  status.remove();
   // A newer request took over and has its own answer on screen.
   if (running !== mine) return;
   running = undefined;
   setRunning(false);
   if (text.trim()) {
     messages.push({ role: 'assistant', content: text });
-    const copy = el('button', 'button', 'Copy') as HTMLButtonElement;
-    copy.addEventListener('click', async () => {
-      await navigator.clipboard.writeText(plain(text));
-      copy.textContent = 'Copied';
-    });
+    const checked = video ? checkTimes(plain(text), video.times) : plain(text);
     const actions = el('div', 'actions');
-    actions.append(copy);
+    for (const [label, copied] of tsv ? [['Copy as Markdown', text], ['Copy for a Spreadsheet', tsv]] : [['Copy', checked]]) {
+      const copy = el('button', 'button', label) as HTMLButtonElement;
+      copy.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(copied);
+        copy.textContent = 'Copied';
+      });
+      actions.append(copy);
+    }
     answers.append(actions);
   } else if (messages.at(-1)?.role === 'user') messages = followUp ? messages.slice(0, -1) : [];
 }
@@ -144,7 +228,10 @@ $('stop').addEventListener('click', () => running?.abort());
 $('ask').addEventListener('submit', (e) => {
   e.preventDefault();
   const asked = question.value.trim();
-  if (!asked || running) return;
+  if (running) return;
+  // What to compare stays in the field, to change it; empty means what matters most again.
+  if (compared.length) return void run('compare', asked);
+  if (!asked) return;
   question.value = '';
   void run('ask', asked);
 });
@@ -155,7 +242,7 @@ question.addEventListener('keydown', (e) => {
   $<HTMLFormElement>('ask').requestSubmit();
 });
 onPick(modelSelect, showWhere);
-// Back in front: models may have been added, or another one chosen in another window.
+// Back from Settings, where a key may have been added or removed, or another model chosen.
 window.addEventListener('focus', () => void (!running && loadModels().catch(() => undefined)));
 languageSelect.addEventListener('change', () => remember('language', languageSelect.value));
 
@@ -170,8 +257,19 @@ function start() {
   const task = asked.get('do') as AiTask;
   running?.abort();
   tabId = Number(asked.get('tab')) || undefined;
+  compared = (asked.get('tabs') ?? '').split(',').map(Number).filter(Boolean).slice(0, MAX_PAGES);
   messages = [];
   answers.replaceChildren();
+  $('tasks').hidden = compared.length > 0;
+  $('send').textContent = compared.length ? 'Compare' : 'Ask';
+  question.placeholder = question.ariaLabel = compared.length ? 'What to compare, for example: price, delivery, warranty' : 'Ask about this page';
+  if (compared.length) {
+    page = video = undefined;
+    question.value = '';
+    $('page-title').textContent = `Comparing ${compared.length} tabs`;
+    $('page-detail').textContent = 'What a page doesn’t say is left as “Not stated”';
+    return void run('compare');
+  }
   if (AI_TASKS.includes(task) && task !== 'ask') return void run(task);
   for (const b of taskButtons) b.classList.remove('on');
   question.focus();

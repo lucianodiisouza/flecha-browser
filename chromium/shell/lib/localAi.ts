@@ -125,6 +125,10 @@ export async function* readAnswer(chunks: AsyncIterable<Uint8Array>): AsyncGener
   if (last) yield last;
 }
 
+/** Gives up waiting when stopped: a page that hangs never answers. */
+export const orStop = <T>(work: Promise<T>, signal: AbortSignal) =>
+  Promise.race([work, new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))]);
+
 /** Models still slip in some Markdown; the window shows plain text. */
 export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6} /gm, '').replace(/^[*•] /gm, '- ');
 
