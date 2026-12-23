@@ -1291,7 +1291,7 @@ function closePalette() {
 type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
 
 /** Commands the bar can run, found by typing any word of their label or keywords. */
-const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; run: () => void }> = [
+const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; when?: () => boolean; run: () => void }> = [
   { label: 'New Space', keywords: 'space create add', icon: 'space', shortcut: 'newSpace', run: () => api.newSpace() },
   { label: 'Edit Space', keywords: 'space rename emoji colour color icon', icon: 'space', run: () => state && openSpaceEditor(state.activeSpaceId) },
   { label: 'New Flechinha Window', keywords: 'flechinha little mini small window quick lookup', icon: 'miniWindow', shortcut: 'newFlechinha', run: () => api.newFlechinha() },
@@ -1314,6 +1314,13 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     icon: 'import',
     run: () => api.importMenu(),
   },
+  { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', shortcut: 'summarizePage', run: () => api.openAi('summarize') },
+  { label: 'Ask About Page', keywords: 'ai local model ollama question chat demander poser page selection', icon: 'sparkle', run: () => api.openAi('ask') },
+  { label: 'Translate Page Text', keywords: 'ai local model ollama translation traduire traduction language selection', icon: 'sparkle', run: () => api.openAi('translate') },
+  { label: 'Explain Page', keywords: 'ai local model ollama explain simple expliquer selection', icon: 'sparkle', run: () => api.openAi('explain') },
+  { label: 'Find To-Dos on Page', keywords: 'ai local model ollama todos tasks dates deadlines tâches échéances', icon: 'sparkle', run: () => api.openAi('todos') },
+  { label: 'Tidy Tabs with AI', keywords: 'ai local model ollama tidy group organize sort folders today ranger trier grouper onglets dossiers', icon: 'sparkle', run: () => api.tidyTabs() },
+  { label: 'Undo Tidy Tabs', keywords: 'ai tidy undo revert restore back folders today annuler défaire ranger onglets dossiers', icon: 'sparkle', when: () => !!state?.canUndoTidy, run: () => api.undoTidyTabs() },
   { label: 'Open Boosts', keywords: 'boosts folder scripts css', icon: 'zap', run: () => api.openBoostsFolder() },
   { label: 'Reveal Tab in Sidebar', keywords: 'reveal find show tab sidebar where', icon: 'sidebar', run: () => api.revealTab() },
   {
@@ -1336,6 +1343,7 @@ function matchingActions(q: string) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length || q.length < 2) return [];
   return ACTIONS.filter((a) => {
+    if (a.when && !a.when()) return false;
     const haystack = `${a.label} ${a.keywords}`.toLowerCase().split(/\s+/);
     return words.every((w) => haystack.some((h) => h.startsWith(w)));
   });

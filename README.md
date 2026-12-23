@@ -71,6 +71,8 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Environments: group a project's origins (local, staging, production) in Settings; ⌥⌘E moves the page to the next one with the same path, and the address bar shows a LOCAL, STAGING or PROD badge
 - Chromium's DevTools (⌥⌘I), View source (⌥⌘U), zoom and Find in page
 - Coding agents (MCP): Settings, Coding agents turns on a local MCP server (127.0.0.1, token required) so Claude Code, Cursor and others can list tabs, read pages and console logs, take screenshots, click, type, run JavaScript, and list or install extensions from the Chrome Web Store (an extension that asks for broad permissions still waits for you to confirm it). It needs the native host (see Install)
+- AI: from the command bar, summarize, explain or translate the page (or what's selected on it), list what it asks you to do, or ask it questions. ⌥⌘S summarizes the page (in a Flechinha or a Peek too), and the page's right-click menu has the same for the page or a selection. A model on your own computer answers, through [Ollama](https://ollama.com), so the page isn't sent anywhere; Flecha picks an installed model, or you choose one in the window
+- Tidy Tabs with AI, in the command bar: the same model sorts the Space's Today tabs into folders by topic, from their titles and sites alone. You see the folders first, rename them or take tabs out, and Undo Tidy Tabs puts everything back until you quit
 
 **Privacy and the rest of the browser**
 

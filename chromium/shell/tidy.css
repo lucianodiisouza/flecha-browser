@@ -1,0 +1,82 @@
+/* Tidy Tabs: the folders the model proposes. The window itself is ai.css's. */
+
+header,
+footer {
+  user-select: none;
+}
+
+/* Whole sentences here, not a page's address. */
+#status {
+  white-space: normal;
+}
+
+.group,
+.rest {
+  margin: 0 0 var(--space-5);
+}
+
+.group input[type='text'] {
+  width: 100%;
+  padding: 5px 9px;
+  font: 600 var(--text-md) var(--font);
+  color: inherit;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.group.off input[type='text'],
+.group.off .tab {
+  opacity: 0.5;
+}
+
+.group .hint {
+  display: none;
+  margin-top: 6px;
+}
+
+.group.off .hint {
+  display: block;
+}
+
+.rest h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px 9px;
+}
+
+.group .tab:first-of-type {
+  margin-top: 6px;
+}
+
+.tab input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--selection);
+}
+
+.tab span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab small {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+footer {
+  justify-content: flex-end;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--surface-line);
+}

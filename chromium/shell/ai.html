@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:11434; font-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'" />
+    <title>AI</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="ai.css" />
+  </head>
+  <body>
+    <header>
+      <strong id="page-title">AI</strong>
+      <small id="page-detail"></small>
+      <div id="tasks" role="toolbar" aria-label="What to do with the page">
+        <button class="task" data-task="summarize">Summarize</button>
+        <button class="task" data-task="explain">Explain</button>
+        <button class="task" data-task="todos">To-dos</button>
+        <button class="task" data-task="translate">Translate</button>
+      </div>
+    </header>
+    <main id="answers" aria-live="polite"></main>
+    <form id="ask">
+      <textarea id="question" rows="1" placeholder="Ask about this page" aria-label="Ask about this page"></textarea>
+      <button id="send" class="button primary" type="submit">Ask</button>
+      <button id="stop" class="button" type="button" hidden>Stop</button>
+    </form>
+    <footer>
+      <select id="model" aria-label="Model"></select>
+      <select id="language" aria-label="Answer in"></select>
+      <small id="where"></small>
+    </footer>
+    <script type="module" src="aiPage.js"></script>
+  </body>
+</html>
