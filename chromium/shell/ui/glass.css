@@ -70,7 +70,7 @@
   --surface: oklch(from var(--glass-tint) 0.985 calc(c * 0.3) h);
   --surface-2: oklch(from var(--glass-tint) 0.955 calc(c * 0.6) h);
   --surface-line: rgb(from var(--glass-shade) r g b / 0.16);
-  --selection: oklch(from var(--glass-tint) 0.49 clamp(0.03, c * 3.2, 0.15) h);
+  --selection: oklch(from var(--glass-tint) 0.47 clamp(0.03, c * 3.2, 0.15) h);
   --green: #14713f;
   --amber: #935700;
   --red: #bd2c2c;
@@ -104,15 +104,16 @@
   --text-3: oklch(from var(--glass-tint) 0.89 min(c, 0.035) h);
   --fill-subtle: rgb(255 255 255 / 0.07);
   --fill-hover: rgb(255 255 255 / 0.1);
-  --fill-active: rgb(255 255 255 / 0.18);
+  --fill-active: rgb(255 255 255 / 0.14);
   --line: rgb(255 255 255 / 0.14);
   --surface: oklch(from var(--glass-tint) 0.25 calc(c * 0.8) h);
   --surface-2: oklch(from var(--glass-tint) 0.31 calc(c * 0.8) h);
   --surface-line: rgb(255 255 255 / 0.13);
-  --selection: oklch(from var(--glass-tint) 0.54 clamp(0.03, c * 2, 0.15) h);
+  --selection: oklch(from var(--glass-tint) 0.5 clamp(0.03, c * 2, 0.15) h);
+  --blue: oklch(from var(--glass-tint) 0.8 clamp(0.03, c * 1.8, 0.11) h);
   --green: #55d08d;
   --amber: #f0b04a;
-  --red: #ff8f88;
+  --red: #ffa49e;
   --agent: #bcb1ff;
 
   --pane-bg: oklch(from var(--glass-tint) 0.27 calc(c * 0.8) h);
@@ -240,11 +241,11 @@
 }
 
 [data-glass] .item.selected .sub {
-  color: rgb(255 255 255 / 0.88);
+  color: rgb(255 255 255 / 0.94);
 }
 
-[data-glass] .item.selected .item-icon {
-  background: rgb(255 255 255 / 0.18);
+[data-glass] .item.selected :is(.item-icon, .enter) {
+  background: rgb(255 255 255 / 0.1);
 }
 
 /* Smoked glass for the short notes. */
@@ -271,6 +272,20 @@
 
 [data-glass] .switch:not(:checked) {
   background: color-mix(in srgb, var(--text-3) 45%, transparent);
+}
+
+/* A site's or a Space's initial, in white or ink, on a colour of any hue. */
+[data-glass] :is(.favicon, .tm-favicon).letter {
+  background: oklch(0.48 0.1 calc(var(--hue, 210) * 1deg));
+}
+
+[data-glass] .tm-space-badge {
+  color: oklch(from var(--space) clamp(0.2, (0.6 - l) * 1000, 0.96) 0.02 h);
+}
+
+[data-glass] .tm-tag.text {
+  background: color-mix(in srgb, var(--selection) 24%, transparent);
+  color: var(--text);
 }
 
 [data-glass][data-ground='dark'] :is(.env-badge, .error-badge, .tone) {
