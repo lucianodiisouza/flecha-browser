@@ -1,6 +1,7 @@
 /**
  * Settings › Passwords: Chromium's own password manager and autofill, which Flecha keeps, and
- * Apple Passwords (the iCloud Passwords extension), which fills what's saved on the Mac and iPhone.
+ * Apple Passwords, which fills what's saved on the Mac and iPhone: macOS's AutoFill menu, or the
+ * iCloud Passwords extension where it can connect.
  * The switches are Chromium's settings (chrome.privacy.services), so they're read back each time.
  */
 import type { AutofillSetting, PasswordsView } from '../shared/types';
@@ -10,7 +11,8 @@ import type { AutofillSetting, PasswordsView } from '../shared/types';
  * that helper has a launch constraint: it only runs for the browsers on Apple's list (by bundle id
  * and team) and those signed with com.apple.developer.web-browser.public-key-credential. Flecha is
  * neither yet, so macOS stops the helper ("Launch Constraint Violation") and the extension can't
- * connect. The pane says so instead of offering it; once Flecha has the entitlement, offer it again.
+ * connect. There the pane points to macOS's own AutoFill menu; once Flecha has the entitlement, offer
+ * the extension again.
  */
 export const ICLOUD_PASSWORDS = 'pejdijmoenmkgeppbflobdenhhabjlaj';
 export const ICLOUD_PASSWORDS_PAGE = `https://chromewebstore.google.com/detail/${ICLOUD_PASSWORDS}`;

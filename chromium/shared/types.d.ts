@@ -481,6 +481,8 @@ export interface SettingsApi {
   setAutofill(key: AutofillSetting, on: boolean): Promise<PasswordsView>;
   /** Chromium's password manager in a tab: saved passwords and passkeys, or its import. */
   openPasswords(page: 'passwords' | 'import'): Promise<void>;
+  /** The Passwords app, on macOS. */
+  openApplePasswords(): Promise<void>;
   /** The iCloud Passwords extension's Web Store page, in a tab. */
   installICloudPasswords(): Promise<void>;
   /** Bitwarden's Web Store page, in a tab. */
@@ -582,6 +584,8 @@ export interface FlechaApi {
   onDrmSite(cb: (info: { site: string; url: string }) => void): void;
   /** Opens a page in Safari, or copies its link where Flecha can't. */
   openInSafari(url: string): void;
+  /** The cursor is in the page's field: macOS's own menu fills it from Apple Passwords. */
+  onApplePasswords(cb: () => void): void;
   /** Tabs ⌘- or ⇧-clicked in the sidebar, in sidebar order; ⌘⇧C and ⌥⌘C copy all of them. */
   setTabSelection(tabIds: string[]): void;
   /** A folder at the end of the active Space's pinned tabs. */
@@ -593,6 +597,8 @@ export interface FlechaApi {
   setSpaceIsolated(spaceId: string, isolated: boolean): void;
   deleteSpace(spaceId: string): void;
   tabMenu(tabId: string): void;
+  /** Right-clicking the key in the address bar. */
+  passwordMenu(): void;
   spaceMenu(spaceId: string): void;
   folderMenu(folderId: string): void;
   /** Moves a folder within the active Space's pinned tabs: into `folderId`, before `beforeId` (a tab or folder). */
@@ -661,6 +667,10 @@ export interface FlechaApi {
   exportSpaces(): void;
   /** Opens Chromium's list of the site's accounts, on the page's sign-in field. */
   fillPassword(): void;
+  /** Puts the cursor in the page's sign-in field and says how macOS fills it from Apple Passwords. */
+  applePasswords(): void;
+  /** The Passwords app. */
+  openApplePasswords(): void;
   /** Types a new strong password in the page's new password fields. */
   suggestPassword(): void;
   /** Types the one-time code found in what you copied, in the page's field for it. */

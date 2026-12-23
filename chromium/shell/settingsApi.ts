@@ -82,6 +82,7 @@ const api: SettingsApi = {
   passwords: () => invoke<PasswordsView>('settings:passwords'),
   setAutofill: (key, on) => invoke<PasswordsView>('settings:set-autofill', key, on),
   openPasswords: (page) => invoke('settings:open-passwords', page).then(() => undefined),
+  openApplePasswords: () => invoke('openApplePasswords').then(() => undefined),
   installICloudPasswords: () => invoke('settings:install-icloud-passwords').then(() => undefined),
   getPasswordManager: () => invoke('settings:get-password-manager').then(() => undefined),
   onPane: (cb) => {

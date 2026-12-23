@@ -296,6 +296,7 @@ function renderUrlbar(s: UiState, active: TabInfo | undefined) {
   // A sign-in or sign-up form on the page brings the key.
   const signIn = active && s.signIn[active.id];
   $('btn-password').hidden = !signIn;
+  if (!signIn || active.id !== appleNoticeTab) appleNotice.hidden = true;
   $('btn-password').dataset.tip = signIn ? KEY_TIPS[signIn] : '';
   $('urlbar-env').replaceChildren(
     ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: `${s.environment.name} · ${s.shortcuts.nextEnvironment} to switch` }, s.environment.label)] : []),
@@ -1019,6 +1020,10 @@ $('btn-password').onclick = () => {
   else if (kind === 'new') api.suggestPassword();
   else api.fillPassword();
 };
+$('btn-password').oncontextmenu = (e) => {
+  e.preventDefault();
+  api.passwordMenu();
+};
 $('btn-copy-link').onclick = () => {
   const tab = activeTab();
   if (tab) api.copyText(tab.url);
@@ -1164,6 +1169,21 @@ $('drm-dismiss').onclick = () => ($('drm-notice').hidden = true);
 $('drm-safari').onclick = () => {
   $('drm-notice').hidden = true;
   api.openInSafari(drmUrl);
+};
+
+// ---- Apple Passwords ----------------------------------------------------------------------
+
+/** Until you're done with it: another page, or the page once filled. */
+const appleNotice = $('apple-notice');
+let appleNoticeTab: string | undefined;
+api.onApplePasswords(() => {
+  appleNoticeTab = activeTab()?.id;
+  appleNotice.hidden = false;
+});
+$('apple-dismiss').onclick = () => (appleNotice.hidden = true);
+$('apple-open').onclick = () => {
+  appleNotice.hidden = true;
+  api.openApplePasswords();
 };
 
 // ---- Space editor -------------------------------------------------------------------
@@ -1340,6 +1360,12 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Fill Password', keywords: 'fill password sign in log in login autofill account key', icon: 'key', run: () => api.fillPassword() },
   { label: 'Suggest a Strong Password', keywords: 'suggest strong password generate new random sign up key', icon: 'key', run: () => api.suggestPassword() },
   { label: 'Paste One-Time Code', keywords: 'paste one-time code otp sms verification two-factor 2fa copied key', icon: 'key', run: () => api.pasteCode() },
+  ...(IS_MAC
+    ? ([
+        { label: 'Fill from Apple Passwords', keywords: 'fill apple passwords icloud keychain autofill sign in touch id key', icon: 'key', run: () => api.applePasswords() },
+        { label: 'Open Apple Passwords', keywords: 'open apple passwords app icloud keychain codes', icon: 'key', run: () => api.openApplePasswords() },
+      ] as const)
+    : []),
   { label: 'Passwords for This Site', keywords: 'passwords site saved accounts logins manage show edit key', icon: 'key', run: () => api.sitePasswords() },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },

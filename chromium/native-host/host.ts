@@ -95,6 +95,11 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Full Disk Access is only on macOS'));
       execFile('open', [FULL_DISK_ACCESS_PANE], (err) => (err ? reject(err) : resolve()));
     }),
+  openApplePasswords: () =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin') return reject(new Error('Apple Passwords is only on macOS'));
+      execFile('open', ['-b', 'com.apple.Passwords'], (err) => (err ? reject(err) : resolve()));
+    }),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {

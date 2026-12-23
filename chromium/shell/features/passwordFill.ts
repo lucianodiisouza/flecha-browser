@@ -9,8 +9,9 @@
  * Which pages have such fields comes from the content script signInFields.ts, by tab and frame.
  */
 import type { SignInKind } from '../../shared/types';
-import { broadcast, flashIn } from '../hub';
+import { broadcast, flashIn, sendToWindow } from '../hub';
 import { incognito, sessionKey } from '../incognito';
+import { IS_MAC } from '../lib/shortcuts';
 import { passwordSite } from '../lib/signInForms';
 import { strongPassword, type PasswordRules } from '../lib/strongPassword';
 import { hold, release, send } from './debuggee';
@@ -105,10 +106,10 @@ const ask = <T>(tabId: number, frameId: number, message: object) => chrome.tabs.
 const WANTED: Record<SignInKind, keyof Fields> = { fill: 'fill', new: 'newPassword', code: 'code' };
 
 /** Puts the cursor in the page's field, and says in which frame. The sidebar has the keys after a click on it. */
-async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame?: number) {
+async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame?: number, next = false) {
   await chrome.flechaPrivate?.focus?.('page', tab.windowId).catch(() => undefined);
   for (const frameId of await framesOf(tab.id!, WANTED[field], frame)) {
-    const focused = await ask<Focused>(tab.id!, frameId, { flecha: 'sign-in-focus', field });
+    const focused = await ask<Focused>(tab.id!, frameId, { flecha: 'sign-in-focus', field, next });
     if (focused?.ok) return { ...focused, frameId };
   }
   return undefined;
@@ -134,10 +135,27 @@ export async function fillPassword(tabId: number | undefined, frame?: number) {
   try {
     await openList(tab.id, at.point);
     // Only Chromium knows if there was anything to list, so this asks; in incognito it never fills by itself.
-    if (at.empty && !incognito) flashIn(tab.windowId, 'Nothing listed? None saved yet');
+    if (at.empty && !incognito) {
+      flashIn(tab.windowId, 'Nothing listed? None saved yet');
+      if (IS_MAC) sendToWindow(tab.windowId, 'apple-passwords');
+    }
   } finally {
     await release(tab.id, HOLDER);
   }
+}
+
+/**
+ * Apple's passwords, through macOS's own AutoFill: AppKit adds Edit › AutoFill › Passwords… to
+ * every app, and knows Chromium's password fields (it reads the page view's textInputType). It
+ * asks for Touch ID, and Flecha only gets the account you pick. An extension can't open that
+ * menu, so this puts the cursor in the field and says where to go.
+ */
+export async function applePasswords(tabId: number | undefined) {
+  const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
+  if (!tab?.id) return;
+  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', undefined, true));
+  if (at) sendToWindow(tab.windowId, 'apple-passwords');
+  else flashIn(tab.windowId, 'No password field here');
 }
 
 /** Types in the page's fields of one kind: `textFor` gives each field's text, from the first one's answer. */

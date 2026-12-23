@@ -621,6 +621,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
     openInSafari: (url: string) => call('openInSafari', url),
     /** System Settings at Full Disk Access, for Safari's import. */
     openFullDiskAccess: () => call('openFullDiskAccess'),
+    /** The Passwords app. */
+    openApplePasswords: () => call('openApplePasswords'),
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */
     agentActivity(): UiState['agent'] {
       return (

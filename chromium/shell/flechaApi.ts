@@ -142,6 +142,7 @@ const api: FlechaApi = {
   setLocalServersCollapsed: cmd('setLocalServersCollapsed'),
   setTabSelection: cmd('setTabSelection'),
   onDrmSite: (cb) => on('drm-site', cb),
+  onApplePasswords: (cb) => on('apple-passwords', cb),
   openInSafari: cmd('openInSafari'),
   newFolder: cmd('newFolder'),
   moveToNewFolder: cmd('moveToNewFolder'),
@@ -151,6 +152,7 @@ const api: FlechaApi = {
   deleteSpace: (id) => void confirmDeleteSpace(id),
   // Electron pops native menus; the page draws them, from items the background builds.
   tabMenu: (id) => void showMenu('tabMenu', id),
+  passwordMenu: () => void showMenu('passwordMenu', ''),
   spaceMenu: (id) => void showMenu('spaceMenu', id),
   folderMenu: (id) => void showMenu('folderMenu', id),
   moveFolder: cmd('moveFolder'),
@@ -235,6 +237,8 @@ const api: FlechaApi = {
   fillPassword: cmd('fillPassword'),
   suggestPassword: cmd('suggestPassword'),
   pasteCode: () => void pasteCode(cmd('flash')),
+  applePasswords: cmd('applePasswords'),
+  openApplePasswords: cmd('openApplePasswords'),
   sitePasswords: cmd('sitePasswords'),
 };
 

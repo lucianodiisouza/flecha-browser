@@ -8,7 +8,7 @@
  */
 import { Store, findFolder, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
 import { isBrowserPage, resolveInput, searchEngine } from './lib/url';
-import { shortcutHints, type ShortcutId } from './lib/shortcuts';
+import { IS_MAC, shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
@@ -1201,6 +1201,17 @@ async function start() {
     return out.slice(0, 40);
   }
 
+  /** Right-clicking the key: the other places a password can come from. */
+  function passwordMenu(): MenuEntry<MenuRun>[] {
+    return [
+      { label: 'Fill Password', run: does('fillPassword') },
+      ...(IS_MAC ? [{ label: 'Fill from Apple Passwords', run: does('applePasswords') }, { label: 'Open Apple Passwords', run: does('openApplePasswords') }] : []),
+      SEPARATOR,
+      { label: 'Suggest a Strong Password', run: does('suggestPassword') },
+      { label: 'Passwords for This Site', run: does('sitePasswords') },
+    ];
+  }
+
   function folderMenu(folderId: string): MenuEntry<MenuRun>[] | undefined {
     if (incognito) return undefined;
     const space = store.activeSpaceOf(here().view);
@@ -1289,6 +1300,7 @@ async function start() {
       if (folderId) store.moveTab(view, String(tabId), { zone: 'pinned', folderId });
     }),
     tabMenu: (id: string) => tabMenu(String(id)),
+    passwordMenu: () => passwordMenu(),
     spaceMenu: (id: string) => spaceMenu(String(id)),
     folderMenu: (id: string) => folderMenu(String(id)),
     moveFolder: spacesOnly((id: string, to: { folderId?: string; beforeId?: string }) =>
@@ -1394,6 +1406,11 @@ async function start() {
     closeTabs: (id: string, which: string) => void unload(store.closeTodayTabs(id, which === 'others' ? 'others' : 'below')),
     updateSpace: (id: string, patch: { name?: string; emoji?: string; color?: string }) => store.updateSpace(id, patch ?? {}),
     setPinnedCollapsed: (id: string, collapsed: boolean) => store.setPinnedCollapsed(String(id), !!collapsed),
+    openApplePasswords: () => {
+      const win = here();
+      const opening = nativeHost?.openApplePasswords() ?? Promise.reject(new Error('no native host'));
+      opening.catch(() => flash(win, 'The Passwords app didn’t open'));
+    },
     openInSafari: (url: string) => {
       const open = nativeHost?.openInSafari(String(url));
       // No helper (incognito, or it isn't installed): the link, to paste into another browser.

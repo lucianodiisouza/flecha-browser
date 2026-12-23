@@ -19,7 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
-import { fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
+import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
 import { showPasswordMenu } from './features/passwordMenu';
 
 export interface FeaturesContext {
@@ -123,6 +123,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     // A Flechinha's toolbar names its page; elsewhere it's the active tab.
     fillPassword: (tabId?: number) => fillPassword(tabId ?? ctx.activeChromeTabId()),
     suggestPassword: (tabId?: number) => suggestPassword(tabId ?? ctx.activeChromeTabId()),
+    applePasswords: () => applePasswords(ctx.activeChromeTabId()),
     fillCode: (code: string, tabId?: number) => fillCode(tabId ?? ctx.activeChromeTabId(), String(code)),
     peekPromoted: (windowId?: number) => peekPromoted(windowId),
     sitePasswords: () => ctx.openTab(sitePasswordsPage(store.activeTabOf(ctx.view())?.url)),

@@ -327,7 +327,22 @@
             <button id="openPasswords" class="button" type="button">Open</button>
           </div>
         </div>
-        <h2 class="section-title">Passwords from Chrome</h2>
+        <div id="applePasswords" hidden>
+          <h2 class="section-title">Apple Passwords</h2>
+          <div class="card">
+            <div class="row">
+              <div class="row-text">
+                <strong>Fill from Apple Passwords</strong>
+                <small>Click a site's username or password field, then choose Edit › AutoFill › Passwords… in the menu bar. macOS asks for Touch ID and fills in the account you pick. Right-clicking the key in the address bar puts the cursor in the right field for you.</small>
+              </div>
+              <button class="button open-apple-passwords" type="button">Open Passwords</button>
+            </div>
+          </div>
+          <p class="footnote">
+            macOS does this in every app, and Flecha only gets the account you pick. Listing them under the field by themselves, saving new ones there and iCloud passkeys all wait for Apple to approve Flecha as a browser.
+          </p>
+        </div>
+        <h2 class="section-title">Bring Your Passwords Over</h2>
         <div class="card">
           <div class="row">
             <div class="row-text">
@@ -335,6 +350,13 @@
               <small>Paste this address in Chrome, then choose Download file under Export passwords. Arc has the same page. In Safari: File › Export Browsing Data to File › Passwords.</small>
             </div>
             <button id="copyExportPage" class="button" type="button">Copy Address</button>
+          </div>
+          <div id="appleExport" class="row" hidden>
+            <div class="row-text">
+              <strong>Or from Apple Passwords</strong>
+              <small>In the Passwords app, choose File › Export All Passwords to File. Passkeys and Wi-Fi passwords stay there.</small>
+            </div>
+            <button class="button open-apple-passwords" type="button">Open Passwords</button>
           </div>
           <div class="row">
             <div class="row-text">
@@ -352,7 +374,7 @@
           </div>
         </div>
         <p class="footnote">
-          This copies them once. Google keeps Chrome's password sync to Chrome, so a password saved in one browser later isn't in the other.
+          This copies them once: a password you save or change later in one place isn't in the other.
         </p>
         <h2 class="section-title">The Same Passwords Everywhere</h2>
         <div class="card">
@@ -363,7 +385,7 @@
             </div>
             <button id="getPasswordManager" class="button" type="button">Get</button>
           </div>
-          <div class="row">
+          <div id="iCloudPasswords" class="row">
             <div class="row-text">
               <strong>Apple Passwords</strong>
               <small id="iCloudPasswordsStatus">Fills the passwords and codes saved in iCloud, the ones your iPhone uses, and saves new ones there.</small>

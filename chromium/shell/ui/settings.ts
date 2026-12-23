@@ -675,14 +675,15 @@ function renderPasswords(view: PasswordsView) {
     input.checked = !!view[key];
     input.disabled = view.locked.includes(key);
   }
-  // macOS starts Apple's helper only for browsers Apple has approved, and stops it for any other (passwords.ts).
-  iCloudButton.hidden = view.iCloudPasswords || IS_MAC;
-  iCloudStatus.textContent = IS_MAC
-    ? 'Not in Flecha yet: macOS only opens the Passwords app to browsers Apple has approved, so the iCloud Passwords extension can’t connect here.'
-    : view.iCloudPasswords
-      ? 'Installed. Click its key in the toolbar once to link it to iCloud with the code it shows.'
-      : iCloudAbout;
+  iCloudButton.hidden = view.iCloudPasswords;
+  iCloudStatus.textContent = view.iCloudPasswords ? 'Installed. Click its key in the toolbar once to link it to iCloud with the code it shows.' : iCloudAbout;
 }
+
+// macOS starts Apple's helper only for browsers Apple has approved, and stops it for any other (passwords.ts):
+// there, its own AutoFill menu fills these passwords instead of the extension.
+document.getElementById('iCloudPasswords')!.hidden = IS_MAC;
+for (const id of ['applePasswords', 'appleExport']) document.getElementById(id)!.hidden = !IS_MAC;
+for (const button of document.querySelectorAll('.open-apple-passwords')) button.addEventListener('click', () => api.openApplePasswords());
 
 const refreshPasswords = () => api.passwords().then(renderPasswords, () => undefined);
 for (const input of autofillSwitches) {
