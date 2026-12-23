@@ -250,6 +250,8 @@ export interface UiState extends BrowserState {
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
+  /** Tidy Tabs made folders in the active Space this session, and can still take them back. */
+  canUndoTidy: boolean;
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
   faviconHosts: string[];
   /**
@@ -398,6 +400,17 @@ export interface TabsView {
   tabs: Record<string, Pick<TabInfo, 'id' | 'url' | 'title' | 'customTitle' | 'favicon' | 'homeUrl'> & { open: boolean }>;
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
   faviconHosts: string[];
+}
+
+/** What Tidy Tabs did, for `Store.untidyToday` to put back. */
+export interface TidyUndo {
+  spaceId: string;
+  /** The Space's Today tabs before, in order. */
+  today: string[];
+  /** The folders it made. */
+  folders: string[];
+  /** The Pinned section was folded away; it opens to show the folders. */
+  pinnedCollapsed?: boolean;
 }
 
 /** Where a folder can go: the pinned tabs of a Space, optionally inside another folder. */
@@ -593,6 +606,10 @@ export interface FlechaApi {
   editBoost(kind: 'script' | 'styles'): void;
   /** The AI window on the page in front (a model on this computer, through Ollama). */
   openAi(task: 'summarize' | 'explain' | 'todos' | 'translate' | 'ask'): void;
+  /** Has a model group the active Space's Today tabs into folders, in a window that shows them first (tidy.html). */
+  tidyTabs(): void;
+  /** Puts the active Space's tabs back where they were before Tidy Tabs. */
+  undoTidyTabs(): void;
   openBoostsFolder(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */

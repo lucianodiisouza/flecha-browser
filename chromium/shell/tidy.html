@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:11434; font-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'" />
+    <title>Tidy Tabs</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="ai.css" />
+    <link rel="stylesheet" href="tidy.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Tidy Tabs</strong>
+      <small id="status" role="status"></small>
+    </header>
+    <main id="proposal"></main>
+    <footer id="buttons">
+      <small id="note">The model only sees the titles and sites of your Today tabs.</small>
+      <button id="cancel" class="button">Cancel</button>
+      <button id="undo" class="button" hidden>Undo</button>
+      <button id="apply" class="button primary" hidden>Apply</button>
+      <button id="again" class="button primary" hidden>Try Again</button>
+      <button id="done" class="button primary" hidden>Done</button>
+    </footer>
+    <script type="module" src="tidyPage.js"></script>
+  </body>
+</html>
