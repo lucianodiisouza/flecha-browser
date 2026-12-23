@@ -37,20 +37,16 @@ export function registerDrmSites(ctx: DrmContext) {
   /** Tabs being sent to Safari: their page can still move on meanwhile, which isn't another request. */
   const leaving = new Set<number>();
 
+  /** Whether these sites go to Safari now. Not from incognito: Safari would keep what such a window is meant to forget. */
+  const sends = () => IS_MAC && !!store.state.openDrmInSafari && !ctx.incognito && Date.now() - startedAt > STARTING;
+
   const seen = async (tabId: number, url: string, committed: boolean) => {
     const site = drmSite(url, store.state.drmHosts);
     if (!site || leaving.has(tabId)) return;
     const tab = await chrome.tabs.get(tabId).catch(() => undefined);
     if (!tab || leaving.has(tabId)) return;
     const flechaId = ctx.flechaTabId(tabId);
-    const sends =
-      IS_MAC &&
-      store.state.openDrmInSafari &&
-      // Safari would keep what an incognito window is meant to forget.
-      !ctx.incognito &&
-      Date.now() - startedAt > STARTING &&
-      !(flechaId && flechaId === ctx.agentTabId());
-    if (sends) {
+    if (sends() && !(flechaId && flechaId === ctx.agentTabId())) {
       leaving.add(tabId);
       try {
         const opened = ctx.openInSafari(url);
@@ -94,12 +90,28 @@ export function registerDrmSites(ctx: DrmContext) {
 
   async function close(tab: chrome.tabs.Tab, flechaId: string | undefined) {
     if (flechaId) return ctx.close(flechaId, tab.active && tab.openerTabId !== undefined ? ctx.flechaTabId(tab.openerTabId) : undefined);
-    const peek = await chrome.flechaPrivate?.getPeek?.(tab.windowId).catch(() => undefined);
-    if (peek && drmSite(peek.url, store.state.drmHosts)) return void (await chrome.flechaPrivate.closePeek(tab.windowId));
     if (await isFlechinhaWindow(tab.windowId)) await chrome.tabs.remove(tab.id!).catch(() => undefined);
   }
 
   // Before it loads, so nothing of the site shows here; then once it's there, for those a redirect led to.
   chrome.webNavigation.onBeforeNavigate.addListener(({ tabId, frameId, url }) => void (frameId === 0 && seen(tabId, url, false)));
   chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => void (frameId === 0 && seen(tabId, url, true)));
+
+  // Peek's page isn't a tab, and tells where it is in an event of its own, again each time it moves.
+  const inPeek = new Map<number, string>();
+  chrome.flechaPrivate?.onPeekChanged?.addListener(async (windowId, peek) => {
+    if (!peek) return void inPeek.delete(windowId);
+    const site = drmSite(peek.url, store.state.drmHosts);
+    if (!site || !sends() || inPeek.get(windowId) === peek.url) return;
+    inPeek.set(windowId, peek.url);
+    try {
+      const opened = ctx.openInSafari(peek.url);
+      if (!opened) return;
+      await opened;
+      ctx.flash(windowId, `Opened ${site} in Safari`);
+      await chrome.flechaPrivate.closePeek(windowId);
+    } catch {
+      ctx.notice(windowId, site, peek.url);
+    }
+  });
 }
