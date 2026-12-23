@@ -643,6 +643,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       chooseFolder: () => call('chooseBackupFolder').catch(explain),
       defaultFolder: () => call('defaultBackupFolder').catch(explain),
     } satisfies BackupHost,
+    openPrivacySettings: () => call('openPrivacySettings'),
     /** The bridge's address while it runs, for Settings. */
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */

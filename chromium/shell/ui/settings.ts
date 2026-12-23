@@ -715,16 +715,18 @@ const backupFolder = document.getElementById('backupFolder')!;
 const chooseBackupFolder = document.getElementById('chooseBackupFolder') as HTMLButtonElement;
 const backupStatus = document.getElementById('backupStatus')!;
 const backUpNow = document.getElementById('backUpNow') as HTMLButtonElement;
+const backupPrivacy = document.getElementById('backupPrivacy')!;
 
 function renderBackup(backup: SettingsView['spacesBackup']) {
   spacesBackup.checked = backup.enabled;
   backupFolder.textContent = backup.folder ?? (backup.canChooseFolder ? 'No folder yet. Pick one in iCloud Drive to have the backups on your other Macs too.' : 'A folder in your Documents.');
   chooseBackupFolder.hidden = !backup.canChooseFolder;
   const last = backup.lastAt && `${dayLabel(backup.lastAt)} at ${new Date(backup.lastAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-  const failed = backup.error && `${backup.error}${backup.enabled ? ' Flecha tries again every hour.' : ''}${last ? ` Last backup: ${last}.` : ''}`;
+  const failed = backup.error && `${backup.error.message}${backup.enabled ? ' Flecha tries again every hour.' : ''}${last ? ` Last backup: ${last}.` : ''}`;
   backupStatus.textContent = backup.running ? 'Backing up…' : failed || last || 'None yet.';
   backupStatus.classList.toggle('host-error', !backup.running && !!failed);
   backUpNow.disabled = backup.running || !backup.folder;
+  backupPrivacy.hidden = !backup.error?.privacy;
 }
 
 /** Both may open the folder picker: one at a time. */
@@ -739,6 +741,7 @@ async function pickingFolder(change: Promise<SettingsView>) {
 spacesBackup.addEventListener('change', () => pickingFolder(api.set({ spacesBackupEnabled: spacesBackup.checked })));
 chooseBackupFolder.addEventListener('click', () => pickingFolder(api.chooseBackupFolder()));
 backUpNow.addEventListener('click', async () => render(await api.backUpNow()));
+document.getElementById('openPrivacySettings')!.addEventListener('click', () => api.openPrivacySettings());
 
 // ---- Archive ---------------------------------------------------------------------------
 

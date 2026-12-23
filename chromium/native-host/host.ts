@@ -18,7 +18,7 @@ import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
-import { chooseBackupFolder, defaultBackupFolder, writeBackup } from './spacesBackup';
+import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -89,9 +89,10 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
     }),
-  writeBackup: (folder: string, json: string) => writeBackup(String(folder), String(json)),
+  writeBackup: (folder: string, json: string) => saveBackup(String(folder), String(json)),
   chooseBackupFolder: () => chooseBackupFolder(),
   defaultBackupFolder: () => defaultBackupFolder(),
+  openPrivacySettings: () => openPrivacySettings(),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {

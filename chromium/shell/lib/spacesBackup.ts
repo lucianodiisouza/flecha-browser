@@ -2,12 +2,13 @@
  * The Spaces as a file: exported by hand, or backed up every day (Settings › Tabs & Spaces)
  * into a folder of the user's, which only the native host can write to (chromium/native-host/spacesBackup.ts).
  */
-import type { BrowserState } from '../../shared/types';
+import type { BackupFailure, BrowserState } from '../../shared/types';
 import type { Store } from '../../shared/store';
 
 /** What the backup needs of the native host (nativeHost.ts). */
 export interface BackupHost {
-  write(folder: string, json: string): Promise<void>;
+  /** Resolves to what went wrong, if anything did. */
+  write(folder: string, json: string): Promise<BackupFailure | undefined>;
   /** The system's folder picker; nothing when it is cancelled. */
   chooseFolder(): Promise<string | undefined>;
   defaultFolder(): Promise<string>;
@@ -50,10 +51,11 @@ export function backupDue(backup: BrowserState['spacesBackup'], now: number): bo
 export const folderLabel = (folder: string) =>
   folder.replace(/^\/Users\/[^/]+\/Library\/Mobile Documents\/com~apple~CloudDocs(?=\/|$)/, 'iCloud Drive').replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
 
-const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err)) || 'The backup failed.';
+const failure = (err: unknown): BackupFailure => ({ message: (err instanceof Error ? err.message : String(err)) || 'The backup failed.' });
 
 export class SpacesBackup {
   private running: Promise<void> | undefined;
+  private picking: Promise<boolean> | undefined;
 
   constructor(
     private store: Store,
@@ -91,7 +93,7 @@ export class SpacesBackup {
     const folder = this.store.state.spacesBackup?.folder;
     if (!folder) return;
     const at = this.now();
-    const error = await this.host.write(folder, spacesJson(this.store.state)).then(() => undefined, messageOf);
+    const error = await this.host.write(folder, spacesJson(this.store.state)).catch(failure);
     // Another folder may have been picked meanwhile: this says nothing about it.
     if (this.store.state.spacesBackup?.folder !== folder) return;
     this.store.setSpacesBackup(error ? { error } : { lastAt: at, error: undefined });
@@ -99,7 +101,9 @@ export class SpacesBackup {
 
   /** Turning it on asks for a folder if there is none yet, and makes the first backup. Cancelled, it stays off. */
   async setEnabled(enabled: boolean) {
-    if (enabled && !this.store.state.spacesBackup?.folder && !(await this.pickFolder())) return;
+    // The default folder is looked up again each time: it may have moved, and there is no other way to change it.
+    const hasFolder = this.canChooseFolder && !!this.store.state.spacesBackup?.folder;
+    if (enabled && !hasFolder && !(await this.pickFolder())) return;
     this.store.setSpacesBackup(enabled ? { enabled } : { enabled, error: undefined });
     void this.runIfDue();
   }
@@ -108,7 +112,12 @@ export class SpacesBackup {
     if (await this.pickFolder()) void this.runIfDue();
   }
 
-  private async pickFolder(): Promise<boolean> {
+  /** One picker at a time, even if Settings was reloaded while it is open. */
+  private pickFolder(): Promise<boolean> {
+    return (this.picking ??= this.askFolder().finally(() => (this.picking = undefined)));
+  }
+
+  private async askFolder(): Promise<boolean> {
     try {
       const folder = await (this.canChooseFolder ? this.host.chooseFolder() : this.host.defaultFolder());
       if (!folder) return false;
@@ -116,7 +125,7 @@ export class SpacesBackup {
       if (folder !== this.store.state.spacesBackup?.folder) this.store.setSpacesBackup({ folder, lastAt: undefined, error: undefined });
       return true;
     } catch (err) {
-      this.store.setSpacesBackup({ error: messageOf(err) });
+      this.store.setSpacesBackup({ error: failure(err) });
       return false;
     }
   }

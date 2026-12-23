@@ -221,7 +221,7 @@ export interface BrowserState {
     /** When the last backup into `folder` was made. */
     lastAt?: number;
     /** Why the last try failed; the next hour tries again. */
-    error?: string;
+    error?: BackupFailure;
   };
   /** The welcome tour has been finished (or skipped). */
   onboarded?: boolean;
@@ -379,7 +379,14 @@ export interface SettingsView {
   blockThirdPartyCookies: boolean;
   autoPictureInPicture: boolean;
   /** `folder` is for display only. */
-  spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: string };
+  spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
+}
+
+/** Why a backup of the Spaces failed, in words for Settings. */
+export interface BackupFailure {
+  message: string;
+  /** macOS refused, or may be asking the user: System Settings is where to allow it. */
+  privacy?: boolean;
 }
 
 /** The downloads folder is only changed through the folder picker, never set directly. */
@@ -498,6 +505,8 @@ export interface SettingsApi {
   chooseBackupFolder(): Promise<SettingsView>;
   /** Backs the Spaces up now; the view says how it went. */
   backUpNow(): Promise<SettingsView>;
+  /** Opens System Settings where macOS keeps which apps may use Documents and iCloud Drive. */
+  openPrivacySettings(): Promise<void>;
 }
 
 export interface InstalledExtension {

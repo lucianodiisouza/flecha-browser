@@ -35,6 +35,8 @@ export interface SettingsContext {
   reopen?(url: string): void;
   /** The daily backup of the Spaces. */
   spacesBackup?(): SpacesBackup | undefined;
+  /** System Settings › Privacy & Security › Files & Folders (macOS). */
+  openPrivacySettings?(): Promise<void>;
   /** Clears the cookies and site data of every Space that keeps its own. */
   clearIsolatedSpaces?(): Promise<void>;
 }
@@ -129,6 +131,7 @@ export function registerSettings(ctx: SettingsContext) {
       await ctx.spacesBackup?.()?.run();
       return view();
     },
+    'settings:open-privacy-settings': () => ctx.openPrivacySettings?.(),
     // TODO(chromium): needs a native folder picker.
     'settings:choose-downloads-folder': () => ({ ...view(), ...notYet('Choosing the downloads folder') }),
     'settings:make-default-browser': async () => {

@@ -1706,6 +1706,7 @@ async function start() {
     agentEndpoint: () => nativeHost?.agentEndpoint(),
     hostError: () => nativeHost?.hostError(),
     spacesBackup: () => spacesBackup,
+    openPrivacySettings: async () => nativeHost?.openPrivacySettings(),
     defaultBrowser: () => defaultBrowser,
     makeDefaultBrowser: async () => {
       await call('makeDefaultBrowser');
