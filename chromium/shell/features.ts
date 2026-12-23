@@ -6,7 +6,7 @@
  * The feature modules add their Chromium listeners as they are imported, in the background's
  * first turn, so an event that wakes the background (a page loading, a console error) isn't lost.
  */
-import type { WindowView } from '../shared/types';
+import type { SignInKind, WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
@@ -19,7 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
-import { fillPassword, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
+import { fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
 import { showPasswordMenu } from './features/passwordMenu';
 
 export interface FeaturesContext {
@@ -41,7 +41,7 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
-  signIn(): Record<string, 'fill' | 'new'>;
+  signIn(): Record<string, SignInKind>;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -120,8 +120,11 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
     toggleResponsive: () => phone.toggle(),
 
-    fillPassword: () => fillPassword(ctx.activeChromeTabId()),
-    suggestPassword: () => suggestPassword(ctx.activeChromeTabId()),
+    // A Flechinha's toolbar names its page; elsewhere it's the active tab.
+    fillPassword: (tabId?: number) => fillPassword(tabId ?? ctx.activeChromeTabId()),
+    suggestPassword: (tabId?: number) => suggestPassword(tabId ?? ctx.activeChromeTabId()),
+    fillCode: (code: string, tabId?: number) => fillCode(tabId ?? ctx.activeChromeTabId(), String(code)),
+    peekPromoted: (windowId?: number) => peekPromoted(windowId),
     sitePasswords: () => ctx.openTab(sitePasswordsPage(store.activeTabOf(ctx.view())?.url)),
 
     // The sidebar's error badge: that tab, with DevTools open.

@@ -1,9 +1,9 @@
 /**
  * Content script in every frame: tells the background whether the page has fields that sign you
- * in or take a new password (lib/signInForms.ts), for the key in the address bar, and puts the
- * cursor in one when asked. It never sends, or looks at, what is typed in them.
+ * in or take a new password or a one-time code (lib/signInForms.ts), for the key in the address
+ * bar, and puts the cursor in one when asked. It never sends what is typed in them.
  */
-import { signInFields, type FieldInfo, type SignInFields } from '../lib/signInForms';
+import { codeFields, signInFields, type FieldInfo, type SignInFields } from '../lib/signInForms';
 
 /** The page, and the shadow trees whose fields have had the cursor: a page has no list of those. */
 const roots = new Set<Document | ShadowRoot>([document]);
@@ -12,30 +12,31 @@ const typed = new Set(['password', 'text', 'email', 'tel', 'url', 'search', 'num
 const visible = (el: HTMLInputElement) =>
   el.isConnected && !el.disabled && !el.readOnly && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.offsetWidth > 1 && el.offsetHeight > 1;
 
-function read(): { inputs: HTMLInputElement[]; found?: SignInFields } {
+function read(): { inputs: HTMLInputElement[]; found?: SignInFields; codes: number[] } {
   const inputs = [...roots].flatMap((root) => [...root.querySelectorAll('input')]).filter((el) => typed.has(el.type) && visible(el));
-  if (!inputs.length) return { inputs };
+  if (!inputs.length) return { inputs, codes: [] };
   const forms: Array<HTMLFormElement | null> = [];
   const fields = inputs.map((el): FieldInfo => {
     if (!forms.includes(el.form)) forms.push(el.form);
     const words = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder, el.labels?.[0]?.textContent].join(' ').slice(0, 300);
-    return { type: el.type, autocomplete: el.autocomplete, words, form: forms.indexOf(el.form) };
+    return { type: el.type, autocomplete: el.autocomplete, words, form: forms.indexOf(el.form), maxLength: el.maxLength };
   });
-  return { inputs, found: signInFields(fields) };
+  return { inputs, found: signInFields(fields), codes: codeFields(fields) };
 }
 
-const NONE = JSON.stringify({ fill: false, newPassword: false });
+const NONE = JSON.stringify({ fill: false, newPassword: false, code: false });
 /** What the background knows of this page: a page with none, as most, says nothing. */
 let told = NONE;
 let lookedAt = 0;
 function tell() {
   lookedAt = Date.now();
-  const { found } = read();
-  const has = { fill: found?.fill !== undefined, newPassword: !!found?.newPassword.length };
-  const now = JSON.stringify(has);
+  const { found, codes } = read();
+  const has = { fill: found?.fill !== undefined, newPassword: !!found?.newPassword.length, code: !!codes.length };
+  // With its address, which a Peek is known by, and which a page can change without loading.
+  const now = JSON.stringify(has) === NONE ? NONE : JSON.stringify(has) + location.href;
   if (now === told) return;
   told = now;
-  chrome.runtime.sendMessage({ flecha: 'sign-in-fields', ...has }).catch(() => undefined);
+  chrome.runtime.sendMessage({ flecha: 'sign-in-fields', framed: window !== top, ...has }).catch(() => undefined);
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +54,7 @@ function soon() {
 
 tell();
 new MutationObserver(soon).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'hidden', 'class', 'style'] });
+window.navigation.addEventListener('currententrychange', soon);
 document.addEventListener(
   'focusin',
   (e) => {
@@ -72,18 +74,26 @@ function middle(el: HTMLInputElement) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  // A Peek became a tab, which knows nothing of what its page had said.
+  if (message?.flecha === 'sign-in-again') {
+    told = NONE;
+    tell();
+    const { inputs, found } = read();
+    if (found) reply({ typed: inputs.some((input) => input.value !== input.defaultValue) });
+    return;
+  }
   if (message?.flecha !== 'sign-in-focus') return;
-  const { inputs, found } = read();
-  let indexes = message.field === 'new' ? (found?.newPassword ?? []) : found?.fill !== undefined ? [found.fill] : [];
+  const { inputs, found, codes } = read();
+  let indexes = message.field === 'code' ? codes : message.field === 'new' ? (found?.newPassword ?? []) : found?.fill !== undefined ? [found.fill] : [];
   // A form this doesn't recognise: the password field the cursor is in is the one meant.
   const active = [...roots].map((root) => root.activeElement).find((el): el is HTMLInputElement => el instanceof HTMLInputElement);
-  if (!indexes.length && active?.type === 'password') indexes = [inputs.indexOf(active)].filter((i) => i >= 0);
+  if (!indexes.length && message.field !== 'code' && active?.type === 'password') indexes = [inputs.indexOf(active)].filter((i) => i >= 0);
   const el = inputs[indexes[message.index ?? 0]];
   if (el) {
     el.scrollIntoView({ block: 'nearest' });
     el.focus();
     // What is typed next replaces what is there.
-    if (message.field === 'new') el.select();
+    if (message.field !== 'fill') el.select();
   }
   reply({
     ok: !!el && el.matches(':focus'),

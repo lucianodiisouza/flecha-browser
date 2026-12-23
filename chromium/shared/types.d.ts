@@ -236,6 +236,9 @@ export interface ShortcutInfo {
   fixed?: boolean;
 }
 
+/** A field to fill a saved password in, only new ones (a sign-up page), or one for a one-time code. */
+export type SignInKind = 'fill' | 'new' | 'code';
+
 export interface UiState extends BrowserState {
   nav: { canGoBack: boolean; canGoForward: boolean; zoom: number };
   searchEngineName: string;
@@ -250,8 +253,8 @@ export interface UiState extends BrowserState {
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
-  /** Tabs whose page has a field to fill a saved password in, or only new ones (a sign-up page). */
-  signIn: Record<string, 'fill' | 'new'>;
+  /** What the key does on each page that has a field for it, by tab id; a Flechinha's page, by Chromium's. */
+  signIn: Record<string, SignInKind>;
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
   faviconHosts: string[];
   /**
@@ -309,6 +312,8 @@ export interface FlechinhaState {
   /** Where "Open in Flecha" puts the page. */
   space: { name: string; emoji?: string };
   searchEngineName: string;
+  /** What the key does on this page; no key without it. */
+  signIn?: SignInKind;
 }
 
 /** A Flechinha toolbar's bridge: the small window for links from other apps and quick lookups. */
@@ -326,6 +331,8 @@ export interface FlechinhaApi {
   /** A URL or a search, resolved like the command bar. */
   navigate(input: string): void;
   copyLink(): void;
+  /** The key: fills the page's password, suggests one or pastes the code, by its `signIn`. */
+  signIn(): void;
   /** Moves the page into the main window as a Today tab and closes the Flechinha. */
   openInFlecha(): void;
   close(): void;
@@ -538,6 +545,8 @@ export interface FlechaApi {
   /** Main asks the sidebar to start renaming a tab in place. */
   onRenameTab(cb: (tabId: string) => void): void;
   onPeek(cb: (peek: PeekState | null) => void): void;
+  /** The page in a Peek has a sign-in or sign-up form, or no longer; no address when it's in a frame of the page. */
+  onPeekSignIn(cb: (url: string | null | undefined, kind?: SignInKind) => void): void;
   /** `started` is set when this update is a new download beginning. */
   onDownloads(cb: (items: DownloadInfo[], started?: DownloadInfo) => void): void;
   ready(): void;
@@ -654,6 +663,8 @@ export interface FlechaApi {
   fillPassword(): void;
   /** Types a new strong password in the page's new password fields. */
   suggestPassword(): void;
+  /** Types the one-time code found in what you copied, in the page's field for it. */
+  pasteCode(): void;
   /** Chromium's password manager, searched for the active tab's site. */
   sitePasswords(): void;
 }

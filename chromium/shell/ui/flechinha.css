@@ -251,8 +251,13 @@ body {
 }
 
 #address:hover .address-action:not(:disabled),
-.address-action:focus-visible {
+.address-action:focus-visible,
+#password {
   opacity: 1;
+}
+
+.address-action[hidden] {
+  display: none;
 }
 
 .address-action:hover {

@@ -1483,6 +1483,10 @@ footer > .icon-button {
   background: var(--surface-2);
 }
 
+#peek-open.sign-in {
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
+}
+
 .pill-button svg {
   width: 14px;
   height: 14px;

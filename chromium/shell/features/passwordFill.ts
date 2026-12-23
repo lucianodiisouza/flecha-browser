@@ -4,16 +4,18 @@
  * holds a saved one: the shell clicks the field, which makes Chromium open its list of accounts
  * there, and you choose (Chromium keeps an extension's keys out of that list). A suggested password is made here
  * (lib/strongPassword.ts) and typed in the page, where Chromium offers to save it as usual.
+ * A one-time code comes from what you copied (pasteCode.ts).
  *
  * Which pages have such fields comes from the content script signInFields.ts, by tab and frame.
  */
-import { flashIn } from '../hub';
+import type { SignInKind } from '../../shared/types';
+import { broadcast, flashIn } from '../hub';
 import { incognito, sessionKey } from '../incognito';
 import { passwordSite } from '../lib/signInForms';
 import { strongPassword, type PasswordRules } from '../lib/strongPassword';
 import { hold, release, send } from './debuggee';
 
-type Fields = { fill: boolean; newPassword: boolean };
+type Fields = { fill: boolean; newPassword: boolean; code: boolean };
 
 const SESSION_KEY = sessionKey('signInFields');
 const HOLDER = 'passwords';
@@ -33,10 +35,14 @@ function changed() {
 
 // Listeners go on as the background starts, so the message that woke it isn't lost.
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message?.flecha !== 'sign-in-fields' || sender.tab?.id === undefined || sender.frameId === undefined) return;
+  if (message?.flecha !== 'sign-in-fields') return;
+  const fields: Fields = { fill: !!message.fill, newPassword: !!message.newPassword, code: !!message.code };
+  // A page in a Peek, which isn't a tab: Chromium's password manager only works in those, so the
+  // Peek's toolbar offers one when there is a form. A frame in the page has an address of its own.
+  if (!sender.tab) return broadcast('peek:signIn', message.framed ? undefined : sender.url, kindOf([{ ...fields, code: false }]));
   const { id } = sender.tab;
   const { frameId } = sender;
-  const fields: Fields = { fill: !!message.fill, newPassword: !!message.newPassword };
+  if (id === undefined || frameId === undefined) return;
   void loaded.then(() => {
     pages.set(id, { ...pages.get(id), [frameId]: fields });
     changed();
@@ -57,21 +63,33 @@ export function watchSignInFields(fn: () => void) {
   onChange = fn;
 }
 
-/** What a tab's page can take, any of its frames counted. */
-export function signInKind(tabId: number | undefined): 'fill' | 'new' | undefined {
-  const frames = Object.values((tabId !== undefined && pages.get(tabId)) || {});
-  return frames.some((f) => f.fill) ? 'fill' : frames.some((f) => f.newPassword) ? 'new' : undefined;
-}
+const kindOf = (frames: Fields[]): SignInKind | undefined =>
+  frames.some((f) => f.fill) ? 'fill' : frames.some((f) => f.newPassword) ? 'new' : frames.some((f) => f.code) ? 'code' : undefined;
 
-/** By Flecha tab id, for UiState.signIn (only tabs that have such fields). */
-export function signInKinds(flechaIdFor: (chromeTabId: number) => string | undefined): Record<string, 'fill' | 'new'> {
-  const out: Record<string, 'fill' | 'new'> = {};
+/** What a tab's page can take, any of its frames counted. */
+export const signInKind = (tabId: number | undefined) => kindOf(Object.values((tabId !== undefined && pages.get(tabId)) || {}));
+
+/** For UiState.signIn: only pages that have such fields. A Flechinha's page is no tab of Flecha's. */
+export function signInKinds(flechaIdFor: (chromeTabId: number) => string | undefined): Record<string, SignInKind> {
+  const out: Record<string, SignInKind> = {};
   for (const tabId of pages.keys()) {
-    const id = flechaIdFor(tabId);
     const kind = signInKind(tabId);
-    if (id && kind) out[id] = kind;
+    if (kind) out[flechaIdFor(tabId) ?? String(tabId)] = kind;
   }
   return out;
+}
+
+/**
+ * A Peek became a tab. Chromium looks for a page's forms as it loads, and this one loaded where
+ * it doesn't look: the page loads again, unless that would lose what was typed in it.
+ */
+export async function peekPromoted(windowId: number | undefined) {
+  const [tab] = await chrome.tabs.query({ active: true, ...(windowId === undefined ? { lastFocusedWindow: true } : { windowId }) });
+  if (tab?.id === undefined || !passwordSite(tab.url)) return;
+  // Chromium has no list of its frames either; the one with the form answers.
+  const form = (await chrome.tabs.sendMessage(tab.id, { flecha: 'sign-in-again' }).catch(() => undefined)) as { typed: boolean } | undefined;
+  if (form?.typed) return flashIn(tab.windowId, 'Reload the page to fill passwords');
+  if (form) await chrome.tabs.reload(tab.id);
 }
 
 /** The page's own frame first, then the frames in it, those known to have such a field first. */
@@ -84,10 +102,12 @@ async function framesOf(tabId: number, want: keyof Fields, first?: number): Prom
 type Focused = { ok: boolean; count: number; point?: { x: number; y: number }; empty: boolean; rules?: PasswordRules };
 const ask = <T>(tabId: number, frameId: number, message: object) => chrome.tabs.sendMessage(tabId, message, { frameId }).then((r) => r as T | undefined, () => undefined);
 
+const WANTED: Record<SignInKind, keyof Fields> = { fill: 'fill', new: 'newPassword', code: 'code' };
+
 /** Puts the cursor in the page's field, and says in which frame. The sidebar has the keys after a click on it. */
-async function focusField(tab: chrome.tabs.Tab, field: 'fill' | 'new', frame?: number) {
+async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame?: number) {
   await chrome.flechaPrivate?.focus?.('page', tab.windowId).catch(() => undefined);
-  for (const frameId of await framesOf(tab.id!, field === 'new' ? 'newPassword' : 'fill', frame)) {
+  for (const frameId of await framesOf(tab.id!, WANTED[field], frame)) {
     const focused = await ask<Focused>(tab.id!, frameId, { flecha: 'sign-in-focus', field });
     if (focused?.ok) return { ...focused, frameId };
   }
@@ -107,9 +127,8 @@ async function openList(tabId: number, point?: { x: number; y: number }) {
 /** Opens Chromium's list of this site's accounts, on its field. */
 export async function fillPassword(tabId: number | undefined, frame?: number) {
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
-  const site = passwordSite(tab?.url);
-  if (!tab?.id || !site) return;
-  const at = await focusField(tab, 'fill', frame);
+  if (!tab?.id) return;
+  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', frame));
   if (!at) return flashIn(tab.windowId, 'No password field here');
   if (!(await hold(tab.id, HOLDER))) return;
   try {
@@ -121,26 +140,37 @@ export async function fillPassword(tabId: number | undefined, frame?: number) {
   }
 }
 
-/** Types a new strong password in the page's new password fields. */
-export async function suggestPassword(tabId: number | undefined, frame?: number) {
+/** Types in the page's fields of one kind: `textFor` gives each field's text, from the first one's answer. */
+async function typeIn(tabId: number | undefined, kind: 'new' | 'code', frame: number | undefined, textFor: (first: Focused) => (index: number) => string) {
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
-  if (!tab?.id || !passwordSite(tab.url)) return;
-  const at = await focusField(tab, 'new', frame);
-  if (!at) return flashIn(tab.windowId, 'No new password field here');
+  if (!tab?.id) return;
+  const at = passwordSite(tab.url) && (await focusField(tab, kind, frame));
+  if (!at) return flashIn(tab.windowId, kind === 'new' ? 'No new password field here' : 'No field for a code here');
   if (!(await hold(tab.id, HOLDER))) return;
   try {
-    const text = strongPassword(at.rules);
+    const text = textFor(at);
     for (let index = 0; index < at.count; index++) {
-      const field = index ? await ask<Focused>(tab.id, at.frameId, { flecha: 'sign-in-focus', field: 'new', index }) : at;
+      const field = index ? await ask<Focused>(tab.id, at.frameId, { flecha: 'sign-in-focus', field: kind, index }) : at;
       // Never into whatever else has the cursor.
       if (!field?.ok) break;
-      await send(tab.id, 'Input.insertText', { text });
+      await send(tab.id, 'Input.insertText', { text: text(index) });
     }
-    flashIn(tab.windowId, 'Strong password filled');
+    flashIn(tab.windowId, kind === 'new' ? 'Strong password filled' : 'Code filled');
   } finally {
     await release(tab.id, HOLDER);
   }
 }
+
+/** Types a new strong password in the page's new password fields. */
+export const suggestPassword = (tabId: number | undefined, frame?: number) =>
+  typeIn(tabId, 'new', frame, ({ rules }) => {
+    const password = strongPassword(rules);
+    return () => password;
+  });
+
+/** Types a one-time code: in one field, or a digit in each box. */
+export const fillCode = (tabId: number | undefined, code: string) =>
+  /^\d{4,8}$/.test(code) ? typeIn(tabId, 'code', undefined, ({ count }) => (index) => (count > 1 ? (code[index] ?? '') : code)) : undefined;
 
 /** Chromium's password manager, searched for this site. */
 export function sitePasswordsPage(url: string | undefined): string {

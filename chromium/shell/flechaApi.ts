@@ -9,6 +9,7 @@ import { cmd, invoke, on } from './client';
 import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
+import { pasteCode } from './pasteCode';
 import { resolveInput } from './lib/url';
 
 const surface = document.documentElement.dataset.surface;
@@ -112,6 +113,7 @@ const api: FlechaApi = {
     on('rename-tab', cb);
   },
   onPeek: (cb) => on('peek', cb),
+  onPeekSignIn: (cb) => on('peek:signIn', cb),
   onDownloads: (cb) => on('downloads', cb),
   onTourKey: (cb) => on('tour-key', cb),
   onFlash: (cb) => on('flash', cb),
@@ -232,6 +234,7 @@ const api: FlechaApi = {
   exportSpaces: cmd('exportSpaces'),
   fillPassword: cmd('fillPassword'),
   suggestPassword: cmd('suggestPassword'),
+  pasteCode: () => void pasteCode(cmd('flash')),
   sitePasswords: cmd('sitePasswords'),
 };
 

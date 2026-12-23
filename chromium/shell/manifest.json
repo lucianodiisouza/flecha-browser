@@ -7,6 +7,7 @@
   "minimum_chrome_version": "158",
   "incognito": "split",
   "permissions": ["tabs", "contextMenus", "cookies", "management", "storage", "unlimitedStorage", "sidePanel", "history", "topSites", "favicon", "clipboardWrite", "flechaPrivate", "nativeMessaging", "debugger", "downloads", "downloads.open", "downloads.ui", "browsingData", "contentSettings", "privacy", "alarms", "scripting", "userScripts", "webNavigation", "declarativeNetRequest"],
+  "optional_permissions": ["clipboardRead"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidebar.html" },

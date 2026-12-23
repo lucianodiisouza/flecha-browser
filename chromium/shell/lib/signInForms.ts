@@ -3,6 +3,8 @@
  * bar goes by (features/signInFields.ts reads the page, this decides). A site's own hints
  * (`autocomplete`) come first; without them, the number of password fields and their names.
  */
+import type { SignInKind } from '../../shared/types';
+
 export interface FieldInfo {
   /** The input's type: "password", "text", "email", "tel"… */
   type: string;
@@ -11,6 +13,7 @@ export interface FieldInfo {
   words: string;
   /** Which form it is in; fields of no form share one number. */
   form: number;
+  maxLength?: number;
 }
 
 export interface SignInFields {
@@ -55,9 +58,21 @@ export function signInFields(fields: FieldInfo[]): SignInFields | undefined {
   if (newPassword.length) return { newPassword };
 
   // The first of two pages asks for the username alone. A lone email field is as often a newsletter's.
-  const alone = fields.findIndex((f) => username(f) || (USERNAME.test(wordsOf(f)) && !EMAIL.test(wordsOf(f)) && f.type !== 'search'));
+  const alone = fields.findIndex((f) => username(f) || (USERNAME.test(wordsOf(f)) && !EMAIL.test(wordsOf(f)) && f.type !== 'search' && !has(f, 'one-time-code')));
   return alone >= 0 ? { fill: alone, newPassword } : undefined;
 }
+
+/** Where a one-time code goes: a field, or a box per digit. Only where the site says so (`one-time-code`). */
+export function codeFields(fields: FieldInfo[]): number[] {
+  const first = fields.findIndex((f) => has(f, 'one-time-code'));
+  if (first < 0) return [];
+  if (fields[first].maxLength !== 1) return [first];
+  const end = fields.findIndex((f, i) => i > first && (f.maxLength !== 1 || f.form !== fields[first].form));
+  return fields.slice(first, end < 0 ? undefined : end).map((_, i) => first + i);
+}
+
+/** The key's tooltip, in the sidebar and in a Flechinha's toolbar. */
+export const KEY_TIPS: Record<SignInKind, string> = { fill: 'Fill password', new: 'Suggest a strong password', code: 'Paste the code you copied' };
 
 /** The name Chromium's password manager lists a page's site under; undefined off the web. */
 export function passwordSite(url: string | undefined): string | undefined {
