@@ -1278,6 +1278,7 @@ function openPalette(mode: PaletteMode) {
   paletteInput.select();
   selected = 0;
   historyResults = [];
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 }
@@ -1285,10 +1286,11 @@ function openPalette(mode: PaletteMode) {
 function closePalette() {
   if (palette.hidden) return;
   palette.hidden = true;
+  clearTimeout(meaningTimer);
   api.closePalette();
 }
 
-type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
+type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive' | 'By Meaning';
 
 /** Commands the bar can run, found by typing any word of their label or keywords. */
 const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; run: () => void }> = [
@@ -1430,6 +1432,9 @@ function updatePalette() {
       seen.add(item.url);
       items.push({ group: 'Archive', icon: item.url, label: item.title || item.url, sub: host(item.url), run: () => reopen(item.url) });
     }
+    for (const entry of meaningResults.filter((e) => !seen.has(e.url))) {
+      items.push({ group: 'By Meaning', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    }
   }
 
   paletteItems = items;
@@ -1492,8 +1497,26 @@ function refreshHistory() {
   });
 }
 
+// Seen pages that are about what's typed, in other words. A model looks for them, so only once typing
+// has paused, and they come last: nothing above them moves.
+let meaningResults: HistoryEntry[] = [];
+let meaningTimer = 0;
+function refreshMeaning() {
+  clearTimeout(meaningTimer);
+  meaningResults = [];
+  const q = paletteInput.value.trim();
+  if (q.length < 4 || webAddress(q) !== undefined) return;
+  meaningTimer = window.setTimeout(async () => {
+    const results = await api.searchPages(q).catch(() => []);
+    if (!results.length || paletteInput.value.trim() !== q || palette.hidden) return;
+    meaningResults = results;
+    updatePalette();
+  }, 400);
+}
+
 paletteInput.addEventListener('input', () => {
   selected = 0;
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 });

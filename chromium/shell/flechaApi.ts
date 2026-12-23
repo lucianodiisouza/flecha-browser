@@ -117,6 +117,7 @@ const api: FlechaApi = {
   onFlash: (cb) => on('flash', cb),
   ready: cmd('ready'),
   searchHistory: (query) => invoke('searchHistory', query),
+  searchPages: (query) => invoke('searchPages', query),
   topSites: () => invoke('topSites'),
   // Extensions can't read other apps' icons; the onboarding falls back to the name.
   appIcon: async () => undefined,

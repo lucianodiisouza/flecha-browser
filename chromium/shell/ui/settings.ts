@@ -1,4 +1,4 @@
-import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, SettingsView } from '../../shared/types';
+import type { ArchivedTab, DetectedBrowser, LinkRule, PageSearchStatus, RecordedKey, SettingsApi, SettingsView } from '../../shared/types';
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupTabsPane } from './tabsPane.js';
@@ -576,6 +576,8 @@ function render(view: SettingsView) {
   openLinksInFlechinha.checked = view.openLinksInFlechinha;
   favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
+  pageSearch.checked = view.pageSearch;
+  void refreshPageSearch();
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;
   renderLinkRules();
@@ -653,6 +655,50 @@ clearButton.addEventListener('click', async () => {
     clearStatus.textContent = 'Couldn’t clear everything. Try again.';
   }
   syncClearButton();
+  void refreshPageSearch();
+});
+
+// ---- Privacy: the pages kept to find them by meaning ---------------------------------------
+
+const pageSearch = document.getElementById('pageSearch') as HTMLInputElement;
+let pagesKept = 0;
+let pageSearchTimer = 0;
+let pageSearchAsked = 0;
+
+function pageSearchNote(status: PageSearchStatus) {
+  if (!status.ollama) return 'Ollama isn’t running. Open it (or install it from ollama.com) to find pages by meaning.';
+  if (!status.model) return 'Ollama has no model for this yet. In Terminal, run: ollama pull embeddinggemma';
+  const left = status.waiting ? `, ${status.waiting} still to read` : '';
+  const weak = status.multilingual ? '' : ' It finds pages in English and few in other languages. For those, run in Terminal: ollama pull embeddinggemma (622 MB).';
+  return `Read by ${status.model}${left}.${weak}`;
+}
+
+/** How many pages are kept and what reads them; again every few seconds while something is missing. */
+async function refreshPageSearch(known?: PageSearchStatus) {
+  const mine = ++pageSearchAsked;
+  const status = known ?? (await api.pageSearch());
+  // An answer from before the pages were erased, say.
+  if (mine !== pageSearchAsked) return;
+  pagesKept = status.pages;
+  document.getElementById('pageSearchKept')!.hidden = !pageSearch.checked && !status.pages;
+  document.getElementById('pageSearchCount')!.textContent = status.pages === 1 ? '1 page kept' : `${status.pages.toLocaleString('en')} pages kept`;
+  document.getElementById('pageSearchNote')!.textContent = pageSearch.checked ? pageSearchNote(status) : 'Not used while this is off.';
+  (document.getElementById('pageSearchErase') as HTMLButtonElement).disabled = !status.pages;
+  clearTimeout(pageSearchTimer);
+  const settled = status.model && !status.waiting;
+  if (pageSearch.checked && !settled && document.visibilityState === 'visible') pageSearchTimer = window.setTimeout(() => void refreshPageSearch(), 5000);
+}
+window.addEventListener('focus', () => void refreshPageSearch());
+
+pageSearch.addEventListener('change', async () => {
+  render(await api.set({ pageSearch: pageSearch.checked }));
+  if (pageSearch.checked || !pagesKept) return;
+  const detail = 'They are no longer used. If you keep them, they will be there when you turn this on again.';
+  if ((await askDialog({ message: 'Erase the pages kept so far?', detail, buttons: ['Erase', 'Keep'], defaultId: 0, cancelId: 1 })) === 0) await refreshPageSearch(await api.erasePageSearch());
+});
+document.getElementById('pageSearchErase')!.addEventListener('click', async () => {
+  const detail = 'What Flecha kept to find pages by their meaning goes. Your history stays. This can’t be undone.';
+  if (await confirmed('Erase the pages kept?', detail, 'Erase')) await refreshPageSearch(await api.erasePageSearch());
 });
 
 // ---- Air Traffic Control ---------------------------------------------------------------
