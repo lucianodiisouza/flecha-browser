@@ -84,6 +84,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Chrome extensions: install from the Chrome Web Store, without its "Switch to Chrome" banner; their buttons appear under the address bar
 - Extensions that talk to a desktop app (1Password and other password managers): Flecha also finds the native messaging hosts those apps register with Chrome, Chromium, Arc, Brave, Edge or Vivaldi, so they need no setup of their own. That includes the hosts installed for the whole Mac, such as the one macOS puts in Chrome's system folder for Apple Passwords: the iCloud Passwords extension from the Chrome Web Store fills in your Apple passwords. An app that checks which browser is calling has to be told to trust Flecha; in 1Password that is Settings, Browser, Add browser
 - Light, dark or system theme; Flecha's shortcuts can be re-recorded in Settings (except a few Chromium keeps, like ⌘T and ⌘W) (⌘/ lists them)
+- When Chromium turns graphics acceleration off (its graphics process hung or crashed three times in a few minutes), the sidebar says so once: until Flecha is opened again, 3D and maps are missing on every site
 - Settings (⌘,): importing from other browsers, search engine (Google, DuckDuckGo, Bing, Brave, Kagi, Ecosia), ad blocking, default browser, Peek behaviour, shortcuts, environments
 
 Not there yet in the Chromium build: choosing the downloads folder from Settings.

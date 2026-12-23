@@ -1126,7 +1126,7 @@ body {
   display: none;
 }
 
-/* ---- notices (a site that needs DRM) -------------------------------------- */
+/* ---- notices (a site that needs DRM, graphics off) ------------------------ */
 
 .sidebar-notice {
   display: grid;

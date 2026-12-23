@@ -1155,6 +1155,11 @@ $('drm-safari').onclick = () => {
   api.openInSafari(drmUrl);
 };
 
+// ---- graphics acceleration off ------------------------------------------------------------
+
+api.onGraphicsOff(() => ($('graphics-notice').hidden = false));
+$('graphics-dismiss').onclick = () => ($('graphics-notice').hidden = true);
+
 // ---- Space editor -------------------------------------------------------------------
 
 const spaceEditor = $('space-editor');

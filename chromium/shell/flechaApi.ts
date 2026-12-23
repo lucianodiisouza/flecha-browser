@@ -141,6 +141,7 @@ const api: FlechaApi = {
   setTabSelection: cmd('setTabSelection'),
   onDrmSite: (cb) => on('drm-site', cb),
   openInSafari: cmd('openInSafari'),
+  onGraphicsOff: (cb) => on('graphics-off', cb),
   newFolder: cmd('newFolder'),
   moveToNewFolder: cmd('moveToNewFolder'),
   ignoreLocalPort: cmd('ignoreLocalPort'),

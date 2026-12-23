@@ -13,6 +13,7 @@ import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
 import { drmSite } from './lib/drm';
+import { graphicsWentOff } from './graphics';
 import { hold, release, send } from './features/debuggee';
 import type { MenuRun } from './protocol';
 import type { MenuEntry } from './settingsUi';
@@ -480,6 +481,15 @@ async function start() {
       (tab) => tab.active && toWindow(tab.windowId, 'drm-site', { site, url }),
       () => undefined,
     );
+  });
+  // Graphics acceleration that Chromium turned off stays off until Flecha is started again: the
+  // sidebar says so, once. A few seconds after a page came up, so as not to slow it down.
+  chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+    if (frameId !== 0) return;
+    setTimeout(async () => {
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      if (tab?.active && !(await isFlechinhaWindow(tab.windowId)) && (await graphicsWentOff())) toWindow(tab.windowId, 'graphics-off');
+    }, 3000);
   });
   const favicons = new Favicons(
     () => sendStateSoon(),

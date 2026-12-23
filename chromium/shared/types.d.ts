@@ -547,6 +547,8 @@ export interface FlechaApi {
   onDrmSite(cb: (info: { site: string; url: string }) => void): void;
   /** Opens a page in Safari, or copies its link where Flecha can't. */
   openInSafari(url: string): void;
+  /** Chromium turned graphics acceleration off until Flecha is started again (lib/graphics.ts). */
+  onGraphicsOff(cb: () => void): void;
   /** Tabs ⌘- or ⇧-clicked in the sidebar, in sidebar order; ⌘⇧C and ⌥⌘C copy all of them. */
   setTabSelection(tabIds: string[]): void;
   /** A folder at the end of the active Space's pinned tabs. */
