@@ -7,6 +7,7 @@ import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
+import { NotePad, continueList, findLinks, mapCaret, parseNote, toggleBox } from '../lib/notes';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
@@ -1302,6 +1303,13 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Toggle Sidebar', keywords: 'sidebar hide show', icon: 'sidebar', shortcut: 'toggleSidebar', run: () => api.toggleSidebar() },
   { label: 'Clear Today Tabs', keywords: 'clear archive today close', icon: 'archive', shortcut: 'clearToday', run: () => api.clearToday() },
   { label: 'Show Downloads', keywords: 'downloads files', icon: 'download', run: () => (downloadsPanel.hidden = false) },
+  // An incognito window keeps no Spaces, so no notes.
+  ...(document.documentElement.dataset.incognito !== undefined
+    ? []
+    : [
+        { label: 'Space Notes', keywords: 'space notes notepad note checklist todo scratchpad', icon: 'note' as const, run: () => toggleNotes(true) },
+        { label: 'Add Page to Notes', keywords: 'add page notes note save link selection clip space', icon: 'note' as const, run: () => api.addPageToNotes() },
+      ]),
   {
     label: 'Import from another browser',
     keywords: 'import migrate bookmarks history arc dia chrome safari firefox brave edge vivaldi opera',
@@ -1600,6 +1608,208 @@ document.addEventListener('mousedown', (e) => {
   }
 });
 
+// ---- Space notes ------------------------------------------------------------------
+
+const notePanel = $('note-panel');
+const noteInput = $<HTMLTextAreaElement>('note-input');
+const noteView = $('note-view');
+
+/** Each Space's note is the text of its own editor; the pad sends what is typed to the Space it was typed in (lib/notes.ts). */
+const notePad: NotePad = new NotePad(
+  { get: (id) => api.getSpaceNote(id), edit: (id, base, text, from) => api.editSpaceNote(id, base, text, from) },
+  { changed: (id) => id === notePad.shown && drawNote() },
+);
+api.onSpaceNote((id, text, from) => notePad.receive(id, text, from));
+
+/** Puts text in the field. When another window changed it, the caret and scroll stay with the words around them. */
+function setNoteText(next: string) {
+  const before = noteInput.value;
+  if (before === next) return;
+  const { selectionStart, selectionEnd, selectionDirection, scrollTop } = noteInput;
+  noteInput.value = next;
+  noteInput.setSelectionRange(mapCaret(before, next, selectionStart), mapCaret(before, next, selectionEnd), selectionDirection);
+  noteInput.scrollTop = scrollTop;
+}
+
+/** The note as read: its checkboxes can be ticked and its links opened. Text goes in as text, never as markup. */
+function renderNoteView(text: string) {
+  const { scrollTop } = noteView;
+  noteView.replaceChildren(
+    ...parseNote(text).map((line) => {
+      const from = line.box ? line.box.body : line.start;
+      const body = text.slice(from, line.end);
+      const parts: Node[] = [];
+      let at = 0;
+      const plain = (to: number) => to > at && parts.push(h('span', { dataset: { off: String(from + at) } }, body.slice(at, to)));
+      for (const link of findLinks(body)) {
+        plain(link.start);
+        parts.push(
+          h(
+            'a',
+            {
+              href: link.url,
+              dataset: { off: String(from + link.start) },
+              title: link.url,
+              onclick: (e: Event) => {
+                e.preventDefault();
+                api.newTab(link.url);
+              },
+            },
+            body.slice(link.start, link.end),
+          ),
+        );
+        at = link.end;
+      }
+      plain(body.length);
+      const classes = ['note-line', ...(line.box ? ['has-box', ...(line.box.checked ? ['done'] : [])] : [])];
+      const row = h('div', { class: classes.join(' '), dataset: { end: String(line.end) } });
+      if (line.box) {
+        const { mark } = line.box;
+        row.append(
+          h('input', { type: 'checkbox', class: 'note-box', checked: line.box.checked, 'aria-label': 'Done', onchange: () => tickNoteBox(mark) }),
+          h('span', { class: 'note-text' }, ...parts),
+        );
+      } else row.append(...parts);
+      return row;
+    }),
+  );
+  noteView.scrollTop = scrollTop;
+}
+
+function tickNoteBox(mark: number) {
+  const sync = notePad.current;
+  if (!sync || !notePad.shown) return;
+  const next = toggleBox(sync.value, mark);
+  if (next === sync.value) return;
+  setNoteText(next);
+  notePad.type(next);
+  renderNoteView(next);
+  // Ticking is one click: it shows in the other windows at once, not after the typing pause.
+  void notePad.flush(notePad.shown);
+}
+
+/** Shows the Space's note: the field while it is being written (or empty), the readable view otherwise. */
+function drawNote() {
+  const sync = notePad.current;
+  noteInput.disabled = !sync;
+  if (!sync) {
+    noteInput.value = '';
+    noteInput.hidden = false;
+    noteView.hidden = true;
+    return;
+  }
+  setNoteText(sync.value);
+  const writing = document.activeElement === noteInput || !sync.value;
+  if (!writing) renderNoteView(sync.value);
+  noteInput.hidden = !writing;
+  noteView.hidden = writing;
+}
+
+function writeNote(offset?: number) {
+  const { scrollTop } = noteView;
+  noteView.hidden = true;
+  noteInput.hidden = false;
+  noteInput.focus();
+  const at = offset ?? noteInput.value.length;
+  noteInput.setSelectionRange(at, at);
+  if (offset !== undefined) noteInput.scrollTop = scrollTop;
+}
+
+function readNote() {
+  const sync = notePad.current;
+  if (!sync?.value) return;
+  const { scrollTop } = noteInput;
+  renderNoteView(sync.value);
+  noteInput.hidden = true;
+  noteView.hidden = false;
+  noteView.scrollTop = scrollTop;
+}
+
+/** Where in the note a click on its readable view lands. */
+function noteOffsetAt(e: MouseEvent, text: string) {
+  const caret = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = caret?.startContainer;
+  const word = (node instanceof Text ? node.parentElement : (node as Element | null | undefined))?.closest<HTMLElement>('[data-off]');
+  if (caret && node instanceof Text && word) return Number(word.dataset.off) + caret.startOffset;
+  const line = (e.target as Element).closest<HTMLElement>('.note-line');
+  return line ? Number(line.dataset.end) : text.length;
+}
+
+function renderNotePanel(s: UiState) {
+  const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
+  $('btn-note').classList.toggle('has-note', s.notedSpaces.includes(space.id));
+  $('note-dot').hidden = !s.notedSpaces.includes(space.id);
+  $('note-title').textContent = `${space.name} notes`;
+  // The Space changed (a shortcut, another click): its note takes the place of the one before.
+  if (!notePanel.hidden && notePad.shown !== space.id) void showNote(space.id);
+}
+
+async function showNote(spaceId: string) {
+  const loading = notePad.show(spaceId);
+  drawNote();
+  const loaded = await loading;
+  if (notePad.shown !== spaceId) return;
+  drawNote();
+  if (loaded && !notePanel.hidden && !noteInput.hidden && noteView.hidden && !noteInput.disabled && !noteInput.value) noteInput.focus();
+}
+
+function toggleNotes(open = notePanel.hidden) {
+  if (open === !notePanel.hidden) return;
+  notePanel.hidden = !open;
+  if (!open) {
+    if (notePad.shown) void notePad.flush(notePad.shown);
+    return;
+  }
+  downloadsPanel.hidden = true;
+  const spaceId = state?.activeSpaceId;
+  if (spaceId) void showNote(spaceId);
+}
+
+$('btn-note').onclick = () => toggleNotes();
+$('btn-note-add').onclick = () => api.addPageToNotes();
+noteInput.addEventListener('input', () => {
+  notePad.type(noteInput.value);
+  // A page that isn't on screen has its timers slowed down: what is typed there goes now.
+  if (document.hidden && notePad.shown) void notePad.flush(notePad.shown);
+});
+noteInput.addEventListener('blur', () => {
+  if (notePad.shown) void notePad.flush(notePad.shown);
+  // Another window or app taking the focus is not the end of writing.
+  if (document.hasFocus()) readNote();
+});
+noteView.addEventListener('click', (e) => {
+  // A click on a box or a link is theirs, and so is the end of selecting words to copy.
+  if ((e.target as Element).closest('a, input') || getSelection()?.toString()) return;
+  writeNote(noteOffsetAt(e, notePad.current?.value ?? ''));
+});
+noteInput.addEventListener('keydown', (e) => {
+  // Return carries a checklist on to the next box. Everything else, shortcuts included, is left to the browser.
+  if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const edit = continueList(noteInput.value, noteInput.selectionStart, noteInput.selectionEnd);
+  if (!edit) return;
+  e.preventDefault();
+  noteInput.setSelectionRange(edit.from, edit.to);
+  // As typing, so ⌘Z takes it back.
+  if (edit.insert ? document.execCommand('insertText', false, edit.insert) : document.execCommand('delete')) return;
+  noteInput.setRangeText(edit.insert, edit.from, edit.to, 'end');
+  noteInput.dispatchEvent(new Event('input'));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || notePanel.hidden) return;
+  if (document.activeElement === noteInput && noteInput.value) noteInput.blur();
+  else toggleNotes(false);
+});
+document.addEventListener('mousedown', (e) => {
+  const target = e.target as Node;
+  if (!notePanel.hidden && !notePanel.contains(target) && !$('btn-note').contains(target)) toggleNotes(false);
+});
+// What is typed reaches the other windows when this one is left, not only after the pause.
+window.addEventListener('blur', () => notePad.flushAll());
+document.addEventListener('visibilitychange', () => document.hidden && notePad.flushAll());
+window.addEventListener('pagehide', () => notePad.flushAll());
+if (document.documentElement.dataset.incognito !== undefined) $('btn-note').hidden = true;
+api.onState(renderNotePanel);
+
 // ---- drop a tab on the page to split ---------------------------------------------------
 
 const splitDrop = $('split-drop');
@@ -1668,6 +1878,7 @@ function isOverlayActive() {
     !palette.hidden ||
     !spaceEditor.hidden ||
     !downloadsPanel.hidden ||
+    !notePanel.hidden ||
     !sitePanel.hidden ||
     !splitDrop.hidden ||
     Boolean(activeDraggedTabId) ||

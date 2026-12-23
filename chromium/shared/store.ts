@@ -30,6 +30,7 @@ export class Store {
 
   constructor(private persistence: StatePersistence) {
     this.state = this.load() ?? this.initialState();
+    cleanNotes(this.state);
   }
 
   onChange(fn: () => void) {
@@ -505,6 +506,30 @@ export class Store {
     this.changed();
   }
 
+  /** A Space's note, empty if it has none. */
+  noteOf(spaceId: string): string {
+    return this.state.spaces.find((s) => s.id === spaceId)?.note ?? '';
+  }
+
+  /**
+   * Saves a Space's note, kept as it is typed (spaces and blank lines too) up to NOTE_LIMIT.
+   * Returns the note as stored, or undefined for a Space that isn't there (deleted while an edit
+   * was on its way). An empty note is no note.
+   */
+  setNote(spaceId: string, text: string): string | undefined {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    if (!space) return undefined;
+    const note = clampNote(text);
+    const before = hasNote(space.note);
+    if (note === (space.note ?? '')) return note;
+    if (note) space.note = note;
+    else delete space.note;
+    // Typing in a note isn't a change the sidebar draws; only a note coming or going is.
+    if (before !== hasNote(note)) this.changed();
+    else this.scheduleSave();
+    return note;
+  }
+
   setPinnedCollapsed(spaceId: string, collapsed: boolean) {
     const space = this.state.spaces.find((s) => s.id === spaceId);
     if (!space || !!space.pinnedCollapsed === collapsed) return;
@@ -932,6 +957,7 @@ export class Store {
     if (!state?.spaces?.length || !state.tabs) return false;
     // Every window takes the new state up as a session does: its Space and its active tabs.
     const sameTabs = Object.keys(state.tabs).every((id) => this.state.tabs[id]);
+    cleanNotes(state);
     this.state = state;
     if (!sameTabs) for (const view of this.views) Object.assign(view, { activeSpaceId: state.activeSpaceId, activeTabs: {}, recent: {} });
     this.changed();
@@ -1164,6 +1190,30 @@ export class Store {
   private initialState(): BrowserState {
     const space: Space = { id: randomUUID(), name: 'Personal', emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
     return { spaces: [space], activeSpaceId: space.id, favorites: [], tabs: {}, archive: [], sidebarVisible: true };
+  }
+}
+
+/** Characters a note may hold: well over what anyone types, small enough to keep the saved state light. */
+export const NOTE_LIMIT = 100_000;
+
+/** A note as it is kept: text with plain line breaks, cut at the limit (never in the middle of an emoji). */
+export function clampNote(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  const plain = text.replace(/\r\n?/g, '\n');
+  if (plain.length <= NOTE_LIMIT) return plain;
+  const cut = plain.slice(0, NOTE_LIMIT);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** Whether a note says anything: spaces and blank lines don't count. */
+export const hasNote = (note: string | undefined) => !!note?.trim();
+
+/** A state from a file or from disk has notes that are text within the limit, or none. */
+function cleanNotes(state: BrowserState) {
+  for (const space of state.spaces) {
+    const note = clampNote(space.note);
+    if (note) space.note = note;
+    else delete space.note;
   }
 }
 

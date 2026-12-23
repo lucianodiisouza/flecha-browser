@@ -137,6 +137,15 @@
         <ul id="downloads-list"></ul>
       </div>
 
+      <div id="note-panel" class="popover" hidden>
+        <header class="popover-header">
+          <span id="note-title">Notes</span>
+          <button id="btn-note-add" class="text-button" data-tip="Add this page to the note">Add page</button>
+        </header>
+        <div id="note-view" class="note-view" hidden></div>
+        <textarea id="note-input" class="note-input" maxlength="100000" spellcheck="true" placeholder="Jot something down for this Space. Start a line with - [ ] for a checklist."></textarea>
+      </div>
+
       <section id="extensions" class="group" hidden>
         <header class="group-header">
           <button id="btn-extensions-toggle" class="extensions-toggle"><i data-icon="chevron"></i><span>Extensions</span></button>
@@ -164,6 +173,10 @@
         <button id="btn-downloads" class="icon-button" data-tip="Downloads">
           <i data-icon="download"></i>
           <span id="downloads-badge" hidden></span>
+        </button>
+        <button id="btn-note" class="icon-button" data-tip="Space notes">
+          <i data-icon="note"></i>
+          <span id="note-dot" hidden></span>
         </button>
         <div id="spaces"></div>
         <button id="btn-newspace" class="icon-button" data-tip="New Space" data-shortcut="newSpace"><i data-icon="plus"></i></button>

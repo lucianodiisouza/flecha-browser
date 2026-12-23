@@ -1422,6 +1422,125 @@ footer > .icon-button {
   color: var(--text-3);
 }
 
+/* ---- Space notes -------------------------------------------------------- */
+
+#note-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--selection);
+  box-shadow: 0 0 0 1.5px var(--space-color, var(--surface));
+}
+
+#note-dot[hidden] {
+  display: none;
+}
+
+#note-panel {
+  height: min(340px, 64vh);
+}
+
+#note-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-input,
+.note-view {
+  flex: 1;
+  min-height: 0;
+  margin: 0 6px 6px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: var(--text-md) / 1.5 var(--font);
+  overflow-y: auto;
+}
+
+.note-input {
+  resize: none;
+  outline: none;
+  box-shadow: inset 0 0 0 0.5px var(--surface-line);
+}
+
+.note-input:focus {
+  box-shadow: inset 0 0 0 0.5px var(--surface-line), 0 0 0 3px var(--focus);
+}
+
+.note-input::placeholder {
+  color: var(--text-3);
+}
+
+.note-input[hidden],
+.note-view[hidden] {
+  display: none;
+}
+
+.note-line {
+  min-height: 1.5em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-line.has-box {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.note-line.done .note-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.note-view a {
+  color: var(--selection);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.note-box {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
+  transform: translateY(2px);
+  transition: background var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+
+.note-box:hover {
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+
+.note-box:checked {
+  background: var(--selection);
+  box-shadow: none;
+}
+
+.note-box:checked::after {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -1px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
 /* ---- Peek --------------------------------------------------------------- */
 
 #peek {
