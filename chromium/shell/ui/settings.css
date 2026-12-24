@@ -1569,3 +1569,170 @@ code {
   height: 12px;
   fill: currentColor;
 }
+
+/* ---- Coding agents: the sessions, their tabs and what they did ------------- */
+
+.agent-session + .agent-session {
+  box-shadow: inset 0 1px 0 var(--card-line);
+}
+
+.agent-session > summary {
+  justify-content: flex-start;
+  gap: 10px;
+  list-style: none;
+  cursor: default;
+}
+
+.agent-session > summary::-webkit-details-marker {
+  display: none;
+}
+
+.agent-session > summary .row-text {
+  flex: 1;
+}
+
+.agent-session > summary small {
+  overflow-wrap: anywhere;
+}
+
+.agent-session .chevron {
+  display: grid;
+  color: var(--text-3);
+  transition: transform var(--fast) var(--ease);
+}
+
+.agent-session[open] > summary .chevron {
+  transform: rotate(90deg);
+}
+
+.agent-session.blocked > summary strong {
+  color: var(--text-2);
+}
+
+.agent-now {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--agent) 14%, transparent);
+  color: var(--agent);
+  font-size: var(--text-xs);
+}
+
+.agent-now.off {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.agent-body {
+  padding: 0 16px 14px 42px;
+}
+
+.agent-body h4,
+.agent-body .day {
+  margin: 10px 0 4px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.agent-body .day {
+  margin-top: 8px;
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.agent-body small,
+.agent-steps time {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.agent-body .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.agent-tab:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.agent-tab .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-tab .favicon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+.agent-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-step {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.agent-steps time {
+  flex: none;
+  min-width: 40px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-did {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.agent-step .grow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-step .agent-failed {
+  color: var(--red);
+}
+
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.agent-sessions .empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--text-3);
+}
+
+.agent-body .empty {
+  padding: 4px 0;
+}

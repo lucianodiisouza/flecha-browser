@@ -9,7 +9,7 @@ import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
-import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
+import type { AgentFolder, DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
 declare global {
   interface Window {
@@ -193,6 +193,7 @@ function render(s: UiState) {
   if (!document.querySelector('#scroll [contenteditable="true"]')) {
     $('pinned').replaceChildren(...space.pinned.map((node) => renderNode(node, space, undefined)));
     $('today').replaceChildren(...todayRows(s, space));
+    $('agent-folders').replaceChildren(...(s.agentFolders ?? []).map((folder) => agentFolder(folder, s, space)));
   }
 
   $('spaces').replaceChildren(
@@ -302,7 +303,72 @@ function renderAgent(s: UiState) {
   const status = $('agent-status');
   status.hidden = !s.agent?.connected;
   status.classList.toggle('busy', !!s.agent?.busy);
-  $('agent-status-text').textContent = s.agent?.busy ? `Agent is ${s.agent.action}` : 'Agent connected';
+  $('agent-status-text').textContent = s.agent?.busy ? `${s.agent.name ?? 'Agent'} is ${s.agent.action}` : 'Agent connected';
+}
+
+/**
+ * The tabs each session of a coding agent used here, in a folder of its own: those it opened,
+ * which are in no other list, then yours, which stay where they are.
+ */
+function agentFolder(folder: AgentFolder, s: UiState, space: Space) {
+  const header = h(
+    'button',
+    {
+      class: 'row folder-row',
+      title: folder.place,
+      'aria-expanded': String(!folder.collapsed),
+      onclick: () => api.toggleAgentFolder(folder.id),
+      oncontextmenu: (e: Event) => {
+        e.preventDefault();
+        keepPeek();
+        api.agentFolderMenu(folder.id);
+      },
+    },
+    h('span', { class: 'row-icon folder-icon' }, icon(folder.blocked ? 'block' : 'sparkle')),
+    h('span', { class: 'title' }, folder.title),
+    h(
+      'span',
+      {
+        class: 'agent-block',
+        title: folder.blocked ? 'Unblock this session' : 'Block this session',
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          api.blockAgent(folder.id, !folder.blocked);
+          showFlash(folder.blocked ? 'Unblocked' : 'Blocked: it can’t use Flecha any more');
+        },
+      },
+      icon(folder.blocked ? 'unlocked' : 'block'),
+    ),
+    h('span', { class: 'chevron' }, icon('chevron')),
+  );
+  const used = folder.used.map((id) => {
+    const tab = s.tabs[id];
+    return (
+      tab &&
+      h(
+        'button',
+        {
+          class: `row agent-used${s.agent?.busy && s.agent.tabId === id ? ' agent-driving' : ''}`,
+          title: 'Your tab, which it used',
+          onclick: () => api.activate(id),
+          oncontextmenu: (e: Event) => {
+            e.preventDefault();
+            keepPeek();
+            api.tabMenu(id);
+          },
+        },
+        favicon(tab),
+        h('span', { class: 'title' }, tabTitle(tab)),
+      )
+    );
+  });
+  const own = folder.own.map((id) => s.tabs[id] && tabRow(s.tabs[id], space, { zone: 'today', beforeTabId: id }));
+  return h(
+    'div',
+    { class: `folder agent-folder${folder.collapsed ? '' : ' open'}${folder.busy ? ' busy' : ''}${folder.blocked ? ' blocked' : ''}` },
+    header,
+    h('div', { class: 'folder-children' }, ...own, ...used),
+  );
 }
 
 /** Dev servers on this machine; clicking one goes to its tab, or opens one. */
@@ -441,9 +507,10 @@ function todayRows(s: UiState, space: Space): HTMLElement[] {
   const pair = space.split && space.split.every((id) => space.today.includes(id) && s.tabs[id]) ? space.split : undefined;
   const rows: HTMLElement[] = [];
   let pairDrawn = false;
+  const inFolders = new Set(s.agentFolders?.flatMap((folder) => folder.own));
   for (const id of space.today) {
     const tab = s.tabs[id];
-    if (!tab) continue;
+    if (!tab || inFolders.has(id)) continue;
     // The row sits where whichever half comes first in the list is; the other half is skipped.
     if (pair && pair.includes(id)) {
       if (pairDrawn) continue;
@@ -1827,6 +1894,7 @@ acceptDrops($('today'), { zone: 'today' });
 acceptDrops($('btn-newtab'), { zone: 'today' });
 
 const activeSpace = () => state?.spaces.find((s) => s.id === state!.activeSpaceId);
+$('agent-status').addEventListener('click', () => api.openSettings(state?.agent?.sessionId ? `agents/${encodeURIComponent(state.agent.sessionId)}` : 'agents'));
 $('local-servers-header').addEventListener('click', () => api.setLocalServersCollapsed(!state?.localServersCollapsed));
 $('btn-new-folder').addEventListener('click', (e) => {
   e.stopPropagation();

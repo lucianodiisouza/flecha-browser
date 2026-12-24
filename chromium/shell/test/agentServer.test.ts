@@ -31,8 +31,17 @@ const initialize = JSON.stringify({
 // A port per test: fetch would reuse a connection the last test's bridge has closed.
 let port = 17390;
 
+/** Who asks is agentPeer.test.ts's business, and takes the system a moment. */
+const peer = { id: 'p', lock: 'p', app: 'test' };
+const asked: Array<{ peer: unknown; client: { name?: string; session?: string } }> = [];
+
 async function withBridge(run: (url: string, bridge: { stop(): Promise<void> }) => Promise<void>) {
-  const bridge = new McpBridge(() => {}, () => 'secret');
+  let client = {};
+  const bridge = new McpBridge(
+    (_mcp: unknown, who: unknown) => void asked.push({ peer: who, client }),
+    () => 'secret',
+    async (_socket: unknown, said: object) => ((client = said), peer),
+  );
   await bridge.start((port += 10));
   try {
     await run(`http://127.0.0.1:${bridge.port}/mcp`, bridge);
@@ -48,6 +57,18 @@ test('a good request is answered', { timeout }, () =>
     const res = await fetch(url, { method: 'POST', headers, body: initialize });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /serverInfo/);
+  }));
+
+test('a request comes with who it is from, known again by the id it got', { timeout }, () =>
+  withBridge(async (url) => {
+    asked.length = 0;
+    const id = (await fetch(url, { method: 'POST', headers, body: initialize })).headers.get('mcp-session-id')!;
+    assert.ok(id);
+    const list = JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' });
+    await fetch(url, { method: 'POST', headers: { ...headers, 'mcp-session-id': id }, body: list });
+    // One this server never gave, as after Flecha was reopened, is taken too.
+    assert.equal((await fetch(url, { method: 'POST', headers: { ...headers, 'user-agent': 'other/1', 'mcp-session-id': 'before' }, body: list })).status, 200);
+    assert.deepEqual(asked.map((a) => [a.client.name, a.client.session, a.peer]), [['test', id, peer], ['test', id, peer], ['other/1', 'before', peer]]);
   }));
 
 test('a wrong token or path is refused', { timeout }, () =>

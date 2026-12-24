@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
-import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
+import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -120,8 +120,8 @@ let token = '';
 let nextTool = 1;
 const tools = new Map<number, (result: AgentResult) => void>();
 
-/** Each tool, as agentServer.ts describes it, is run by the shell. */
-function register(mcp: McpServer) {
+/** Each tool, as agentServer.ts describes it, is run by the shell, which is told who asks. */
+function register(mcp: McpServer, peer: AgentPeer) {
   for (const [name, spec] of Object.entries(AGENT_TOOLS)) {
     const run = (args: Record<string, unknown> = {}) =>
       new Promise<AgentResult>((resolve) => {
@@ -134,7 +134,7 @@ function register(mcp: McpServer) {
           resolve(result);
         };
         tools.set(id, finish);
-        send({ type: 'tool', id, name, args });
+        send({ type: 'tool', id, name, args, peer });
       });
     // The specs are typed one by one; in a loop they're all the same to us.
     (mcp.registerTool as (name: string, spec: object, cb: (args: Record<string, unknown>) => Promise<AgentResult>) => void)(

@@ -331,6 +331,10 @@ body {
 
 #agent-status {
   display: flex;
+  width: 100%;
+  border: 0;
+  font-family: inherit;
+  text-align: left;
   align-items: center;
   gap: var(--space-2);
   height: 30px;
@@ -955,6 +959,55 @@ body {
 
 .folder:not(.open) > .folder-children {
   display: none;
+}
+
+/* The tabs of a coding agent's session. */
+.agent-folder > .row .folder-icon {
+  color: var(--agent);
+}
+
+.agent-folder.busy > .row .folder-icon {
+  animation: agent-breathe 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes agent-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+.agent-folder.blocked > .row .title,
+.agent-folder.blocked > .row .folder-icon {
+  color: var(--text-3);
+}
+
+.agent-block {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+}
+
+.agent-folder > .row:hover .agent-block,
+.agent-folder.blocked > .row .agent-block {
+  display: grid;
+}
+
+.agent-block:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+/* Yours, which it used: a way to it, not its place. */
+.agent-used .title {
+  color: var(--text-2);
+  font-style: italic;
 }
 
 /* ---- drag and drop ------------------------------------------------------ */

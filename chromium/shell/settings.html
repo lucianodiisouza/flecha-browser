@@ -372,7 +372,8 @@
       <section class="pane" data-pane="agents">
         <p class="lead">
           Let Claude Code, Cursor and other MCP clients see and drive your tabs: read pages and their console, take
-          screenshots, click, type and run JavaScript. You'll see what an agent is doing in the sidebar.
+          screenshots, click, type and run JavaScript. You'll see what an agent is doing in the sidebar, with the tabs of
+          each session in a folder of its own.
         </p>
         <div class="card">
           <label class="row">
@@ -405,6 +406,21 @@
             </div>
             <!-- A fixed name: a focused button whose name changes cuts the screen reader off mid-hint. -->
             <button id="newAgentToken" class="button" aria-label="New Token">New Token</button>
+          </div>
+        </div>
+        <h2 class="section-title">Sessions</h2>
+        <p class="lead">
+          Who used Flecha: each session of an agent, the tabs it used and what it did. Blocking one stops it at once,
+          also when it is started again; a new token shuts out every agent.
+        </p>
+        <div id="agentSessions" class="card agent-sessions"></div>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>History</strong>
+              <small>Stays on this computer. What an agent typed isn't in it, only where and how much.</small>
+            </div>
+            <button id="clearAgentHistory" class="button danger" type="button">Clear History…</button>
           </div>
         </div>
       </section>

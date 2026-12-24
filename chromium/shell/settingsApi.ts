@@ -3,7 +3,7 @@
  * Electron's settings preload exposes, over the hub instead of ipcRenderer. It has to run
  * before ui/settings.ts, which reads `window.settings` as it loads.
  */
-import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, TabsMenuAction, TabsView } from '../shared/types';
+import type { AgentSessionView, ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, TabsMenuAction, TabsView } from '../shared/types';
 import type { AskOptions, TabsMenuItem } from './lib/tabManager';
 import { cmd, invoke, on } from './client';
 import type { NotYet } from './settingsHandlers';
@@ -102,6 +102,12 @@ const api: SettingsApi = {
   editArchive: (edit) => invoke<ArchivedTab[]>('settings:edit-archive', edit),
   onArchive: (cb) => on('settings:archive', cb),
   clearBrowsingData: (request) => invoke('settings:clear-browsing-data', request).then(() => undefined),
+  agentSessions: () => invoke<AgentSessionView[]>('agents:sessions'),
+  blockAgent: (id, block) => invoke('agents:block', id, block).then(() => undefined),
+  forgetAgents: (id) => invoke('agents:forget', id).then(() => undefined),
+  closeAgentTabs: (id) => invoke('agents:close-tabs', id).then(() => undefined),
+  reopenAgentTab: (url) => invoke('agents:reopen', url).then(() => undefined),
+  onAgents: (cb) => on('agents:changed', cb),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
 };

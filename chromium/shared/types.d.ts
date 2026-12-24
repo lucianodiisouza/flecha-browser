@@ -1,3 +1,5 @@
+import type { AgentPeer } from './agentTools';
+
 export interface TabInfo {
   id: string;
   url: string;
@@ -236,6 +238,45 @@ export interface ShortcutInfo {
   fixed?: boolean;
 }
 
+/** Something a coding agent did. `detail` is what lib/agentSessions.ts keeps of its arguments. */
+export interface AgentStep {
+  at: number;
+  tool: string;
+  detail?: string;
+  tabId?: string;
+  url?: string;
+  title?: string;
+  /** It didn't work, or the session was blocked. */
+  failed?: 'failed' | 'blocked';
+}
+
+/** One session of a coding agent: who it is, the tabs it used and what it did. */
+export interface AgentSession extends AgentPeer {
+  first: number;
+  last: number;
+  tabs: Array<{ id: string; url: string; title: string; opened: boolean; at: number }>;
+  steps: AgentStep[];
+  collapsed?: boolean;
+}
+
+/** A session as Settings › Coding Agents lists it. */
+export type AgentSessionView = AgentSession & { blocked: boolean; busy: boolean; openTabs: string[] };
+
+/** A session's folder in the sidebar. */
+export interface AgentFolder {
+  id: string;
+  title: string;
+  /** Which app, folder and computer it is from. */
+  place: string;
+  /** Tabs it opened, which only show here. */
+  own: string[];
+  /** Your tabs it used, which also stay where they are. */
+  used: string[];
+  busy: boolean;
+  blocked: boolean;
+  collapsed: boolean;
+}
+
 export interface UiState extends BrowserState {
   nav: { canGoBack: boolean; canGoForward: boolean; zoom: number };
   searchEngineName: string;
@@ -259,8 +300,10 @@ export interface UiState extends BrowserState {
   faviconUrl?: string;
   /** Icons by host as data URLs, for sites the browser has none of (Chromium build). */
   faviconUrls?: Record<string, string>;
-  /** What a coding agent is doing, for the sidebar. */
-  agent?: { connected: boolean; tabId?: string; action?: string; busy: boolean };
+  /** What a coding agent is doing, for the sidebar; `name` is its session's. */
+  agent?: { connected: boolean; tabId?: string; action?: string; busy: boolean; name?: string; sessionId?: string };
+  /** The tabs coding agents used in this Space, a folder for each session. */
+  agentFolders?: AgentFolder[];
   /** Current shortcut per command, for display ("⌘T"); empty when removed. */
   shortcuts: Record<string, string>;
   defaultBrowser: { isDefault: boolean; canSet: boolean };
@@ -477,6 +520,15 @@ export interface SettingsApi {
   onArchive(cb: (archive: ArchivedTab[]) => void): void;
   /** Settings → Privacy: clears browsing data from the last `sinceHours` (0: all time), every Space included. */
   clearBrowsingData(request: { sinceHours: number; history: boolean; cookies: boolean; cache: boolean }): Promise<void>;
+  /** Settings › Coding Agents: every session that used Flecha, the latest first. */
+  agentSessions(): Promise<AgentSessionView[]>;
+  blockAgent(sessionId: string, block: boolean): Promise<void>;
+  /** Forgets what one session did, or all of them; blocks stay. */
+  forgetAgents(sessionId?: string): Promise<void>;
+  closeAgentTabs(sessionId: string): Promise<void>;
+  /** Opens a page whose tab was closed. */
+  reopenAgentTab(url: string): Promise<void>;
+  onAgents(cb: () => void): void;
   /** Saves every Space, pinned tab and favorite to a file in Downloads. */
   exportSpaces(): Promise<void>;
   /** Replaces the Spaces with those in an exported file, after asking. */
@@ -563,6 +615,10 @@ export interface FlechaApi {
   /** Moves a folder within the active Space's pinned tabs: into `folderId`, before `beforeId` (a tab or folder). */
   moveFolder(folderId: string, to: { folderId?: string; beforeId?: string }): void;
   toggleFolder(folderId: string): void;
+  /** The folder with the tabs of a coding agent's session. */
+  agentFolderMenu(sessionId: string): void;
+  toggleAgentFolder(sessionId: string): void;
+  blockAgent(sessionId: string, block: boolean): void;
   renameFolder(folderId: string, name: string): void;
   /** An emoji in place of the folder icon; empty for the folder icon again. */
   setFolderEmoji(folderId: string, emoji: string): void;
