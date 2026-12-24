@@ -14,6 +14,7 @@ import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../sh
 import type { Store } from '../shared/store';
 import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
+import { fail, text } from '../shared/agentResult';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
 import { broadcast, handle } from './hub';
@@ -638,11 +639,6 @@ export function registerNativeHost(ctx: NativeHostContext) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const text = (value: unknown): AgentResult => ({
-  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
-});
-const fail = (message: string): AgentResult => ({ content: [{ type: 'text', text: message }], isError: true });
 
 /** Waits for navigation the last action may have started, up to a few seconds. */
 async function settle(chromeId: number) {
