@@ -5,6 +5,7 @@
  */
 import type { SettingsPatch, SettingsView, TabsEdit } from '../shared/types';
 import type { Store } from '../shared/store';
+import { t } from '../shared/i18n';
 import { applySettings, renewAgentToken, settingsView } from './lib/settingsCore';
 import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
@@ -48,7 +49,7 @@ export interface NotYet {
   notYet: string;
 }
 
-const notYet = (what: string): NotYet => ({ notYet: `${what} isn't in the Chromium build yet.` });
+const notYet = (what: string): NotYet => ({ notYet: t('{what} isn’t in the Chromium build yet.', { what }) });
 
 export function registerSettings(ctx: SettingsContext) {
   const { store } = ctx;
@@ -117,9 +118,9 @@ export function registerSettings(ctx: SettingsContext) {
       return view();
     },
     // TODO(chromium): needs a native folder picker.
-    'settings:choose-downloads-folder': () => ({ ...view(), ...notYet('Choosing the downloads folder') }),
+    'settings:choose-downloads-folder': () => ({ ...view(), ...notYet(t('Choosing the downloads folder')) }),
     'settings:make-default-browser': async () => {
-      if (!ctx.makeDefaultBrowser) return { ...view(), ...notYet('Making Flecha the default browser') };
+      if (!ctx.makeDefaultBrowser) return { ...view(), ...notYet(t('Making Flecha the default browser')) };
       await ctx.makeDefaultBrowser();
       return view();
     },
@@ -132,7 +133,7 @@ export function registerSettings(ctx: SettingsContext) {
       if (main?.id !== undefined) await chrome.windows.update(main.id, { focused: true });
     },
     // TODO(chromium): there's no extension API for the macOS emoji picker; ⌃⌘Space opens it.
-    'settings:emoji-panel': () => notYet(`The emoji picker button${IS_MAC ? ' (press ⌃⌘Space)' : IS_WINDOWS ? ' (press Win+.)' : ''}`),
+    'settings:emoji-panel': () => notYet(IS_MAC || IS_WINDOWS ? t('The emoji picker button (press {keys})', { keys: IS_MAC ? `⌃⌘${t('Space')}` : 'Win+.' }) : t('The emoji picker button')),
 
     'settings:tabs': () => tabs.view(),
     'settings:edit-tabs': (edit: TabsEdit) => tabs.edit(edit),

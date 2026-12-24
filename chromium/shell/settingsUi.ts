@@ -4,6 +4,7 @@
  * "Delete …?" questions, and a note for what isn't ported yet. Styles are in shell.css.
  */
 import type { AskOptions } from './lib/tabManager';
+import { t, tMessage } from '../shared/i18n';
 
 /** A menu as data, like Electron's menu templates: items carry whatever `run` the caller picks. */
 export type MenuEntry<T> =
@@ -194,13 +195,14 @@ export function askDialog(options: AskOptions): Promise<number> {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'shell-dialog';
-    const message = Object.assign(document.createElement('strong'), { textContent: options.message });
-    const detail = Object.assign(document.createElement('p'), { textContent: options.detail });
+    // The question is in English: it is translated here.
+    const message = Object.assign(document.createElement('strong'), { textContent: tMessage(options.message) });
+    const detail = Object.assign(document.createElement('p'), { textContent: t(options.detail) });
     const buttons = document.createElement('div');
     buttons.className = 'shell-dialog-buttons';
     let answer = options.cancelId;
     options.buttons.forEach((label, i) => {
-      const button = Object.assign(document.createElement('button'), { className: 'button', textContent: label });
+      const button = Object.assign(document.createElement('button'), { className: 'button', textContent: t(label) });
       if (i === options.defaultId) button.classList.add('primary');
       if (/^Delete/.test(label)) button.classList.add('danger');
       button.addEventListener('click', () => {

@@ -4,6 +4,7 @@
  */
 import type { SettingsPatch, SettingsView } from '../../shared/types';
 import type { Store } from '../../shared/store';
+import { t } from '../../shared/i18n';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
@@ -40,6 +41,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     askWhereToSave: !!s.askWhereToSave,
     defaultBrowser: env.defaultBrowser,
     theme: s.theme ?? 'system',
+    language: s.language ?? 'auto',
     tint: (s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0])?.color ?? '#cdd9f7',
     archiveAfterHours: s.archiveAfterHours ?? 12,
     peekPinnedLinks: s.peekPinnedLinks !== false,
@@ -83,14 +85,14 @@ export function setShortcut(store: Store, id: string, keys: string | null): stri
   }
   if (keys !== null && !ACCELERATOR.test(keys)) return undefined;
   // ⌘1…⌘9 and ⌃1…⌃9 (Ctrl and Alt on Linux) pick tabs and Spaces.
-  if (keys && new RegExp(`^(Cmd|Ctrl|${SPACE_MODIFIER})\\+\\d$`).test(keys)) return `${displayKeys(keys)} already goes to a tab or Space.`;
+  if (keys && new RegExp(`^(Cmd|Ctrl|${SPACE_MODIFIER})\\+\\d$`).test(keys)) return t('{keys} already goes to a tab or Space.', { keys: displayKeys(keys) });
   let notice: string | undefined;
   if (keys) {
     for (const other of SHORTCUTS) {
       const otherKeys = keysFor(store.state, other.id);
       if (other.id !== id && otherKeys && sameKeys(otherKeys, keys)) {
         store.setKeybinding(other.id, null);
-        notice = `${displayKeys(keys)} was “${other.label}”, which now has no shortcut.`;
+        notice = t('{keys} was “{command}”, which now has no shortcut.', { keys: displayKeys(keys), command: t(other.label) });
       }
     }
   }
@@ -102,6 +104,7 @@ export function setShortcut(store: Store, id: string, keys: string | null): stri
 /** Applies a change from the page. Resolves with a notice to show, if any. */
 export async function applySettings(store: Store, patch: SettingsPatch, effects: SettingsEffects): Promise<string | undefined> {
   let notice: string | undefined;
+  if (patch.language) store.setLanguage(patch.language);
   if (patch.resetShortcuts) store.resetKeybindings();
   if (patch.shortcut) notice = setShortcut(store, String(patch.shortcut.id), patch.shortcut.keys === null ? null : String(patch.shortcut.keys));
   // Ignore ids that aren't in the list rather than storing garbage.

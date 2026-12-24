@@ -11,6 +11,7 @@ export function compileBoost(name: string, source: string): CompiledBoost {
     // `imports` turns `export {}` and friends into CommonJS; give it somewhere to write.
     return { code: `(() => {\nconst exports = {}, module = { exports };\n${code}\n})();\n//# sourceURL=flecha-boost/${name}` };
   } catch (err) {
+    // `Error transforming ${name}: ${reason} (${line}:${column})`; the page translates it.
     return { error: err instanceof Error ? err.message : String(err) };
   }
 }

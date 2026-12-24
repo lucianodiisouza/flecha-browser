@@ -1,3 +1,4 @@
+import { locale, t, tMessage, tn, translateCommand } from '../../shared/i18n';
 import { devSuggestions } from './devCommands.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupOnboarding } from './onboarding.js';
@@ -19,6 +20,9 @@ declare global {
 
 const api = window.flecha;
 document.documentElement.classList.toggle('windows', IS_WINDOWS);
+// What the stylesheet writes itself (styles.css).
+document.documentElement.style.setProperty('--pin-hint', JSON.stringify(t('Drag tabs here to pin them')));
+document.documentElement.style.setProperty('--split-hint', JSON.stringify(t('+ Split')));
 /** Where this page is shown: the Electron window (unset), or the Chromium build's side panel or new tab page. */
 const surface = document.documentElement.dataset.surface as 'panel' | 'newtab' | undefined;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -155,7 +159,7 @@ function render(s: UiState) {
     else delete el.dataset.kbd;
   }
   const toggle = $('btn-sidebar');
-  toggle.dataset.tip = s.sidebarMode === 'floating' ? 'Keep sidebar open' : 'Hide sidebar';
+  toggle.dataset.tip = t(s.sidebarMode === 'floating' ? 'Keep sidebar open' : 'Hide sidebar');
   renderUrlbar(s, active);
   // In the Chromium build the sidebar and the new tab page are separate pages: the sidebar
   // never draws the empty state, the new tab page always does.
@@ -237,7 +241,7 @@ function renderEmptyState(s: UiState, space: Space, show: boolean) {
   empty.hidden = !show;
   if (!show) return;
   const hour = new Date().getHours();
-  $('empty-title').textContent = hour < 5 ? 'Up late?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  $('empty-title').textContent = t(hour < 5 ? 'Up late?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
   $('empty-space').replaceChildren(h('span', { class: 'empty-space-emoji' }, ...(space.emoji ? [spaceIcon(space.emoji)] : [])), h('span', {}, space.name));
   // History changes as you browse, so the tiles are fetched each time the page becomes empty.
   if (wasHidden || Date.now() - topSitesFetched > 60_000) {
@@ -290,10 +294,10 @@ function renderUrlbar(s: UiState, active: TabInfo | undefined) {
   if (url) kind = isDevUrl(url) ? 'code' : url.startsWith('https:') ? 'lock' : url.startsWith('http:') ? 'unlocked' : 'globe';
   $('urlbar-icon').replaceChildren(icon(kind));
   $('urlbar-icon').className = url?.startsWith('http:') && !isDevUrl(url) ? 'insecure' : '';
-  $('urlbar-text').textContent = url ? host(url) : 'Search or enter URL';
+  $('urlbar-text').textContent = url ? host(url) : t('Search or enter URL');
   $('urlbar').classList.toggle('empty', !url);
   $('urlbar-env').replaceChildren(
-    ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: `${s.environment.name} · ${s.shortcuts.nextEnvironment} to switch` }, s.environment.label)] : []),
+    ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: t('{name} · {keys} to switch', { name: s.environment.name, keys: s.shortcuts.nextEnvironment }) }, s.environment.label)] : []),
   );
 }
 
@@ -302,7 +306,7 @@ function renderAgent(s: UiState) {
   const status = $('agent-status');
   status.hidden = !s.agent?.connected;
   status.classList.toggle('busy', !!s.agent?.busy);
-  $('agent-status-text').textContent = s.agent?.busy ? `Agent is ${s.agent.action}` : 'Agent connected';
+  $('agent-status-text').textContent = s.agent?.busy ? t('Agent is {action}', { action: tMessage(s.agent.action ?? '') }) : t('Agent connected');
 }
 
 /** Dev servers on this machine; clicking one goes to its tab, or opens one. */
@@ -329,7 +333,7 @@ function renderLocalServers(s: UiState) {
           {
             class: 'local-server-hide',
             role: 'button',
-            title: `Hide :${server.port} (Settings › Tabs can show it again)`,
+            title: t('Hide :{port} (Settings › Tabs can show it again)', { port: server.port }),
             onclick: (e: MouseEvent) => {
               e.stopPropagation();
               api.ignoreLocalPort(server.port);
@@ -453,7 +457,7 @@ function todayRows(s: UiState, space: Space): HTMLElement[] {
       rows.push(
         h(
           'div',
-          { class: `split-row${showing ? ' showing' : ''}`, title: space.splitMode === 'responsive' ? 'Responsive view' : 'Split view' },
+          { class: `split-row${showing ? ' showing' : ''}`, title: t(space.splitMode === 'responsive' ? 'Responsive view' : 'Split view') },
           tabRow(left, space, { zone: 'today', beforeTabId: left.id }),
           tabRow(right, space, { zone: 'today', beforeTabId: right.id }),
         ),
@@ -470,7 +474,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
     'span',
     {
       class: 'close',
-      title: target.zone === 'today' ? 'Close tab' : 'Unload tab',
+      title: t(target.zone === 'today' ? 'Close tab' : 'Unload tab'),
       onclick: (e: Event) => {
         e.stopPropagation();
         api.close(tab.id);
@@ -493,7 +497,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
           'span',
           {
             class: `audio-mark${tab.muted ? ' muted' : ''}`,
-            title: tab.muted ? 'Unmute' : 'Mute',
+            title: t(tab.muted ? 'Unmute' : 'Mute'),
             onclick: (e: Event) => {
               e.stopPropagation();
               api.toggleMute(tab.id);
@@ -503,10 +507,10 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
         )
       : null,
     errorBadge(tab),
-    isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: 'Boosted: your script or styles for this site run here' }, icon('zap')) : null,
+    isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: t('Boosted: your script or styles for this site run here') }, icon('zap')) : null,
     tab.device === 'mobile'
-      ? h('span', { class: 'device-badge', title: 'Phone-sized mirror' }, icon('phone'))
-      : h('span', { class: 'split-badge', title: 'In split view' }, icon('columns')),
+      ? h('span', { class: 'device-badge', title: t('Phone-sized mirror') }, icon('phone'))
+      : h('span', { class: 'split-badge', title: t('In split view') }, icon('columns')),
     close,
   );
   wireTab(row, tab, target);
@@ -521,7 +525,7 @@ function errorBadge(tab: TabInfo) {
     'span',
     {
       class: 'error-badge',
-      title: `${count} console error${count === 1 ? '' : 's'} · click to open the Console`,
+      title: tn('{n} console error · click to open the Console', '{n} console errors · click to open the Console', count),
       onclick: (e: Event) => {
         e.stopPropagation();
         api.showConsole(tab.id);
@@ -541,11 +545,12 @@ function isBoosted(url: string) {
 }
 
 function tabTitle(tab: TabInfo) {
-  return tab.customTitle || tab.title || host(tab.url);
+  // A blank tab has no title of its own: Flecha names it (background.ts addTab).
+  return tab.customTitle || (tab.url === 'about:blank' ? t(tab.title) : tab.title) || host(tab.url);
 }
 
 /** The system's emoji picker, which takes typing in any text field; Linux has no common key for one. */
-const EMOJI_HINT = IS_MAC ? 'Type an emoji, or press ⌃⌘Space to pick one' : IS_WINDOWS ? 'Type an emoji, or press Win+. to pick one' : 'Type an emoji';
+const EMOJI_HINT = IS_MAC || IS_WINDOWS ? t('Type an emoji, or press {keys} to pick one', { keys: IS_MAC ? `⌃⌘${t('Space')}` : 'Win+.' }) : t('Type an emoji');
 
 /** Inline rename of a tab row, started from the tab's context menu. */
 function renameTab(tabId: string) {
@@ -928,22 +933,22 @@ function renderSitePanel() {
   $('site-favicon').replaceChildren(favicon(tab));
   $('site-host').textContent = host(tab.url);
   $('site-security').textContent = isDevUrl(tab.url)
-    ? 'Local development server'
+    ? t('Local development server')
     : tab.url.startsWith('https:')
-      ? 'Connection is secure'
+      ? t('Connection is secure')
       : tab.url.startsWith('http:')
-        ? 'Connection is not secure'
-        : 'Not a web page';
+        ? t('Connection is not secure')
+        : t('Not a web page');
   $('site-security').className = tab.url.startsWith('http:') && !isDevUrl(tab.url) ? 'insecure' : '';
 
   const saved = state.sitePermissions?.[origin] ?? {};
   $('site-permissions').replaceChildren(
     ...SITE_PERMISSIONS.map(([permission, label]) => {
-      const select = h('select', { class: 'mini-select', 'aria-label': label }) as HTMLSelectElement;
-      select.append(new Option('Ask', 'ask'), new Option('Allow', 'allow'), new Option('Block', 'block'));
+      const select = h('select', { class: 'mini-select', 'aria-label': t(label) }) as HTMLSelectElement;
+      select.append(new Option(t('Ask'), 'ask'), new Option(t('Allow'), 'allow'), new Option(t('Block'), 'block'));
       select.value = saved[permission] ?? 'ask';
       select.addEventListener('change', () => api.setSitePermission(origin, permission, select.value as 'allow' | 'block' | 'ask'));
-      return h('label', { class: 'site-row' }, h('span', {}, label), select);
+      return h('label', { class: 'site-row' }, h('span', {}, t(label)), select);
     }),
   );
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
@@ -990,7 +995,7 @@ function renderExtensions() {
   $('site-extensions').hidden = !pageHasExtensions;
   $('site-extension-list').replaceChildren(
     ...extensions.items.map(extensionButton),
-    h('button', { class: 'extension', title: 'Add extensions', onclick: () => (toggleSitePanel(false), api.newTab('https://chromewebstore.google.com/')) }, icon('plus')),
+    h('button', { class: 'extension', title: t('Add extensions'), onclick: () => (toggleSitePanel(false), api.newTab('https://chromewebstore.google.com/')) }, icon('plus')),
   );
   const pinned = extensions.items.filter((extension) => extension.pinned);
   $('extensions').hidden = !pageHasExtensions || !pinned.length;
@@ -1099,9 +1104,10 @@ window.addEventListener('blur', () => !sitePanel.hidden && toggleSitePanel(false
 
 // Confirmations ("Link copied") replace the address for a moment.
 let flashTimer: number | undefined;
+/** Translated here, so a message needs no t() where it is written. */
 function showFlash(message: string) {
   const wrap = $('urlbar-wrap');
-  wrap.dataset.flash = message;
+  wrap.dataset.flash = tMessage(message);
   wrap.classList.add('flashing');
   clearTimeout(flashTimer);
   flashTimer = window.setTimeout(() => wrap.classList.remove('flashing'), 1400);
@@ -1134,7 +1140,7 @@ function renderMedia(s: UiState) {
   $('media-icon').replaceChildren(favicon(tab));
   $('media-title').textContent = tabTitle(tab);
   const toggle = $('media-toggle');
-  toggle.dataset.tip = s.media!.playing ? 'Pause' : 'Play';
+  toggle.dataset.tip = t(s.media!.playing ? 'Pause' : 'Play');
   toggle.replaceChildren(icon(s.media!.playing ? 'pause' : 'play'));
 }
 $('media-open').addEventListener('click', () => state?.media && api.activate(state.media.tabId));
@@ -1146,7 +1152,7 @@ $('media-dismiss').addEventListener('click', () => state?.media && api.mediaCont
 let drmUrl = '';
 api.onDrmSite(({ site, url }) => {
   drmUrl = url;
-  $('drm-notice-text').textContent = `${site} plays only with Widevine DRM, which Flecha doesn’t include (it needs a paid certification). Watch it in Safari instead.`;
+  $('drm-notice-text').textContent = t('{site} plays only with Widevine DRM, which Flecha doesn’t include (it needs a paid certification). Watch it in Safari instead.', { site });
   $('drm-notice').hidden = false;
 });
 $('drm-dismiss').onclick = () => ($('drm-notice').hidden = true);
@@ -1193,7 +1199,7 @@ function renderSpaceEditor() {
   if (!space) return closeSpaceEditor();
   if (document.activeElement !== spaceName) spaceName.value = space.name;
   $('space-emojis').replaceChildren(
-    h('button', { class: `emoji${space.emoji ? '' : ' selected'}`, title: 'No icon', onclick: () => api.updateSpace(space.id, { emoji: '' }) }, icon('close')),
+    h('button', { class: `emoji${space.emoji ? '' : ' selected'}`, title: t('No icon'), onclick: () => api.updateSpace(space.id, { emoji: '' }) }, icon('close')),
     ...SPACE_EMOJIS.map((emoji) =>
       h('button', { class: `emoji${space.emoji === emoji ? ' selected' : ''}`, onclick: () => api.updateSpace(space.id, { emoji }) }, spaceIcon(emoji)),
     ),
@@ -1204,9 +1210,9 @@ function renderSpaceEditor() {
   const colors = $('space-colors');
   let customSwatch = colors.querySelector<HTMLLabelElement>('label.custom');
   if (!customSwatch) {
-    const input = h('input', { type: 'color', value: space.color, title: 'Custom colour' }) as HTMLInputElement;
+    const input = h('input', { type: 'color', value: space.color, title: t('Custom colour') }) as HTMLInputElement;
     input.addEventListener('input', () => editingSpace && api.updateSpace(editingSpace, { color: input.value }));
-    customSwatch = h('label', { title: 'Custom colour' }, input) as HTMLLabelElement;
+    customSwatch = h('label', { title: t('Custom colour') }, input) as HTMLLabelElement;
     colors.append(customSwatch);
   }
   customSwatch.className = `swatch custom${SPACE_COLORS.includes(space.color) ? '' : ' selected'}`;
@@ -1341,6 +1347,8 @@ function matchingActions(q: string) {
   });
 }
 
+for (const action of ACTIONS) Object.assign(action, translateCommand(action));
+
 function itemIcon(source: IconName | TabInfo | string) {
   if (typeof source === 'object') return favicon(source);
   if (source in ICONS) return icon(source as IconName);
@@ -1358,7 +1366,7 @@ function updatePalette() {
   const activeId = state.spaces.find((s) => s.id === state!.activeSpaceId)?.activeTabId;
   const activeUrl = activeId ? state.tabs[activeId]?.url : undefined;
 
-  $('palette-mode').textContent = { navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode];
+  $('palette-mode').textContent = t({ navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode]);
 
   if (q) {
     const isUrl = webAddress(q) !== undefined;
@@ -1366,21 +1374,21 @@ function updatePalette() {
       group: '',
       icon: isUrl ? 'globe' : 'search',
       label: q,
-      sub: isUrl ? 'Open' : `Search ${state.searchEngineName}`,
+      sub: isUrl ? t('Open') : t('Search {engine}', { engine: state.searchEngineName }),
       run: () => open(q),
     };
 
     // `env` lists the current page on the project's other environments.
     if (/^env\b/i.test(q) && state.environment) {
       for (const target of state.environment.switches) {
-        items.push({ group: 'Developer', icon: 'code', label: `Switch to ${target.label}`, sub: host(target.url), run: () => api.navigate(target.url) });
+        items.push({ group: 'Developer', icon: 'code', label: t('Switch to {name}', { name: target.label }), sub: host(target.url), run: () => api.navigate(target.url) });
       }
     }
     // `boost` edits this site's boost files.
     if (/^boost/i.test(q) && activeUrl) {
       const site = host(activeUrl);
-      items.push({ group: 'Developer', icon: 'zap', label: `Edit boost script for ${site}`, sub: 'TypeScript', run: () => api.editBoost('script') });
-      items.push({ group: 'Developer', icon: 'zap', label: `Edit boost styles for ${site}`, sub: 'CSS, live', run: () => api.editBoost('styles') });
+      items.push({ group: 'Developer', icon: 'zap', label: t('Edit boost script for {site}', { site }), sub: 'TypeScript', run: () => api.editBoost('script') });
+      items.push({ group: 'Developer', icon: 'zap', label: t('Edit boost styles for {site}', { site }), sub: t('CSS, live'), run: () => api.editBoost('styles') });
     }
     for (const dev of devSuggestions(q, activeUrl)) {
       items.push({
@@ -1434,7 +1442,7 @@ function updatePalette() {
   items.forEach((item, i) => {
     if (item.group !== group) {
       group = item.group;
-      if (group) rows.push(h('li', { class: 'group-label' }, group));
+      if (group) rows.push(h('li', { class: 'group-label' }, t(group)));
     }
     rows.push(
       h(
@@ -1535,19 +1543,20 @@ $('peek-close').onclick = () => api.closePeek();
 const downloadsPanel = $('downloads-panel');
 
 function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${n} ${t('B')}`;
   const units = ['KB', 'MB', 'GB'];
   let value = n / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) (value /= 1024), unit++;
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+  const digits = value < 10 ? 1 : 0;
+  return `${value.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${t(units[unit])}`;
 }
 
 function downloadStatus(d: DownloadInfo) {
   if (d.state === 'completed') return formatBytes(d.received);
-  if (d.state === 'cancelled') return 'Cancelled';
-  if (d.state === 'interrupted') return 'Failed';
-  return d.total ? `${formatBytes(d.received)} of ${formatBytes(d.total)}` : formatBytes(d.received);
+  if (d.state === 'cancelled') return t('Cancelled');
+  if (d.state === 'interrupted') return t('Failed');
+  return d.total ? t('{done} of {total}', { done: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received);
 }
 
 function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
@@ -1564,7 +1573,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
         'li',
         {
           class: `download ${d.state}`,
-          title: d.state === 'completed' ? 'Open' : d.url,
+          title: d.state === 'completed' ? t('Open') : d.url,
           onclick: () => api.openDownload(d.id),
         },
         h('span', { class: 'name' }, d.filename),
@@ -1576,7 +1585,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
           'button',
           {
             class: 'icon-button',
-            title: d.state === 'progressing' ? 'Cancel' : 'Show in Finder',
+            title: t(d.state === 'progressing' ? 'Cancel' : 'Show in Finder'),
             onclick: (e: Event) => {
               e.stopPropagation();
               if (d.state === 'progressing') api.cancelDownload(d.id);
@@ -1588,7 +1597,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
       );
     }),
   );
-  if (!items.length) $('downloads-list').append(h('li', { class: 'empty' }, 'No downloads yet'));
+  if (!items.length) $('downloads-list').append(h('li', { class: 'empty' }, t('No downloads yet')));
 }
 
 $('btn-downloads').onclick = () => (downloadsPanel.hidden = !downloadsPanel.hidden);

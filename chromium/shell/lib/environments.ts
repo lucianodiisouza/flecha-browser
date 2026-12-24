@@ -1,5 +1,7 @@
 const randomUUID = () => crypto.randomUUID();
 import type { ActiveEnvironment, Environment, EnvironmentTarget } from '../../shared/types';
+// With its extension, so the tests can load this file.
+import { t } from '../../shared/i18n.ts';
 
 /**
  * Environments group the origins one project lives on (local, staging, production…).
@@ -84,7 +86,7 @@ export function sanitize(environments: unknown): Environment[] {
   return environments
     .map((e) => ({
       id: typeof e?.id === 'string' ? e.id : randomUUID(),
-      name: String(e?.name ?? '').trim() || 'Project',
+      name: String(e?.name ?? '').trim() || t('Project'),
       targets: parseTargets(typeof e?.targetsText === 'string' ? e.targetsText : ''),
     }))
     .filter((e) => e.targets.length > 0);
