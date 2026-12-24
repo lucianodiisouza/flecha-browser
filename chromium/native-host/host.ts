@@ -5,6 +5,7 @@
  * - Importing from other browsers (browserImport.ts), or from a bookmarks file one exported:
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
+ * - Websites saved in Downloads (siteCopy.ts): the shell reads and fetches, the host writes.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -18,6 +19,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
 import type { HostMethods, ToHost, ToShell } from './protocol';
+import { SiteCopies } from './siteCopy';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -72,9 +74,11 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)));
+process.stdin.on('end', () => void Promise.allSettled([bridge.stop(), copies.endAll()]).then(() => process.exit(0)));
 
 // ---- what the shell asks for --------------------------------------------------
+
+const copies = new SiteCopies();
 
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
@@ -95,6 +99,16 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  copyStart: (options) => copies.start(options),
+  copyPage: (id, input) => copies.page(id, input),
+  copyAlias: (id, address, page) => copies.alias(id, address, page),
+  copyFileStart: (id, file) => copies.fileStart(id, file),
+  copyFileChunk: (id, file, base64) => copies.fileChunk(id, file, base64),
+  copyFileEnd: (id, file, ok) => copies.fileEnd(id, file, ok),
+  copyJoin: (id, url, tracks) => copies.join(id, url, tracks),
+  copyWritePage: (id, key, last, leftOut) => copies.writePage(id, key, last, leftOut),
+  copyFinish: (id, end) => copies.finish(id, end),
+  copyShow: (folder, open) => copies.show(folder, open),
 };
 
 async function receive(message: ToHost) {

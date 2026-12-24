@@ -17,6 +17,21 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /**
+   * A website saved in Downloads (siteCopy.ts). The shell fetches, the host writes: big files come
+   * in base64 pieces, each one answered before the next, so neither side holds a whole video.
+   */
+  copyStart(options: import('../shared/siteCopy').CopyStart): { id: string; path: string };
+  copyPage(id: string, input: import('../shared/siteCopy').CopyPageInput): { key: string; refs: import('../shared/siteCopy').CopyRef[]; links: import('../shared/siteCopy').CopyLink[]; outside: string[] };
+  /** An address that led to a page saved already. */
+  copyAlias(id: string, address: string, page: string): void;
+  copyFileStart(id: string, file: import('../shared/siteCopy').CopyFileStart): number | undefined;
+  copyFileChunk(id: string, file: number, base64: string): void;
+  copyFileEnd(id: string, file: number, ok: boolean): import('../shared/siteCopy').CopyFileResult;
+  copyJoin(id: string, url: string, tracks: string[][]): void;
+  copyWritePage(id: string, key: string, last: boolean, leftOut: Array<{ url: string; why: import('../shared/siteCopy').LeftOut }>): import('../shared/siteCopy').CopyTotals;
+  copyFinish(id: string, end: import('../shared/siteCopy').CopyEnd): import('../shared/siteCopy').CopyTotals & { path: string };
+  copyShow(path: string, open: boolean): void;
 }
 
 export type ToShell =

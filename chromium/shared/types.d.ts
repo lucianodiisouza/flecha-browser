@@ -126,6 +126,8 @@ export interface DownloadInfo {
   total: number;
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
   startedAt: number;
+  /** A website being saved: `received` and `total` count pages, and this says the rest. */
+  copy?: { pages: number; expected: number; bytes: number; leftOut: number; stopped?: string };
 }
 
 export interface EnvironmentTarget {
@@ -624,4 +626,7 @@ export interface FlechaApi {
   /** The page's selected text as a Markdown quote, with a link back. */
   copyQuote(): void;
   exportSpaces(): void;
+  /** The page in front as a folder in Downloads that opens offline, and the window that asks how much of its site. */
+  savePage(): void;
+  saveSite(): void;
 }

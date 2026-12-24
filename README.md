@@ -44,6 +44,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Developer shortcuts: `gh owner/repo`, `gh 123` (in the current tab's repo), `npm react`, `mdn grid`, `caniuse :has`, `so ...`, and `env`
 - Paste a JWT or a Unix timestamp to decode it in place
 - Type `boost` to open the Boosts page
+- Save This Page and Save This Site…: a copy in Downloads that opens and browses offline, with its images, styles, fonts, documents and unprotected videos (needs the native host). It follows robots.txt and leaves protected videos on the web
 
 **Peek, split view and Flechinha**
 - Peek: links that open a new tab from a pinned tab or favourite show in a floating preview, and so does any link you Shift-click; a link's right-click menu offers it too. Esc or a click outside closes it, Open as Tab (⌘O) turns it into a tab

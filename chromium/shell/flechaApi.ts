@@ -7,6 +7,7 @@ import type { FlechaApi, PaletteMode, UiState } from '../shared/types';
 import { spaceTint } from './lib/spaceTint';
 import { cmd, invoke, on } from './client';
 import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
+import { saveSiteDialog } from './siteCopyDialog';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
 import { resolveInput } from './lib/url';
@@ -200,7 +201,7 @@ const api: FlechaApi = {
   closePeek: cmd('closePeek'),
   // Chromium opens a download only in answer to a click, which a message to the background loses.
   openDownload: (id) => {
-    if (typeof chrome.downloads?.open !== 'function') return cmd('openDownload')(id);
+    if (typeof chrome.downloads?.open !== 'function' || id.startsWith('copy:')) return cmd('openDownload')(id);
     void chrome.downloads.search({ id: Number(id) }).then(([item]) => {
       if (item?.state === 'complete') return chrome.downloads.open(item.id);
     });
@@ -230,6 +231,8 @@ const api: FlechaApi = {
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
   exportSpaces: cmd('exportSpaces'),
+  savePage: () => cmd('saveSite')({ scope: 'page' }),
+  saveSite: () => void saveSiteDialog(),
 };
 
 window.flecha = api;

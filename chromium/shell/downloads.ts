@@ -43,9 +43,26 @@ function toInfo(item: chrome.downloads.DownloadItem): DownloadInfo {
   };
 }
 
+/** What the panel shows beside Chromium's downloads: the sites being saved (siteCopy.ts). */
+export interface DownloadSource {
+  items(): DownloadInfo[];
+  open(id: string): unknown;
+  reveal(id: string): unknown;
+  cancel(id: string): unknown;
+  clear(): void;
+}
+let copies: DownloadSource | undefined;
+export const addDownloadSource = (source: DownloadSource) => void (copies = source);
+const isCopy = (id: string) => id.startsWith('copy:');
+/** Shows a change in them; `started` opens the panel. */
+export async function downloadsChanged(started?: DownloadInfo) {
+  await emit();
+  if (started) broadcast('downloads', await items(), started);
+}
+
 async function items(): Promise<DownloadInfo[]> {
   const found = await chrome.downloads.search({ startedAfter: await since, orderBy: ['-startTime'] });
-  return found.map(toInfo);
+  return [...found.map(toInfo), ...(copies?.items() ?? [])].sort((a, b) => b.startedAt - a.startedAt);
 }
 
 let progressTimer: ReturnType<typeof setInterval> | undefined;
@@ -73,11 +90,12 @@ export function registerDownloads() {
   const id = (value: string) => Number(value);
   handle({
     // Opening needs a click, so pages open downloads themselves (flechaApi); this is the fallback.
-    openDownload: (value: string) => chrome.downloads.open(id(value)),
-    revealDownload: (value: string) => chrome.downloads.show(id(value)),
-    cancelDownload: (value: string) => chrome.downloads.cancel(id(value)),
+    openDownload: (value: string) => (isCopy(value) ? copies?.open(value) : chrome.downloads.open(id(value))),
+    revealDownload: (value: string) => (isCopy(value) ? copies?.reveal(value) : chrome.downloads.show(id(value))),
+    cancelDownload: (value: string) => (isCopy(value) ? copies?.cancel(value) : chrome.downloads.cancel(id(value))),
     clearDownloads: async () => {
-      for (const d of await items()) if (d.state !== 'progressing') await chrome.downloads.erase({ id: id(d.id) });
+      copies?.clear();
+      for (const d of await items()) if (d.state !== 'progressing' && !isCopy(d.id)) await chrome.downloads.erase({ id: id(d.id) });
       void emit();
     },
   });
