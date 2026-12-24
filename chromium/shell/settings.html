@@ -25,6 +25,7 @@
       <button class="nav-item" data-pane="archive"><span class="nav-icon gray"><i data-icon="archive"></i></span>Archive</button>
       <button class="nav-item" data-pane="privacy"><span class="nav-icon blue"><i data-icon="lock"></i></span>Privacy</button>
       <button class="nav-item" data-pane="downloads"><span class="nav-icon green"><i data-icon="download"></i></span>Downloads</button>
+      <button class="nav-item" data-pane="subtitles"><span class="nav-icon indigo"><i data-icon="subtitles"></i></span>Subtitles</button>
       <div class="nav-label">Developer</div>
       <button class="nav-item" data-pane="environments"><span class="nav-icon amber"><i data-icon="code"></i></span>Environments</button>
       <button class="nav-item" data-pane="boosts"><span class="nav-icon orange"><i data-icon="zap"></i></span>Boosts</button>
@@ -323,6 +324,75 @@
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
         </div>
+      </section>
+
+      <section class="pane" data-pane="subtitles">
+        <p class="lead">
+          Flecha can write down what a page says, as it plays or for a whole video at once. Whisper does it on this
+          computer: the sound goes nowhere, and nothing is kept once the page is closed unless you save it.
+        </p>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>whisper.cpp</strong>
+              <small id="subtitlesEngine">Looking for it…</small>
+            </div>
+            <button id="subtitlesEngineCopy" class="button" type="button" hidden>Copy Command</button>
+            <button id="subtitlesAgain" class="button" type="button" hidden>Look Again</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>FFmpeg</strong>
+              <small id="subtitlesFfmpeg"></small>
+            </div>
+            <button id="subtitlesFfmpegCopy" class="button" type="button" hidden>Copy Command</button>
+          </div>
+        </div>
+        <h2 class="section-title">Model</h2>
+        <p class="lead">Bigger models make fewer mistakes and take longer. Only the ones you ask for are downloaded, from <span class="mono">huggingface.co/ggerganov/whisper.cpp</span>.</p>
+        <div class="card">
+          <div id="subtitlesModels"></div>
+          <div class="row">
+            <div class="row-text">
+              <strong>Another model</strong>
+              <small id="subtitlesFileStatus">A whisper.cpp model that is somewhere else on this computer (ggml-….bin).</small>
+            </div>
+            <button id="subtitlesChoose" class="button" type="button">Choose File…</button>
+          </div>
+        </div>
+        <h2 class="section-title">Text</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Language spoken</strong>
+              <small>Recognized from the first sentences. Choosing it is surer when the sound is poor.</small>
+            </div>
+            <select id="subtitlesLanguage" class="select"><option value="">Automatic</option></select>
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Translate to English</strong>
+              <small id="subtitlesTranslateNote">Whisper translates from every language it knows, into English only.</small>
+            </div>
+            <input type="checkbox" id="subtitlesTranslate" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Size</strong>
+              <small>Also with the A− and A+ buttons over the subtitles. Drag them to move them.</small>
+            </div>
+            <select id="subtitlesSize" class="select">
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+              <option value="huge">Very large</option>
+            </select>
+          </label>
+        </div>
+        <p class="footnote">
+          Type “subtitles” in the command bar for Live Subtitles, Make Subtitles for This Video and Save Subtitles.
+          Whisper makes mistakes, more so with music or several people talking at once. Protected (DRM) videos can't be listened to.
+        </p>
       </section>
 
       <section class="pane" data-pane="environments">

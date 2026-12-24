@@ -512,6 +512,7 @@ async function start() {
       agent: nativeHost?.agentActivity(),
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) ? media : undefined,
+      subtitling: features?.subtitling(),
       nav: win.nav,
     };
   }

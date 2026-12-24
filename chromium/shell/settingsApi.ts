@@ -104,6 +104,13 @@ const api: SettingsApi = {
   clearBrowsingData: (request) => invoke('settings:clear-browsing-data', request).then(() => undefined),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
+  subtitles: () => invoke('subtitles:status'),
+  setSubtitles: (patch) => invoke('subtitles:set', patch),
+  downloadSubtitlesModel: (id) => invoke('subtitles:download', id).then(() => undefined),
+  cancelSubtitlesDownload: () => invoke('subtitles:cancel-download').then(() => undefined),
+  onSubtitlesDownload: (cb) => on('subtitles:download', cb),
+  removeSubtitlesModel: (path) => invoke('subtitles:remove-model', path).then(() => undefined),
+  chooseSubtitlesModel: (prompt) => invoke('subtitles:choose-model', prompt),
 };
 
 window.settings = api;

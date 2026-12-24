@@ -1,6 +1,7 @@
 import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, SettingsView } from '../../shared/types';
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
+import { setupSubtitlesPane } from './subtitlesPane.js';
 import { setupTabsPane } from './tabsPane.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { spaceTint } from '../lib/spaceTint';
@@ -26,6 +27,7 @@ function icon(name: IconName) {
 }
 
 setupTabsPane(icon);
+setupSubtitlesPane(confirmed);
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));
 

@@ -178,6 +178,7 @@ function render(s: UiState) {
   renderLocalServers(s);
   renderAgent(s);
   renderMedia(s);
+  renderSubtitles(s);
 
   const title = $('space-title');
   if (title.contentEditable !== 'true') title.textContent = space.name;
@@ -1136,10 +1137,65 @@ function renderMedia(s: UiState) {
   const toggle = $('media-toggle');
   toggle.dataset.tip = s.media!.playing ? 'Pause' : 'Play';
   toggle.replaceChildren(icon(s.media!.playing ? 'pause' : 'play'));
+  $('media-subtitles').hidden = !s.subtitles?.ready || !s.media!.playing || s.subtitling?.tabId === tab.id;
 }
+$('media-subtitles').addEventListener('click', () => state?.media && api.liveSubtitles(state.media.tabId));
 $('media-open').addEventListener('click', () => state?.media && api.activate(state.media.tabId));
 $('media-toggle').addEventListener('click', () => state?.media && api.mediaControl(state.media.tabId, 'toggle'));
 $('media-dismiss').addEventListener('click', () => state?.media && api.mediaControl(state.media.tabId, 'dismiss'));
+
+// ---- the subtitles card: offered while the tab on screen plays, then what became of them -----
+
+/** Tabs whose offer was closed. */
+const noSubtitles = new Set<string>();
+const languageNames = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' });
+const ACTION_NAMES = { anyway: 'Make Anyway', live: 'Live Subtitles', file: 'Make Subtitles', settings: 'Open Settings' };
+
+function renderSubtitles(s: UiState) {
+  const now = s.subtitling;
+  const playing = activeTab();
+  const offered = !now && !!s.subtitles?.ready && !!playing?.audible && !noSubtitles.has(playing.id);
+  const note = now?.note;
+  $('subtitles-note').hidden = !note;
+  if (note) {
+    $('subtitles-note-title').textContent = note.title;
+    $('subtitles-note-text').textContent = note.names?.length ? `${note.names.join(', ')}. ${note.text}` : note.text;
+    $('subtitles-note-action').hidden = !note.action;
+    if (note.action) $('subtitles-note-action').textContent = ACTION_NAMES[note.action];
+  }
+  const card = $('subtitles-card');
+  card.hidden = !offered && (!now || now.phase === 'ask' || (now.phase === 'problem' && !now.words));
+  if (card.hidden) return;
+  card.classList.toggle('listening', now?.phase === 'live');
+  const language = now?.translate ? 'en' : now?.language;
+  const percent = now?.progress === undefined ? '' : ` ${Math.round(now.progress * 100)}%`;
+  const said = !now
+    ? 'Live Subtitles'
+    : now.phase === 'starting'
+      ? 'Starting subtitles…'
+      : now.phase === 'live'
+        ? `Live subtitles${language ? ` · ${languageNames.of(language)}` : ''}`
+        : now.phase === 'making'
+          ? `Making subtitles…${percent}`
+          : 'Subtitles ready to save';
+  $('subtitles-title').textContent = said;
+  $('subtitles-open').dataset.tip = now ? 'Go to tab' : 'Write down what is said, on this computer';
+  $('subtitles-save').hidden = !now?.words;
+  $('subtitles-stop').dataset.tip = !now ? 'Hide' : now.phase === 'making' ? 'Cancel' : now.phase === 'done' || now.phase === 'problem' ? 'Close' : 'Stop';
+  const bar = $('subtitles-bar');
+  bar.hidden = now?.phase !== 'making';
+  (bar.firstElementChild as HTMLElement).style.width = `${Math.round((now?.progress ?? 0) * 100)}%`;
+}
+$('subtitles-open').addEventListener('click', () => (state?.subtitling ? api.activate(state.subtitling.tabId) : api.liveSubtitles()));
+$('subtitles-save').addEventListener('click', () => api.subtitlesMenu());
+$('subtitles-stop').addEventListener('click', () => {
+  if (state?.subtitling) return api.stopSubtitles();
+  const tab = activeTab();
+  if (tab) noSubtitles.add(tab.id);
+  if (state) renderSubtitles(state);
+});
+$('subtitles-note-dismiss').addEventListener('click', () => api.stopSubtitles());
+$('subtitles-note-action').addEventListener('click', () => state?.subtitling?.note?.action && api.subtitlesAction(state.subtitling.note.action));
 
 // ---- sites that need DRM ----------------------------------------------------------------
 
@@ -1324,6 +1380,9 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   },
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
+  { label: 'Live Subtitles', keywords: 'live subtitles captions transcribe speech video audio translate whisper', icon: 'subtitles', run: () => api.liveSubtitles() },
+  { label: 'Make Subtitles for This Video', keywords: 'make generate subtitles captions transcribe whole video audio file srt vtt whisper', icon: 'subtitles', run: () => api.makeSubtitles() },
+  { label: 'Save Subtitles', keywords: 'save export subtitles captions srt vtt', icon: 'subtitles', run: () => api.subtitlesMenu() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },

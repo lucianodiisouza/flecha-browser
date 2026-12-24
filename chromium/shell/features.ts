@@ -6,7 +6,7 @@
  * The feature modules add their Chromium listeners as they are imported, in the background's
  * first turn, so an event that wakes the background (a page loading, a console error) isn't lost.
  */
-import type { WindowView } from '../shared/types';
+import type { SubtitlesView, WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
@@ -19,6 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { registerSubtitles } from './features/subtitles';
 
 export interface FeaturesContext {
   store: Store;
@@ -37,6 +38,7 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  subtitling(): SubtitlesView | undefined;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -55,6 +57,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
+
+  // ---- automatic subtitles ----
+  const subtitles = registerSubtitles(ctx);
 
   // ---- responsive view ----
   const phone = responsive(ctx);
@@ -129,5 +134,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    subtitling: () => subtitles.view(),
   };
 }

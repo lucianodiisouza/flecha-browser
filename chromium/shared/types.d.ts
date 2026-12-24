@@ -198,6 +198,8 @@ export interface BrowserState {
   ignoredLocalPorts?: number[];
   /** Automatically enter Picture-in-Picture when switching away from a playing video or call. Default on. */
   autoPictureInPicture?: boolean;
+  /** Settings › Subtitles: automatic subtitles, made on this computer. */
+  subtitles?: import('./subtitles').SubtitlePrefs;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
   /** Remembered answers to site permission prompts, by origin then permission. */
@@ -266,7 +268,41 @@ export interface UiState extends BrowserState {
   defaultBrowser: { isDefault: boolean; canSet: boolean };
   /** The tab that last played sound, for the sidebar's media card while you're on another tab. */
   media?: { tabId: string; playing: boolean };
+  /** Subtitles being made for a tab, or made and still there to save. */
+  subtitling?: SubtitlesView;
 }
+
+/** Something to say about a tab's subtitles, with a button for what can be done about it. */
+export interface SubtitlesNote {
+  title: string;
+  text: string;
+  action?: 'anyway' | 'live' | 'file' | 'settings';
+  /** The subtitles the video has already, as its player names them. */
+  names?: string[];
+}
+
+export interface SubtitlesView {
+  tabId: string;
+  kind: 'live' | 'file';
+  phase: 'starting' | 'live' | 'making' | 'ask' | 'done' | 'problem';
+  /** 0 to 1, when the video's length is known. */
+  progress?: number;
+  /** More than 0 once there is something to save. */
+  words: number;
+  /** The code of the language spoken, once it's known. */
+  language?: string;
+  translate?: boolean;
+  note?: SubtitlesNote;
+}
+
+/** What Settings › Subtitles shows. */
+export interface SubtitlesSettings {
+  prefs: import('./subtitles').SubtitlePrefs;
+  status: import('./subtitles').SubtitlesStatus;
+  /** The model being downloaded, or why it couldn't be. */
+  download?: SubtitlesDownload;
+}
+export type SubtitlesDownload = Extract<import('./subtitles').SubtitlesSay, { op: 'download' }>;
 
 export type PaletteMode = 'new-tab' | 'navigate' | 'split';
 
@@ -481,6 +517,17 @@ export interface SettingsApi {
   exportSpaces(): Promise<void>;
   /** Replaces the Spaces with those in an exported file, after asking. */
   importSpaces(json: string): Promise<void>;
+  /** Settings → Subtitles: looks for whisper.cpp, FFmpeg and models each time. */
+  subtitles(): Promise<SubtitlesSettings>;
+  setSubtitles(patch: import('./subtitles').SubtitlePrefs): Promise<SubtitlesSettings>;
+  /** Downloads one of the models offered, by id; `onSubtitlesDownload` follows it. */
+  downloadSubtitlesModel(id: string): Promise<void>;
+  cancelSubtitlesDownload(): Promise<void>;
+  onSubtitlesDownload(cb: (download: SubtitlesDownload) => void): void;
+  /** Deletes a model Flecha downloaded. */
+  removeSubtitlesModel(path: string): Promise<void>;
+  /** macOS's file picker; nothing when it is cancelled. */
+  chooseSubtitlesModel(prompt: string): Promise<string | undefined>;
 }
 
 export interface InstalledExtension {
@@ -619,6 +666,15 @@ export interface FlechaApi {
   resetSpaceTabs(spaceId: string): void;
   /** The sidebar's media card: play or pause the page, or stop showing the card. */
   mediaControl(tabId: string, action: 'toggle' | 'dismiss'): void;
+  /** Subtitles from what the tab plays (the one on screen without an id), as it plays; again, they stop. */
+  liveSubtitles(tabId?: string): void;
+  /** Subtitles for all of the video in the tab, in one go. */
+  makeSubtitles(tabId?: string): void;
+  stopSubtitles(): void;
+  /** The button of the subtitles card's note. */
+  subtitlesAction(action: string): void;
+  /** The menu to save them, as .srt or .vtt. */
+  subtitlesMenu(): void;
   /** The whole page, not just what's on screen, saved as a PNG in Downloads. */
   captureFullPage(): void;
   /** The page's selected text as a Markdown quote, with a link back. */

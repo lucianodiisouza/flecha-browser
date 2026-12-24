@@ -11,8 +11,12 @@ export const featureEntries = {
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
+  subtitlesPage: path.join(here, 'features/subtitlesPage.ts'),
+  subtitlesOffscreen: path.join(here, 'features/subtitlesOffscreen.ts'),
 };
 
 export function copyFeatureStatic(out) {
   for (const f of ['boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  // The page nobody sees that listens to a tab for its subtitles.
+  fs.writeFileSync(path.join(out, 'subtitlesOffscreen.html'), '<!doctype html>\n<meta charset="utf-8" />\n<script type="module" src="subtitlesOffscreen.js"></script>\n');
 }

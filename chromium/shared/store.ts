@@ -818,6 +818,12 @@ export class Store {
     this.changed();
   }
 
+  /** Settings › Subtitles; a preference given as undefined goes back to its default. */
+  setSubtitles(prefs: import('./subtitles').SubtitlePrefs) {
+    this.state.subtitles = { ...this.state.subtitles, ...prefs };
+    this.changed();
+  }
+
   setArchiveAfter(hours: number) {
     this.state.archiveAfterHours = Math.max(0, hours);
     this.changed();
