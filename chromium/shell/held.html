@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src 'self'; style-src 'self'; script-src 'self'" />
+    <title>Waiting for the connection</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="held.css" />
+  </head>
+  <body>
+    <main>
+      <p id="site"></p>
+      <h1 id="title" role="status"></h1>
+      <div id="bar" role="progressbar" aria-label="Tor starting" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
+      <p id="text"></p>
+      <div id="actions"></div>
+      <p id="note"></p>
+    </main>
+    <script type="module" src="heldPage.js"></script>
+  </body>
+</html>

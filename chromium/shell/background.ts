@@ -38,6 +38,10 @@ import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
+import { clearLastSession } from './features/privacy';
+// Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
+import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, registerConnection, windowPreferences } from './connection';
+import { countTabs, registerTailscale, tailscaleIn, tailscaleView } from './tailscale';
 
 const STATE_KEY = 'state';
 /** Flecha tab id ↔ Chromium tab id, for the tabs that are open. Kept across background restarts. */
@@ -95,7 +99,10 @@ const parseState = (json: unknown) => {
 };
 
 async function start() {
-  const saved = (await chrome.storage.local.get(STATE_KEY))[STATE_KEY] as string | undefined;
+  await connectionBegun;
+  const given = windowPreferences();
+  const stored = (await chrome.storage.local.get(STATE_KEY))[STATE_KEY] as string | undefined;
+  const saved = given ? JSON.stringify(given) : stored;
   // An incognito window's tabs live in session storage, under keys of its own (incognito.ts);
   // the regular state only gives it your preferences.
   const own = incognito ? ((await chrome.storage.session.get(sessionKey(STATE_KEY)))[sessionKey(STATE_KEY)] as string | undefined) : saved;
@@ -105,10 +112,14 @@ async function start() {
         save: (json) => void chrome.storage.session.set({ [sessionKey(STATE_KEY)]: json }),
       }
     : {
-        load: () => (saved ? (JSON.parse(saved) as BrowserState) : undefined),
+        // The normal windows of a private window's Flecha begin with your preferences too, and nothing else of yours.
+        load: () => (stored ? (JSON.parse(stored) as BrowserState) : given ? incognitoState(given as BrowserState) : undefined),
         save: (json) => void chrome.storage.local.set({ [STATE_KEY]: json }),
       };
   const store = new Store(persistence);
+  // A normal window opened in a private window's Flecha (⌘N) isn't a first start.
+  if (inPrivateFlecha() && !incognito) store.setOnboarded(true);
+  await clearLastSession(store.state).catch((err) => console.error('Flecha shell: clearing the last session failed', err));
   for (const tab of await chrome.tabs.query({})) if (tab.id !== undefined) tabWindows.set(tab.id, tab.windowId);
 
   // ---- the windows --------------------------------------------------------------------
@@ -483,9 +494,12 @@ async function start() {
   });
   const favicons = new Favicons(
     () => sendStateSoon(),
-    (hosts) => void siteIcons.want(hosts),
+    (hosts) => void siteIcons.want(hosts.filter(mayFetchIcon)),
   );
-  const rememberLive = () => void chrome.storage.session.set({ [sessionKey(LIVE_KEY)]: Object.fromEntries(live) });
+  const rememberLive = () => {
+    countTabs();
+    void chrome.storage.session.set({ [sessionKey(LIVE_KEY)]: Object.fromEntries(live) });
+  };
 
   /** The tab that last played sound, for the sidebar's media card (not saved). */
   let media: UiState['media'];
@@ -513,6 +527,8 @@ async function start() {
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) ? media : undefined,
       nav: win.nav,
+      connection: connectionView(active?.url, active && live.get(active.id)),
+      tailscale: tailscaleView(win.view.activeSpaceId, active && live.get(active.id)),
     };
   }
 
@@ -595,7 +611,7 @@ async function start() {
     const partition = isBrowserPage(tab.url) ? '' : partitionFor(id);
     creating++;
     try {
-      const options = { windowId: await windowIdOf(win), url: tab.url === 'about:blank' ? undefined : tab.url, active };
+      const options = { windowId: await windowIdOf(win), url: tab.url === 'about:blank' ? undefined : addressForNewTab(tab.url), active };
       // A Space with separate cookies and logins: its own storage partition (patch 0034).
       const chromeId = partition
         ? await chrome.flechaPrivate.createTab({ ...options, partition })
@@ -983,7 +999,8 @@ async function start() {
     if (!id) return;
     const patch: Parameters<Store['updateTab']>[1] = {};
     // Chromium's new tab page is Flecha's empty state: the tab is still a blank one.
-    if (info.url) patch.url = isStartPage({ url: info.url } as chrome.tabs.Tab) ? 'about:blank' : info.url;
+    // A page held back until the connection is there keeps its own address.
+    if (info.url) patch.url = isStartPage({ url: info.url } as chrome.tabs.Tab) ? 'about:blank' : (heldAddress(info.url) ?? info.url);
     // A blank tab keeps its "New Tab" name: the new tab page's own title and icon aren't its.
     const blank = (patch.url ?? store.state.tabs[id]?.url) === 'about:blank';
     if (info.title && !blank) patch.title = info.title;
@@ -1114,6 +1131,7 @@ async function start() {
     const otherSpaces = store.state.spaces.filter((s) => s.id !== store.locate(tabId)?.space?.id);
     const tabSpace = store.locate(tabId)?.space ?? space;
     const drifted = !!tab.homeUrl && tab.homeUrl !== tab.url;
+    const tailscale = tailscaleIn({ spaceId: store.locate(tabId)?.space?.id, chromeId: live.get(tabId) });
     return [
       ...split,
       ...(split.length ? [SEPARATOR] : []),
@@ -1159,6 +1177,8 @@ async function start() {
           ]),
       { label: 'Reload', enabled: live.has(tabId), run: does('reloadTab', tabId) },
       { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', run: does('toggleMute', tabId) },
+      // Its Space's says it already.
+      ...(tailscale ? [{ label: 'Tailscale in This Tab', checked: tailscale.space || tailscale.tab, enabled: live.has(tabId) && !tailscale.space, run: does('setTailscaleInTab', tabId, !tailscale.tab) }] : []),
       SEPARATOR,
       { label: zone === 'today' ? 'Close Tab' : 'Unload Tab', run: does('close', tabId) },
       ...(zone === 'today'
@@ -1173,6 +1193,7 @@ async function start() {
   function spaceMenu(spaceId: string): MenuEntry<MenuRun>[] | undefined {
     const space = store.state.spaces.find((s) => s.id === spaceId);
     if (!space || incognito) return undefined;
+    const tailscale = tailscaleIn({ spaceId });
     return [
       { label: 'Edit Space…', run: does('editSpace', spaceId) },
       { label: 'New Folder', run: does('newFolder') },
@@ -1180,6 +1201,7 @@ async function start() {
       SEPARATOR,
       { label: 'Separate Cookies and Logins', checked: !!space.isolated, run: does('setSpaceIsolated', spaceId, !space.isolated) },
       ...(space.isolated && canIsolate ? [{ label: 'Clear Cookies and Site Data…', run: { clearSpaceData: spaceId } }] : []),
+      ...(tailscale ? [{ label: 'Tailscale in This Space', checked: tailscale.space, run: does('setTailscaleInSpace', spaceId, !tailscale.space) }] : []),
       SEPARATOR,
       { label: 'Delete Space…', enabled: store.state.spaces.length > 1, run: { deleteSpace: spaceId } },
     ];
@@ -1252,6 +1274,8 @@ async function start() {
 
   /** Settings show the regular profile's state, so an incognito window opens them over there. */
   function showSettings(pane?: string) {
+    // A private window's Flecha would show, and forget, settings of its own.
+    if (inPrivateFlecha()) return flash(here(), 'Settings are in the Flecha that opened this window');
     if (!incognito) return openSettings(pane);
     if (typeof chrome.flechaPrivate?.runInRegularProfile === 'function') {
       void chrome.flechaPrivate.runInRegularProfile(pane ? `openSettings:${pane}` : 'settings');
@@ -1264,7 +1288,7 @@ async function start() {
     navigate: (input: string) => {
       const chromeId = activeChromeId();
       if (chromeId === undefined) return openTab(input);
-      void navigateTab(chromeId, resolveInput(input, store.state.searchEngine));
+      void navigateTab(chromeId, addressFor(resolveInput(input, store.state.searchEngine), chromeId));
     },
     activate: (id: string) => store.activate(here().view, id),
     close: (id: string) => {
@@ -1394,6 +1418,8 @@ async function start() {
     updateSpace: (id: string, patch: { name?: string; emoji?: string; color?: string }) => store.updateSpace(id, patch ?? {}),
     setPinnedCollapsed: (id: string, collapsed: boolean) => store.setPinnedCollapsed(String(id), !!collapsed),
     openInSafari: (url: string) => {
+      // Safari would go direct.
+      if (isRelayed()) return flash(here(), 'Safari doesn’t use this connection, so the page stays here');
       const open = nativeHost?.openInSafari(String(url));
       // No helper (incognito, or it isn't installed): the link, to paste into another browser.
       if (!open) return copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome');
@@ -1731,6 +1757,24 @@ async function start() {
   // Boosts, environments, local servers, the responsive view, console errors and ad blocking.
   features = registerFeatures({ store, view: () => here().view, broadcastState: sendState, liveTabId: (id) => live.get(id), activeChromeTabId: () => activeChromeId() });
 
+  const connection = registerConnection({
+    broadcastState: sendState,
+    here: () => {
+      const win = here();
+      return { windowId: win.id, chromeId: activeChromeId(win) };
+    },
+    openSettings: (pane) => showSettings(pane),
+    open: (address) => void openTab(address),
+    closeTabs: async (chromeIds) => {
+      const ids = chromeIds.map(flechaIdFor).filter((id) => id !== undefined);
+      const others = chromeIds.filter((chromeId) => !flechaIdFor(chromeId));
+      for (const id of ids) store.closeTab(id, false);
+      await unload(ids);
+      await chrome.tabs.remove(others).catch(() => undefined);
+    },
+    preferences: () => ({ ...followedPreferences(store.state), sidebarVisible: store.state.sidebarVisible }),
+  });
+
   // Imports and the coding-agent bridge, through Flecha's native messaging host. Both are
   // about your regular Spaces, so incognito windows have neither.
   if (!incognito) nativeHost = registerNativeHost({
@@ -1738,6 +1782,7 @@ async function start() {
     // The agent works in the window in front.
     view: () => focused().view,
     broadcastState: sendState,
+    connection: hostEvents,
     tabs: {
       open: (url, background) => openTab(url, !background, focused().view).id,
       chromeTab: async (id) => {
@@ -1751,6 +1796,18 @@ async function start() {
       },
     },
   });
+  if (!incognito && !inPrivateFlecha()) {
+    registerTailscale({
+      tabs: () => [...live].map(([id, chromeId]) => ({ id, chromeId, spaceId: store.locate(id)?.space?.id })),
+      spaces: () => store.state.spaces.map(({ id, name, emoji }) => ({ id, name, emoji })),
+      open: (address) => void openTab(address),
+      broadcastState: sendState,
+      flash: (chromeId, message) => void chrome.tabs.get(chromeId).then((tab) => tab.active && flashIn(tab.windowId, message), () => undefined),
+    });
+    // A tab or a folder moved to another Space, a Space deleted.
+    store.onChange(countTabs);
+  }
+  if (nativeHost) connection.attach(nativeHost.host);
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
@@ -1789,6 +1846,9 @@ async function start() {
         }
         return;
       }
+      // Something only this copy can do, asked for by an incognito window (runInRegularProfile).
+      const wanted = /^hub:(\S+) ?(.*)$/.exec(command);
+      if (wanted) return void call(wanted[1], wanted[2] || undefined);
       // Settings on a pane, asked for by an incognito window (runInRegularProfile).
       const pane = /^openSettings:(\w+)$/.exec(command);
       if (pane) return void openSettings(pane[1]);

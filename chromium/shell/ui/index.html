@@ -38,6 +38,16 @@
         <span id="agent-status-text"></span>
       </div>
 
+      <section id="connection" class="connection" aria-label="Connection" hidden>
+        <button id="connection-open" class="connection-head" type="button" data-tip="Connection settings">
+          <span class="connection-dot"></span>
+          <span id="connection-name"></span>
+          <span id="connection-state" role="status"></span>
+        </button>
+        <small id="connection-text"></small>
+        <div id="connection-actions" class="connection-actions"></div>
+      </section>
+
       <div id="favorites"></div>
 
       <section id="local-servers" class="group" hidden>
@@ -54,6 +64,7 @@
         <span id="space-emoji"></span>
         <span id="space-title"></span>
         <span id="space-isolated" data-tip="This Space has its own cookies and logins" hidden><i data-icon="lock"></i></span>
+        <span id="space-tailscale" data-tip="Your Tailscale network opens in this Space" hidden><i data-icon="network"></i></span>
       </header>
 
       <div id="scroll">

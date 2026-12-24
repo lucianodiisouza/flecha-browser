@@ -1,4 +1,4 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, PrivacySettings, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
@@ -177,8 +177,9 @@ export class Store {
   /**
    * Today tabs are archived and removed. Pinned tabs and favorites stay in the
    * sidebar and only unload, going back to their home URL (Arc's behaviour).
+   * `goOn`: a window that showed it goes on to the next one; otherwise it shows none.
    */
-  closeTab(tabId: string): 'removed' | 'unloaded' {
+  closeTab(tabId: string, goOn = true): 'removed' | 'unloaded' {
     const tab = this.state.tabs[tabId];
     const loc = this.locate(tabId);
     if (!tab || !loc) return 'removed';
@@ -200,8 +201,8 @@ export class Store {
     this.archive(tab);
     delete this.state.tabs[tabId];
     // The windows that showed it go on to the tab that took its place in Today.
-    if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
-    for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = this.nextInToday(view, space, index);
+    if (space.activeTabId === tabId) space.activeTabId = goOn ? space.today[Math.min(index, space.today.length - 1)] : undefined;
+    for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = goOn ? this.nextInToday(view, space, index) : null;
     this.changed();
     return 'removed';
   }
@@ -802,6 +803,12 @@ export class Store {
     this.changed();
   }
 
+  setPrivacy(patch: PrivacySettings) {
+    const on = Object.entries(patch ?? {}).filter(([, value]) => typeof value === 'boolean');
+    this.state.privacy = { ...this.state.privacy, ...Object.fromEntries(on) };
+    this.changed();
+  }
+
   /** The sidebar's "Running locally" section: shown, collapsed, and the ports it leaves out. */
   setLocalServers(prefs: { show?: boolean; collapsed?: boolean; ignoredPorts?: number[] }) {
     if (typeof prefs.show === 'boolean') this.state.showLocalServers = prefs.show;
@@ -1152,6 +1159,8 @@ export class Store {
 
   private archive(tab: TabInfo | undefined) {
     if (!tab || tab.url === 'about:blank') return;
+    // Onion sites are in no list of what was opened: not here, nor in the history (connection.ts).
+    if (/^https?:\/\/[^/?#]*\.onion\.?(:\d+)?([/?#]|$)/i.test(tab.url)) return;
     this.state.archive.unshift({ url: tab.url, title: tab.title, closedAt: Date.now() });
     this.state.archive.length = Math.min(this.state.archive.length, ARCHIVE_LIMIT);
   }

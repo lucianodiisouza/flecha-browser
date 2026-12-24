@@ -1,0 +1,142 @@
+/* The page shown in place of one the connection can't open now (heldPage.ts). */
+html {
+  height: 100%;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* On the body: Chromium gives an extension page's one a smaller font. */
+body {
+  font: var(--text-md) / 1.5 var(--font);
+  display: grid;
+  min-height: 100%;
+  margin: 0;
+  padding: var(--space-5);
+  place-items: center;
+}
+
+main {
+  width: min(460px, 100%);
+}
+
+h1 {
+  margin: 0 0 var(--space-2);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+p:empty,
+[hidden] {
+  display: none !important;
+}
+
+#site {
+  margin-bottom: var(--space-1);
+  overflow: hidden;
+  font: 500 var(--text-sm) / 1.5 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#bar {
+  height: 4px;
+  margin: var(--space-3) 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+#bar span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--blue);
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  transition: transform 300ms var(--ease);
+}
+
+#actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+#actions:empty {
+  display: none;
+}
+
+#actions button {
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 0 0 0.5px var(--surface-line), var(--shadow-row);
+}
+
+#actions button:first-child {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
+#note {
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+/* ---- Check My Connection (checkPage.ts) ---------------------------------- */
+
+#results {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border-top: 0.5px solid var(--line);
+  list-style: none;
+}
+
+#results li {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 2px 8px;
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--line);
+}
+
+#results svg {
+  align-self: center;
+  color: var(--text-3);
+}
+
+#results .good svg {
+  color: var(--green);
+}
+
+#results .bad svg {
+  color: var(--red);
+}
+
+#results strong {
+  font-weight: 600;
+}
+
+#results .bad strong {
+  color: var(--red);
+}
+
+#results small {
+  grid-column: 2;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+#results .address {
+  font-family: var(--mono);
+  user-select: text;
+}

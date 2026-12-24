@@ -19,6 +19,8 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { followPrivacy } from './features/privacy';
+import { inTorWindow } from './connection';
 
 export interface FeaturesContext {
   store: Store;
@@ -63,9 +65,13 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
+  // ---- privacy for every day: follows state.privacy ----
+  void followPrivacy(store.state.privacy, inTorWindow);
+
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
+    void followPrivacy(store.state.privacy, inTorWindow);
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));
