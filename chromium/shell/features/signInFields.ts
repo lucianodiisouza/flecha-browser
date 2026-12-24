@@ -3,7 +3,7 @@
  * in or take a new password or a one-time code (lib/signInForms.ts), for the key in the address
  * bar, and puts the cursor in one when asked. It never sends what is typed in them.
  */
-import { codeFields, signInFields, type FieldInfo, type SignInFields } from '../lib/signInForms';
+import { codeFields, maySignIn, signInFields, type FieldInfo, type SignInFields } from '../lib/signInForms';
 
 /** The page, and the shadow trees whose fields have had the cursor: a page has no list of those. */
 const roots = new Set<Document | ShadowRoot>([document]);
@@ -12,16 +12,31 @@ const typed = new Set(['password', 'text', 'email', 'tel', 'url', 'search', 'num
 const visible = (el: HTMLInputElement) =>
   el.isConnected && !el.disabled && !el.readOnly && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.offsetWidth > 1 && el.offsetHeight > 1;
 
+/** The fields' labels, found in one pass: a field looks through the whole page for its own (`labels`), which adds up on a page with many. */
+function labelTexts() {
+  const texts = new Map<Element, string>();
+  for (const label of [...roots].flatMap((root) => [...root.querySelectorAll('label')])) {
+    if (label.control && !texts.has(label.control)) texts.set(label.control, label.textContent ?? '');
+  }
+  return texts;
+}
+
 function read(): { inputs: HTMLInputElement[]; found?: SignInFields; codes: number[] } {
-  const inputs = [...roots].flatMap((root) => [...root.querySelectorAll('input')]).filter((el) => typed.has(el.type) && visible(el));
+  const inputs = [...roots].flatMap((root) => [...root.querySelectorAll('input')]).filter((el) => typed.has(el.type));
   if (!inputs.length) return { inputs, codes: [] };
   const forms: Array<HTMLFormElement | null> = [];
-  const fields = inputs.map((el): FieldInfo => {
+  const labels = labelTexts();
+  const described = inputs.map((el) => {
     if (!forms.includes(el.form)) forms.push(el.form);
-    const words = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder, el.labels?.[0]?.textContent].join(' ').slice(0, 300);
-    return { type: el.type, autocomplete: el.autocomplete, words, form: forms.indexOf(el.form), maxLength: el.maxLength };
+    const words = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder, labels.get(el)].join(' ').slice(0, 300);
+    const info: FieldInfo = { type: el.type, autocomplete: el.autocomplete, words, form: forms.indexOf(el.form), maxLength: el.maxLength };
+    return { el, info };
   });
-  return { inputs, found: signInFields(fields), codes: codeFields(fields) };
+  // Which fields show takes laying the page out: not for a page whose fields can't be any of these.
+  if (!described.some(({ info }) => maySignIn(info))) return { inputs: [], codes: [] };
+  const shown = described.filter(({ el }) => visible(el));
+  const fields = shown.map(({ info }) => info);
+  return { inputs: shown.map(({ el }) => el), found: signInFields(fields), codes: codeFields(fields) };
 }
 
 const NONE = JSON.stringify({ fill: false, newPassword: false, code: false });

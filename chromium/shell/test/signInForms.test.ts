@@ -1,7 +1,7 @@
 /** Which fields sign you in and which take a new password, and which site a page is. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeFields, passwordSite, signInFields, type FieldInfo } from '../lib/signInForms.ts';
+import { codeFields, maySignIn, passwordSite, signInFields, type FieldInfo } from '../lib/signInForms.ts';
 
 const f = (type: string, words = '', autocomplete = '', form = 0): FieldInfo => ({ type, words, autocomplete, form });
 
@@ -52,6 +52,15 @@ test('where a one-time code goes: a field, or a box per digit', () => {
   assert.deepEqual(codeFields([box('one-time-code'), box(), box('', 1)]), [0, 1]);
   assert.deepEqual(codeFields([f('text', 'code'), f('password', 'password')]), []);
   assert.equal(signInFields([f('text', 'account code', 'one-time-code')]), undefined);
+});
+
+test('a field that rules itself out saves looking at which ones show', () => {
+  for (const field of [f('search', 'q'), f('text', 'first name', 'given-name'), f('email', 'newsletter email', 'email'), f('tel', 'phone', 'tel')]) {
+    assert.equal(maySignIn(field), false);
+    assert.equal(signInFields([field, field]), undefined);
+    assert.deepEqual(codeFields([field, field]), []);
+  }
+  for (const field of [f('password'), f('text', '', 'username'), f('email', '', 'email webauthn'), f('text', 'loginId'), f('text', '', 'one-time-code')]) assert.equal(maySignIn(field), true);
 });
 
 test('the site a page belongs to', () => {

@@ -31,6 +31,10 @@ const EMAIL = /\be-?mail\b/;
 /** "newPassword2", "user_name" and "new-password" as words. */
 const wordsOf = (field: FieldInfo) => field.words.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.[\]\d]+/g, ' ').toLowerCase();
 
+/** Whether a field may be one of those below, by itself: a page without any has nothing to find. */
+export const maySignIn = (f: FieldInfo) =>
+  f.type === 'password' || has(f, 'username') || has(f, 'webauthn') || has(f, 'one-time-code') || USERNAME.test(wordsOf(f));
+
 /** The fields of one page or frame, in page order; undefined when nothing on it signs you in. */
 export function signInFields(fields: FieldInfo[]): SignInFields | undefined {
   // "webauthn" also marks a username field: the browser lists passkeys there.
