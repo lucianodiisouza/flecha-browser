@@ -12,13 +12,16 @@
  */
 import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../shared/types';
 import type { Store } from '../shared/store';
-import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
+import type { AgentPeer, AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
+import { researchTools, type AgentRun } from './agentResearch';
+import { agentSessions } from './agentSessions';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
 import { agentKey } from './lib/agentKeys';
+import { NO_PEER } from './lib/agentSessions';
 import { resolveInput } from './lib/url';
 
 export interface NativeHostContext {
@@ -33,7 +36,8 @@ export interface NativeHostContext {
     /** The Chromium tab showing a Flecha tab, opened (in the background) if it has none yet. */
     chromeTab(tabId: string): Promise<number | undefined>;
     activate(tabId: string): void;
-    close(tabId: string): void;
+    /** `keep`: it can be found in the archive afterwards. */
+    close(tabId: string, keep?: boolean): void;
   };
 }
 
@@ -156,7 +160,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       if (message.error) console.error('Flecha shell: agent bridge failed:', message.error);
       changed();
     } else if (message.type === 'tool') {
-      void runTool(message.name as AgentToolName, message.args ?? {}).then((result) => {
+      void runTool(message.name as AgentToolName, message.args ?? {}, message.peer ?? NO_PEER).then((result) => {
         try {
           post({ type: 'toolResult', id: message.id, result });
         } catch {
@@ -261,7 +265,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
   // ---- the agent bridge ---------------------------------------------------------
 
   let endpoint: string | undefined;
-  let activity: { tabId?: string; action: string; at: number } | undefined;
+  let activity: { tabId?: string; action: string; at: number; sessionId?: string } | undefined;
+  /** The session whose tool started last: what a tool says it does comes before anything it waits for. */
+  let acting: string | undefined;
   let activityTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Starts, stops or re-keys the bridge whenever Settings change it. */
@@ -287,7 +293,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   syncAgent();
 
   function showActivity(tabId: string | undefined, action: string) {
-    activity = { tabId, action, at: Date.now() };
+    activity = { tabId, action, at: Date.now(), sessionId: acting };
     ctx.broadcastState();
     // Drop the "busy" highlight once the agent has been quiet for a moment.
     clearTimeout(activityTimer);
@@ -312,13 +318,22 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return tabs;
   }
 
-  async function runTool(name: AgentToolName, args: Record<string, any>): Promise<AgentResult> {
-    try {
-      return await tools[name](args);
-    } catch (err) {
-      return fail(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const sessions = agentSessions({
+    store,
+    broadcastState: () => ctx.broadcastState(),
+    closeTabs: (ids) => ids.forEach((id) => ctx.tabs.close(id)),
+    openTab: (url) => void ctx.tabs.open(url, false),
+  });
+
+  const runTool = (name: AgentToolName, args: Record<string, any>, peer: AgentPeer): Promise<AgentResult> =>
+    sessions.run(peer, name, args, store.activeTabOf(ctx.view())?.id, async (run) => {
+      try {
+        acting = peer.id;
+        return await tools[name](args, run);
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err));
+      }
+    });
 
   /** The tool's tab (the active one by default) with its Chromium tab, after telling the sidebar. */
   async function target(id: string | undefined, action: string) {
@@ -330,6 +345,29 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return { tabId, chromeId };
   }
 
+  /**
+   * Makes a page take keys and clicks as if it were in front, also in a tab that isn't on screen:
+   * an agent at work leaves you the tab you are in.
+   */
+  async function wake(chromeId: number): Promise<{ onScreen: boolean }> {
+    const tab = await chrome.tabs.get(chromeId);
+    await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+    return { onScreen: tab.active };
+  }
+
+  const research = researchTools({
+    engine: () => store.state.searchEngine,
+    service: () => store.state.agent?.search,
+    open: async (url) => {
+      const tabId = ctx.tabs.open(url, true);
+      const chromeId = await ctx.tabs.chromeTab(tabId);
+      if (chromeId === undefined) ctx.tabs.close(tabId, false);
+      return chromeId === undefined ? undefined : { tabId, chromeId };
+    },
+    close: (tabId) => ctx.tabs.close(tabId, false),
+    evaluate,
+  });
+
   /** Brings a tab on screen and waits for Chromium to show it. */
   async function bringForward(tabId: string, chromeId: number) {
     ctx.tabs.activate(tabId);
@@ -337,7 +375,15 @@ export function registerNativeHost(ctx: NativeHostContext) {
     while (Date.now() < deadline && !(await chrome.tabs.get(chromeId)).active) await wait(50);
   }
 
-  const tools: Record<AgentToolName, (args: Record<string, any>) => Promise<AgentResult>> = {
+  const tools: Record<AgentToolName, (args: Record<string, any>, run: AgentRun) => Promise<AgentResult>> = {
+    read_pages: async (args, run) => {
+      showActivity(undefined, `reading ${args.urls.length} pages`);
+      return research.read_pages(args as Parameters<typeof research.read_pages>[0], run);
+    },
+    web_search: async (args, run) => {
+      showActivity(undefined, 'searching the web');
+      return research.web_search(args as Parameters<typeof research.web_search>[0], run);
+    },
     list_tabs: async () => {
       showActivity(undefined, 'listing tabs');
       return text(listTabs());
@@ -386,7 +432,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     screenshot: async ({ tabId }) => {
       const t = await target(tabId, 'taking a screenshot');
-      await bringForward(t.tabId, t.chromeId);
+      await wake(t.chromeId);
       await wait(300);
       const shot = (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
       return { content: [{ type: 'image', data: await shrink(shot.data, 1280), mimeType: 'image/png' }] };
@@ -399,10 +445,12 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     click: async ({ tabId, selector }) => {
       const t = await target(tabId, `clicking ${selector}`);
-      await bringForward(t.tabId, t.chromeId);
+      const { onScreen } = await wake(t.chromeId);
       const point = (await evaluate(t.chromeId, centerOf(String(selector)))) as { x: number; y: number } | undefined;
       if (!point) return fail(`No visible element matches ${selector}`);
-      for (const type of ['mousePressed', 'mouseReleased']) {
+      // Chromium drops mouse events for a tab that isn't on screen.
+      if (!onScreen) await evaluate(t.chromeId, clickWithin(String(selector), point));
+      else for (const type of ['mousePressed', 'mouseReleased']) {
         await debug(t.chromeId, 'Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
       }
       await settle(t.chromeId);
@@ -410,7 +458,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     type: async ({ tabId, selector, text: value, clear, submit }) => {
       const t = await target(tabId, `typing into ${selector ?? 'the page'}`);
-      await bringForward(t.tabId, t.chromeId);
+      await wake(t.chromeId);
       if (selector) {
         const found = await evaluate(
           t.chromeId,
@@ -434,7 +482,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     press_key: async ({ tabId, key }) => {
       const t = await target(tabId, `pressing ${key}`);
-      await bringForward(t.tabId, t.chromeId);
+      await wake(t.chromeId);
       await pressKey(t.chromeId, String(key));
       await settle(t.chromeId);
       return text('ok');
@@ -627,9 +675,13 @@ export function registerNativeHost(ctx: NativeHostContext) {
           busy: Date.now() - activity.at < 3_500,
           tabId: activity.tabId,
           action: activity.action,
+          name: sessions.name(activity.sessionId),
+          sessionId: activity.sessionId,
         }
       );
     },
+    /** Each agent session, its tabs and its history. */
+    sessions,
     /** The bridge's address while it runs, for Settings. */
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */
@@ -663,6 +715,24 @@ function centerOf(selector: string) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return undefined;
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  })()`;
+}
+
+/** A click from within the page, for a tab that isn't on screen: what a mouse would send, on what is at that point. */
+function clickWithin(selector: string, { x, y }: { x: number; y: number }) {
+  return `(() => {
+    const wanted = document.querySelector(${JSON.stringify(selector)});
+    const at = document.elementFromPoint(${x}, ${y});
+    const el = at && wanted.contains(at) ? at : wanted;
+    const event = { bubbles: true, cancelable: true, composed: true, view: window, clientX: ${x}, clientY: ${y}, button: 0, detail: 1 };
+    const pointer = { ...event, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
+    if (el.dispatchEvent(new MouseEvent('mousedown', { ...event, buttons: 1 }))) el.closest('a[href], button, input, select, textarea, [tabindex], [contenteditable]')?.focus();
+    el.dispatchEvent(new PointerEvent('pointerup', pointer));
+    el.dispatchEvent(new MouseEvent('mouseup', event));
+    if (el instanceof HTMLElement) el.click();
+    else el.dispatchEvent(new MouseEvent('click', event));
+    return true;
   })()`;
 }
 

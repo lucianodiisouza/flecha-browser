@@ -71,6 +71,8 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Environments: group a project's origins (local, staging, production) in Settings; ⌥⌘E moves the page to the next one with the same path, and the address bar shows a LOCAL, STAGING or PROD badge
 - Chromium's DevTools (⌥⌘I), View source (⌥⌘U), zoom and Find in page
 - Coding agents (MCP): Settings, Coding agents turns on a local MCP server (127.0.0.1, token required) so Claude Code, Cursor and others can list tabs, read pages and console logs, take screenshots, click, type, run JavaScript, and list or install extensions from the Chrome Web Store (an extension that asks for broad permissions still waits for you to confirm it). It needs the native host (see Install)
+- Agent sessions: Flecha knows which session of which app each request comes from (Claude Code's by name), and the folder or device it works from (macOS). The tabs a session opens go in a folder of its own in the sidebar, beside links to yours that it used; Settings › Coding Agents has what each one did, and a button that blocks it, also when it is started again
+- Research by agents: `read_pages` reads up to 40 pages in one call and `web_search` searches for up to 20 things, in background tabs that close once read. A few pages at a time, two of the same site; a site that says it has had enough, or asks for a CAPTCHA, is left alone and you are told. Searches use your engine, or a service made for programs (Brave Search API with your key, or a SearXNG server; Settings › Coding Agents). Agents also click, type and take screenshots in the background, without taking the tab you are in
 
 **Privacy and the rest of the browser**
 

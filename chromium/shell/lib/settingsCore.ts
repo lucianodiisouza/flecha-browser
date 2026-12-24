@@ -4,6 +4,7 @@
  */
 import type { SettingsPatch, SettingsView } from '../../shared/types';
 import type { Store } from '../../shared/store';
+import { agentSearch } from './agentResearch';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
@@ -62,6 +63,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
       enabled: !!s.agent?.enabled,
       endpoint: env.agentEndpoint,
       token: s.agent?.enabled ? s.agent.token : undefined,
+      search: { service: s.agent?.search?.service ?? '', url: s.agent?.search?.service === 'searxng' ? s.agent.search.url : undefined },
     },
     hostError: env.hostError,
     environments: (s.environments ?? []).map((e) => ({
@@ -140,6 +142,11 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.agentEnabled !== undefined) {
     store.setAgent({ enabled: patch.agentEnabled, token: store.state.agent?.token || newToken() });
     await effects.agent(patch.agentEnabled).catch((err) => console.error('Agent bridge failed', err));
+  }
+  if (patch.agentSearch !== undefined) {
+    const search = agentSearch(patch.agentSearch?.service, patch.agentSearch?.value);
+    store.setAgent({ enabled: !!store.state.agent?.enabled, token: store.state.agent?.token ?? '', search });
+    if (patch.agentSearch?.service && !search) notice = patch.agentSearch.service === 'brave' ? 'This isn’t a Brave Search API key.' : 'This isn’t the address of a SearXNG server.';
   }
   if (patch.adBlock !== undefined) {
     store.setAdBlock(patch.adBlock);

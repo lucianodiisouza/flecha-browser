@@ -14,6 +14,30 @@ export interface AgentTab {
   active: boolean;
 }
 
+/** Who asked for a tool (native-host/agentPeer.ts): a session of a program, as the system tells it. */
+export interface AgentPeer {
+  /** The same for as long as the session lasts. */
+  id: string;
+  /** What blocking it goes by, so that starting again doesn't get it back in. */
+  lock: string;
+  /** "Claude Code", "Cursor"… */
+  app: string;
+  /** The app it runs in, when that is another one: "Terminal". */
+  inside?: string;
+  /** The session's name, when its app gives it one. */
+  name?: string;
+  /** The folder it works in. */
+  folder?: string;
+  /** The other computer it comes from, by its address; undefined on this one. */
+  device?: string;
+  /** What carries it from there: "sshd". */
+  tunnel?: string;
+  /** The system couldn't say which program it is: only the name it gives itself is known. */
+  unseen?: boolean;
+  /** It could have, but didn't this time: whether you blocked it can't be known. */
+  unsure?: boolean;
+}
+
 export type AgentResult = {
   content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>;
   isError?: boolean;
@@ -43,13 +67,32 @@ export const AGENT_TOOLS = {
     description: "Read a tab's content: visible text (default), full HTML, or its links.",
     inputSchema: { tabId, format: z.enum(['text', 'html', 'links']).optional(), maxChars: z.number().optional() },
   },
-  screenshot: { description: 'Screenshot a tab (brings it on screen first).', inputSchema: { tabId } },
+  read_pages: {
+    description:
+      'Read many web pages in one call, for research: they load side by side in background tabs that never take the screen and close once read. Returns the title, address and main text of each, and why any wasn’t read. Far quicker than open_tab and read_page for each. It goes easy on sites (a few pages of one site at a time); one that says "too many requests" or asks for a CAPTCHA is left alone: don’t try to get around it, tell the person.',
+    inputSchema: {
+      urls: z.array(z.string()).min(1).max(40).describe('Up to 40 web addresses'),
+      maxChars: z.number().int().min(200).max(100_000).optional().describe('The most text to return of each page (default 6000)'),
+      timeoutMs: z.number().int().min(5000).max(240_000).default(90_000).describe('How long the whole call may take; pages it doesn’t get to are listed'),
+    },
+  },
+  web_search: {
+    description:
+      'Search the web for one or more queries and return the title, address and summary of the results. Uses the person’s search engine in background tabs, or the search service they set in Flecha. Read the results with read_pages.',
+    inputSchema: {
+      queries: z.array(z.string()).min(1).max(20).describe('Up to 20 searches, done one after the other'),
+      limit: z.number().int().min(1).max(20).optional().describe('Results for each query (default 8)'),
+      timeoutMs: z.number().int().min(5000).max(240_000).default(90_000).describe('How long the whole call may take'),
+    },
+  },
+  screenshot: { description: 'Screenshot a tab, also one in the background.', inputSchema: { tabId } },
   console_logs: {
     description: "A tab's recent console messages (errors, warnings, logs), newest last.",
     inputSchema: { tabId, level: z.enum(['error', 'warning', 'info', 'debug']).optional(), limit: z.number().optional() },
   },
   click: {
-    description: 'Click the element matching a CSS selector, with a real mouse event.',
+    description:
+      'Click the element matching a CSS selector. In a tab that is on screen it is a real mouse event; one in the background is clicked from within the page, without taking the screen, which nearly every page takes just as well (activate_tab first for one that doesn’t).',
     inputSchema: { tabId, selector: z.string() },
   },
   type: {
