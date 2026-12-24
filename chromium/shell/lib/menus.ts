@@ -120,6 +120,7 @@ export function flechaMenus(state: BrowserState, options: MenuOptions): Menu[] {
     title: 'Window',
     items: [
       { text: 'Stay On Top', command: 'menu:stayOnTop', checked: options.stayOnTop },
+      { text: 'New Tor Window', command: 'hub:newTorWindow' },
       SEPARATOR,
       item('nextWindow', 'Next Window'),
       item('previousWindow', 'Previous Window'),

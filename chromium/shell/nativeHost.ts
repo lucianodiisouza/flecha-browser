@@ -5,7 +5,8 @@
  * The host reads files and serves MCP on 127.0.0.1; this side adds imports to the Store and
  * runs agents' tool calls on real tabs with chrome.tabs and chrome.debugger. The port to the
  * host opens on first use and stays open while the agent bridge is on (which also keeps the
- * background awake); otherwise it closes after a minute of quiet.
+ * background awake), or connection.ts has a use for it; otherwise it closes after a minute of
+ * quiet.
  *
  * A release app registers the host it carries on every launch (patch 0054); a dev build
  * needs chromium/scripts/install-native-host.sh.
@@ -16,6 +17,7 @@ import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools'
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
+import type { ConnectionPlan, ConnectionStatus } from '../shared/connection';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
 import { agentKey } from './lib/agentKeys';
@@ -27,6 +29,12 @@ export interface NativeHostContext {
   view(): import('../shared/types').WindowView;
   /** Sends every page the new state (the sidebar shows what an agent is doing). */
   broadcastState(): void;
+  /** Settings › Connection (connection.ts), which needs the host while pages go through its relay. */
+  connection: {
+    plan(): ConnectionPlan | undefined;
+    status(status: ConnectionStatus): void;
+    gone(why: string): void;
+  };
   tabs: {
     /** Opens an address in a new Flecha tab, as the command bar does; returns its id. */
     open(url: string, background: boolean): string;
@@ -81,6 +89,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
     port = p;
     sentAgent = '';
     p.onMessage.addListener((message: ToShell) => receive(message));
+    // A new host knows nothing yet.
+    const plan = ctx.connection.plan();
+    if (plan) p.postMessage({ type: 'connection', plan } satisfies ToHost);
     p.onDisconnect.addListener(() => {
       const reason = chrome.runtime.lastError?.message ?? 'The helper stopped';
       if (port === p) port = undefined;
@@ -91,13 +102,17 @@ export function registerNativeHost(ctx: NativeHostContext) {
       console.warn('Flecha shell: native host disconnected:', reason);
       hostError = isMissing(reason) ? NOT_INSTALLED : `Flecha’s helper stopped: ${reason}`;
       changed();
-      // The bridge should stay up while it's on: start the host again, a little later each time.
-      if (store.state.agent?.enabled) {
+      // Its relay went with it: pages are held from here on.
+      ctx.connection.gone(hostError);
+      const relayed = !!ctx.connection.plan();
+      // The bridge and the relay should stay up while they're on: start the host again, a little later each time.
+      if (store.state.agent?.enabled || relayed) {
         clearTimeout(retryTimer);
         retryTimer = setTimeout(() => {
           sentAgent = '';
           syncAgent();
-        }, retryDelay);
+          if (ctx.connection.plan()) connect();
+        }, relayed ? retryDelay / 4 : retryDelay);
         retryDelay = Math.min(retryDelay * 2, RETRY_MAX);
       }
     });
@@ -108,7 +123,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   function touch() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!store.state.agent?.enabled && !calls.size) {
+      if (!store.state.agent?.enabled && !ctx.connection.plan() && !calls.size) {
         port?.disconnect();
         port = undefined;
       }
@@ -155,6 +170,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
       hostError = message.error ? `The agent bridge couldn’t start: ${message.error}` : undefined;
       if (message.error) console.error('Flecha shell: agent bridge failed:', message.error);
       changed();
+    } else if (message.type === 'connection') {
+      ctx.connection.status(message.status);
     } else if (message.type === 'tool') {
       void runTool(message.name as AgentToolName, message.args ?? {}).then((result) => {
         try {
@@ -617,6 +634,13 @@ export function registerNativeHost(ctx: NativeHostContext) {
   }
 
   return {
+    /** For connection.ts. */
+    host: {
+      // A host started for it gets the plan as it connects.
+      send: (plan: ConnectionPlan) => (port ? post({ type: 'connection', plan }) : void connect()),
+      running: () => !!port,
+      call,
+    },
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */
