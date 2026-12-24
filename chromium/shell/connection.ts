@@ -23,7 +23,7 @@ import { heldAddress, heldPage, onionOffer } from './lib/held';
 import { allowPlainHttp, heldForHttps } from './features/privacy';
 import { broadcast, caller, flashIn, handle } from './hub';
 import { incognito } from './incognito';
-import { askAgain, attachTailscale, beginTailscale, explainTailscale, isKept, mayAsk, opensIn, plainAddress, tailscaleOn, tailscaleBeside, tailscalePlan, tailscaleProxy, tailscaleRules, tailscaleSaid } from './tailscale';
+import { askAgain, attachTailscale, beginTailscale, explainTailscale, httpsFailed, isKept, mayAsk, opensIn, plainAddress, tailscaleOn, tailscaleBeside, tailscalePlan, tailscaleProxy, tailscaleRules, tailscaleSaid } from './tailscale';
 
 const SETTINGS_KEY = 'connection';
 /** The way the open pages came, to load them again when it changes. */
@@ -774,8 +774,12 @@ const twice = new Map<number, string>();
 async function keptBack(tabId: number, url: string, error: string) {
   const stopped = /BLOCKED_BY_CLIENT/.test(error);
   if (stopped) {
-    // A second time, it isn't Flecha's rules: Chromium turns down a site without https, but for a name that isn't public.
-    if (twice.get(tabId) === url && opensIn(tabId, url)) return void (await chrome.tabs.update(tabId, { url: plainAddress(url) ?? heldPage(url, 'plain') }).catch(() => undefined));
+    // Not by Flecha's rules, when it may open and https failed, or it is stopped again: Chromium asks before
+    // it opens a site without https, in a window over an empty page. It doesn't for a device's short name.
+    if (opensIn(tabId, url) && (twice.get(tabId) === url || httpsFailed(tabId, url))) {
+      const plain = plainAddress(url);
+      return void (plain && (await chrome.tabs.update(tabId, { url: plain }).catch(() => undefined)));
+    }
     twice.set(tabId, url);
     setTimeout(() => twice.delete(tabId), 5000);
   } else {

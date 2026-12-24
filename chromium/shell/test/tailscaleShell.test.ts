@@ -334,7 +334,7 @@ test('something in a page is refused: said once, without a button for the page t
   assert.equal(flashed.length, 1);
 });
 
-test('a page that didn’t open is shown Flecha’s own; one that Chromium turns down for want of https opens by another name, or says so', async () => {
+test('a page that didn’t open is shown Flecha’s own; one that Chromium asks about for want of https opens by another name, or is left to it', async () => {
   const { chromium, refused } = await start();
   await until(() => !refused(NAS, 3));
   const failed = (tabId: number, url: string, error: string) => chromium.fire('onErrorOccurred', { tabId, frameId: 0, url, error });
@@ -342,8 +342,8 @@ test('a page that didn’t open is shown Flecha’s own; one that Chromium turns
   failed(3, NAS, 'net::ERR_BLOCKED_BY_CLIENT');
   await until(() => chromium.moved.length === 2);
   failed(3, NAS, 'net::ERR_BLOCKED_BY_CLIENT');
-  await until(() => chromium.moved.length === 3);
-  assert.deepEqual(chromium.moved.map(({ tab, url }) => [tab, url]), [[1, heldAt(NAS)], [3, heldAt(NAS)], [3, heldAt(NAS).replace('#', '?plain#')]]);
+  await wait(50);
+  assert.deepEqual(chromium.moved.map(({ tab, url }) => [tab, url]), [[1, heldAt(NAS)], [3, heldAt(NAS)]]);
   for (const [address, opens] of [[FULL, 'http://nas/photos'], ['http://photos.someone-else.ts.net:81/a?b', 'http://100.64.0.4:81/a?b']]) {
     chromium.moved.length = 0;
     failed(3, address, 'net::ERR_BLOCKED_BY_CLIENT');
@@ -351,6 +351,13 @@ test('a page that didn’t open is shown Flecha’s own; one that Chromium turns
     failed(3, address, 'net::ERR_BLOCKED_BY_CLIENT');
     await until(() => chromium.moved.length === 2);
     assert.deepEqual(chromium.moved.map(({ url }) => url), [heldAt(address), opens]);
+    // https was seen to fail: no doubt the first time already.
+    chromium.moved.length = 0;
+    chromium.fire('onBeforeNavigate', { tabId: 3, frameId: 0, url: address });
+    chromium.fire('request.onErrorOccurred', { tabId: 3, type: 'main_frame', url: address.replace('http:', 'https:'), error: 'net::ERR_TUNNEL_CONNECTION_FAILED' });
+    failed(3, address, 'net::ERR_BLOCKED_BY_CLIENT');
+    await until(() => chromium.moved.length === 1);
+    assert.equal(chromium.moved[0].url, opens);
     // Elsewhere it is refused, again and again.
     chromium.moved.length = 0;
     for (let i = 1; i < 4; i++) {

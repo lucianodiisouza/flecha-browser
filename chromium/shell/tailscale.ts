@@ -396,7 +396,11 @@ const onAnswer = (details: chrome.webRequest.OnResponseStartedDetails) => {
   onSocket(details);
   void sawAnswer(details).catch(() => undefined);
 };
+/** Pages whose https just failed by itself, by tab. */
+const noHttps = new Map<number, string>();
+export const httpsFailed = (chromeId: number, url: string) => noHttps.get(chromeId) === url.replace(/^http:/i, 'https:');
 const onRefused = ({ error, url, tabId, type }: chrome.webRequest.OnErrorOccurredDetails) => {
+  if (type === 'main_frame' && !/BLOCKED_BY_CLIENT/.test(error)) noHttps.set(tabId, url);
   if (type === 'main_frame' || tabId < 0 || told.has(tabId) || !/BLOCKED_BY_CLIENT/.test(error)) return;
   const kept = whose(url);
   if (!kept || permits(tabId, kept)) return;
@@ -407,6 +411,7 @@ const onPage = ({ tabId, frameId }: { tabId: number; frameId: number }) => {
   if (frameId !== 0) return;
   speaks(tabId, false);
   told.delete(tabId);
+  noHttps.delete(tabId);
 };
 
 /** Listens to requests only while this is on. */
@@ -439,6 +444,7 @@ async function forgetWorkers() {
 chrome.tabs.onRemoved.addListener((tabId) => {
   speaks(tabId, false);
   told.delete(tabId);
+  noHttps.delete(tabId);
   if (!marked.delete(tabId)) return;
   void remember();
   countTabs();

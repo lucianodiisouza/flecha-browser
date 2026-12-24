@@ -83,7 +83,6 @@ async function refresh() {
   if (location.search === '?onion') {
     return show('This onion site opens in a Tor window', 'It has no https. An onion site doesn’t need it, but Chromium turns such sites down in normal windows.', [['Open in a Tor Window', () => invoke('newTorWindow', address)]]);
   }
-  if (location.search === '?plain') return show('This site has no https', 'Chromium doesn’t open such a site by a public name. Open it by its address in your network, like http://192.168.1.20.', [['Try Again', open]]);
   const now = await invoke<Explained>('connection:explain', address).catch(() => undefined);
   if (!now) return;
   if (now.tailscale && now.tailscale.why !== 'ready') return showKept(now.tailscale);

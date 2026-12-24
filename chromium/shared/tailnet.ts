@@ -147,8 +147,8 @@ const byAddress = ({ addresses: [ip], name }: Device) => (ip?.includes(':') ? `[
 export const deviceUrl = (tailnet: Tailnet, device: Device) => `http://${isNear(tailnet, device) ? device.name : tailnet.names ? device.host : byAddress(device)}/`;
 
 /**
- * The same page of a device by its short name or its address. Chromium turns down a site without
- * https that has a public name, such as `nas.example.ts.net`, and shows nothing at all.
+ * The same page of a device by its short name or its address: Chromium asks before it opens a site
+ * without https that has a public name, such as `nas.example.ts.net`, and Tailscale encrypts it anyway.
  */
 export function withoutPublicName(tailnet: Tailnet | undefined, url: string): string | undefined {
   const at = new URL(url);

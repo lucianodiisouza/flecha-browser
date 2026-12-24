@@ -4,14 +4,14 @@
  */
 import { isOnion } from '../../shared/connection';
 
-const HELD = /^held\.html(?:\?(?:failed|https|onion|plain))?#/;
+const HELD = /^held\.html(?:\?(?:failed|https|onion))?#/;
 const root = () => (typeof chrome !== 'undefined' && chrome.runtime?.getURL ? chrome.runtime.getURL('') : '/');
 
 /**
  * `why`, when it isn't waiting for the connection: 'failed', it was tried and didn't open; 'https', a site without it in a Tor window; 'onion', an
- * onion site without it in a normal one, which Chromium turns down; 'plain', one of the person's own network that it turns down the same way.
+ * onion site without it in a normal one, which Chromium turns down.
  */
-export const heldPage = (address: string, why?: 'failed' | 'https' | 'onion' | 'plain') => `${root()}held.html${why ? `?${why}` : ''}#${encodeURIComponent(address)}`;
+export const heldPage = (address: string, why?: 'failed' | 'https' | 'onion') => `${root()}held.html${why ? `?${why}` : ''}#${encodeURIComponent(address)}`;
 
 /** The address a held page stands for; undefined for any other page. */
 export function heldAddress(page: string | undefined, base = root()): string | undefined {
