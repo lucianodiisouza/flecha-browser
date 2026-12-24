@@ -14,6 +14,8 @@ export interface Torrent {
   hashes: string[];
   /** In bytes; magnet links rarely say. */
   size?: number;
+  /** A .torrent file's torrent as a magnet link, which is what a debrid service takes (debrid.ts). */
+  magnet?: string;
 }
 
 /** Bigger than any real .torrent file, which lists hashes and not the files themselves. */
@@ -101,6 +103,14 @@ const sizeOf = (file: Bencoded | undefined) => Math.max(0, Number(field(file, 'l
 const treeSize = (tree: Bencoded | undefined): number =>
   tree instanceof Map ? [...tree].reduce((sum, [name, node]) => sum + (name === '' ? sizeOf(node) : treeSize(node)), 0) : 0;
 
+/** Not for a private torrent, which is only shared through its own tracker, nor for one that has a v2 hash alone, which the services don't know. */
+function asMagnet(root: Bencoded, name: string, v1?: string) {
+  if (!v1 || field(field(root, 'info'), 'private') === 1) return undefined;
+  const lists = [field(root, 'announce'), field(root, 'announce-list')].flat(3).filter((t) => t instanceof Uint8Array);
+  const trackers = [...new Set(lists.map((t) => new TextDecoder().decode(t)))].filter((t) => /^(https?|udp|wss?):\/\//i.test(t)).slice(0, 20);
+  return `magnet:?xt=urn:btih:${v1}&${new URLSearchParams([['dn', name], ...trackers.map((t) => ['tr', t])])}`;
+}
+
 const digest = async (algorithm: 'SHA-1' | 'SHA-256', bytes: Uint8Array<ArrayBuffer>) =>
   [...new Uint8Array(await crypto.subtle.digest(algorithm, bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -118,7 +128,7 @@ export async function readTorrentFile(bytes: Uint8Array<ArrayBuffer>): Promise<T
     const files = field(info, 'files');
     const size = Array.isArray(files) ? files.reduce((sum: number, file) => sum + sizeOf(file), 0) : sizeOf(info) || treeSize(field(info, 'file tree'));
     const hashes = hashesOf(v1, v2);
-    return hashes.length ? { name, hashes, size: size || undefined } : undefined;
+    return hashes.length ? { name, hashes, size: size || undefined, magnet: asMagnet(root, name, v1) } : undefined;
   } catch {
     return undefined;
   }

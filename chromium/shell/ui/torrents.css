@@ -1,6 +1,7 @@
-/* Torrents in the downloads panel and the question before one is added (torrents.ts). */
+/* Torrents and the debrid service in the downloads panel, and the question before a torrent is added (torrents.ts, debrid.ts). */
 
-#torrents-list {
+#torrents-list,
+#debrid-list {
   flex: none;
   max-height: 60%;
   list-style: none;
@@ -9,12 +10,13 @@
   overflow-y: auto;
 }
 
-#torrents-list:empty {
+#torrents-list:empty,
+#debrid-list:empty {
   display: none;
 }
 
-/* A dot on the downloads button while a torrent is downloading, where the number of downloads goes. */
-#btn-downloads.torrents-moving:has(> #downloads-badge[hidden])::after {
+/* A dot on the downloads button while one of them is at it, where the number of downloads goes. */
+#btn-downloads:is(.torrents-moving, .debrid-moving):has(> #downloads-badge[hidden])::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -25,8 +27,8 @@
   background: var(--selection);
 }
 
-/* The panel isn't empty when there are torrents in it. */
-#torrents-list:not(:empty) + #downloads-list .empty {
+/* The panel isn't empty when there is something in these. */
+:is(#torrents-list, #debrid-list):not(:empty) ~ #downloads-list .empty {
   display: none;
 }
 
@@ -48,6 +50,11 @@
   grid-area: action;
   align-self: center;
   display: flex;
+}
+
+/* The reason has room to be read. */
+.download.failed .status {
+  font: var(--text-sm) / 1.4 var(--font);
 }
 
 .download.paused .fill,

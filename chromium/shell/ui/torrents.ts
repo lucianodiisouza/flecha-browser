@@ -30,8 +30,10 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
   /** The torrent app's name; undefined for the Mac's own, or when there is none (`enabled`). */
   let app: string | undefined;
   let enabled = false;
-  on('torrents', (state: { app?: string; on: boolean }) => {
-    ({ app, on: enabled } = state);
+  /** The debrid service's name, when there is one (debrid.ts). */
+  let debrid: string | undefined;
+  on('torrents', (state: { app?: string; on: boolean; debrid?: string }) => {
+    ({ app, on: enabled, debrid } = state);
     void refresh();
   });
 
@@ -173,22 +175,28 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
   });
 
   /** Names the torrent and where it goes; resolves with whether it was added. */
-  function ask({ id, name, size, app: to }: TorrentQuestion): Promise<boolean> {
+  function ask({ id, name, size, app: to, on: hasApp, debrid: service }: TorrentQuestion): Promise<boolean> {
     return new Promise((resolve) => {
       let added = false;
       /** The app's own folder, sent back only when it was changed. */
       let own = '';
       const folder = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: `Asking ${to}…` }) as HTMLInputElement;
       const problem = h('p', { class: 'torrent-problem', role: 'alert' });
-      const add = h('button', { class: 'button primary', type: 'submit' }, to ? 'Add' : 'Open') as HTMLButtonElement;
+      const add = h('button', { class: 'button primary', type: 'submit' }, !hasApp ? 'Download' : to ? 'Add' : 'Open') as HTMLButtonElement;
+      const through = () => {
+        added = true;
+        cmd('torrents:debrid')(id);
+        dialog.close();
+      };
+      const title = !hasApp ? `Download through ${service}?` : to ? `Add this torrent to ${to}?` : 'Open this torrent in your torrent app?';
       const form = h(
         'form',
         {},
-        h('strong', {}, to ? `Add this torrent to ${to}?` : 'Open this torrent in your torrent app?'),
+        h('strong', {}, title),
         h('p', { class: 'torrent-name' }, name || 'Unnamed torrent', size ? h('small', {}, formatBytes(size)) : null),
         to ? h('label', { class: 'torrent-folder' }, 'Save to', folder) : null,
         problem,
-        h('div', { class: 'shell-dialog-buttons' }, h('button', { class: 'button', type: 'button', onclick: () => dialog.close() }, 'Cancel'), add),
+        h('div', { class: 'shell-dialog-buttons' }, h('button', { class: 'button', type: 'button', onclick: () => dialog.close() }, 'Cancel'), hasApp && service ? h('button', { class: 'button', type: 'button', onclick: through }, `Use ${service}`) : null, add),
       );
       const dialog = h('dialog', { class: 'shell-dialog' }, form) as HTMLDialogElement;
       const lookUp = async () => {
@@ -199,6 +207,7 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
       };
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!hasApp) return through();
         add.disabled = true;
         problem.textContent = '';
         const chosen = folder.value.trim();
@@ -223,10 +232,10 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
   }
 
   return {
-    /** The command bar's line for what was pasted, if it is a magnet link and there is an app for it. */
+    /** The command bar's line for what was pasted, if it is a magnet link and there is an app or a service for it. */
     suggestions: (q: string) =>
-      enabled && isMagnet(q)
-        ? [{ group: '' as const, icon: 'download' as const, label: app ? `Add this torrent to ${app}` : 'Open this torrent in your torrent app', sub: '', run: () => cmd('torrents:magnet')(q) }]
+      (enabled || debrid) && isMagnet(q)
+        ? [{ group: '' as const, icon: 'download' as const, label: !enabled ? `Download this torrent through ${debrid}` : app ? `Add this torrent to ${app}` : 'Open this torrent in your torrent app', sub: '', run: () => cmd('torrents:magnet')(q) }]
         : [],
   };
 }

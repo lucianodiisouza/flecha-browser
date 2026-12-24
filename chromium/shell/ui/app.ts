@@ -6,6 +6,7 @@ import { shownSpaceColor } from '../lib/spaceTint';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
 import { setupTorrents } from './torrents.js';
+import { setupDebrid } from './debrid.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
@@ -1401,6 +1402,7 @@ function updatePalette() {
     else items.unshift(searchItem);
     // A pasted magnet link is for the torrent app, not for the search engine.
     items.unshift(...torrents.suggestions(q));
+    items.push(...debrid.suggestions(q, activeUrl, () => !palette.hidden && updatePalette()));
   }
 
   const openTabs = Object.values(state.tabs)
@@ -1604,6 +1606,7 @@ document.addEventListener('mousedown', (e) => {
 });
 
 const torrents = setupTorrents({ panel: downloadsPanel, h, icon, formatBytes });
+const debrid = setupDebrid({ panel: downloadsPanel, h, icon, formatBytes });
 
 // ---- drop a tab on the page to split ---------------------------------------------------
 

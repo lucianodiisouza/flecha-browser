@@ -51,12 +51,21 @@ test('names are one line of plain text', () => {
 test('a .torrent file gives its name, size and hashes', async () => {
   const info = 'd6:lengthi20e4:name8:test.iso12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaae';
   const sha1 = [...new Uint8Array(await crypto.subtle.digest('SHA-1', bytes(info)))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  assert.deepEqual(await readTorrentFile(bytes(`d8:announce19:http://tracker.test4:info${info}e`)), { name: 'test.iso', hashes: [sha1], size: 20 });
+  assert.deepEqual(await readTorrentFile(bytes(`d8:announce19:http://tracker.test4:info${info}e`)), { name: 'test.iso', hashes: [sha1], size: 20, magnet: `magnet:?xt=urn:btih:${sha1}&dn=test.iso&tr=http%3A%2F%2Ftracker.test` });
   const many = 'd5:filesld6:lengthi3e4:pathl1:aeed6:lengthi4e4:pathl1:beee4:name3:two12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaae';
   assert.equal((await readTorrentFile(bytes(`d4:info${many}e`)))?.size, 7);
   // BitTorrent v2: a tree of files, and the start of a SHA-256.
   const v2 = await readTorrentFile(bytes('d4:infod9:file treed1:ad0:d6:lengthi5eeee12:meta versioni2e4:name2:v2ee'));
   assert.deepEqual([v2?.name, v2?.size, v2?.hashes.length, v2?.hashes[0].length], ['v2', 5, 1, 40]);
+});
+
+test('a .torrent file becomes a magnet link for a debrid service, unless it is private', async () => {
+  const lists = 'l4:spaml12:udp://a:1337el16:javascript://xyzel19:http://tracker.testee';
+  const info = 'd6:lengthi20e4:name4:a & b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaa';
+  const magnet = (await readTorrentFile(bytes(`d8:announce19:http://tracker.test13:announce-list${lists}4:info${info.replace('4:a &', '5:a &')}ee`)))?.magnet;
+  assert.deepEqual(new URLSearchParams(magnet?.split('?')[1]).getAll('tr'), ['http://tracker.test', 'udp://a:1337']);
+  assert.equal(readMagnet(magnet!)?.name, 'a & b');
+  assert.equal((await readTorrentFile(bytes(`d4:info${info.replace('4:a &', '5:a &')}7:privatei1eee`)))?.magnet, undefined);
 });
 
 test('a file that isn’t a torrent is refused, and never hangs the reader', async () => {

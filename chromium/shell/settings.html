@@ -355,6 +355,27 @@
             <button id="torrentTest" class="button" type="button">Test</button>
           </div>
         </div>
+        <h2 class="section-title">Debrid service</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Service</strong>
+              <small>Your own subscription fetches a link or a torrent, then Flecha downloads the files from it. Use it for what you have the right to download.</small>
+            </div>
+            <select id="debridService" class="select"><option value="off">None</option></select>
+          </label>
+          <label class="row" data-debrid>
+            <div class="row-text"><strong>API key</strong><small>Only sent to this service. Another service forgets it.</small></div>
+            <input id="debridKey" class="text-field mono" type="password" autocomplete="new-password" />
+          </label>
+          <div class="row" data-debrid>
+            <div class="row-text"><small id="debridStatus" role="status"></small></div>
+            <div class="debrid-buttons">
+              <button id="debridGetKey" class="button" type="button">Get the Key…</button>
+              <button id="debridTest" class="button" type="button">Test</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="pane" data-pane="environments">

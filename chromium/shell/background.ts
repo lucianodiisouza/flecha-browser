@@ -28,6 +28,7 @@ import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // On the first turn too, for the magnet link or the finished .torrent file that woke the background.
 import { registerTorrents } from './torrents';
+import { registerDebrid } from './debrid';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
@@ -512,8 +513,9 @@ async function start() {
       shortcuts: shortcutHints(store.state),
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
-      // It holds a password; what the pages need of it, torrents.ts tells them.
+      // They hold a password and a key; what the pages need of them, torrents.ts and debrid.ts tell them.
       torrents: undefined,
+      debrid: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) ? media : undefined,
       nav: win.nav,
@@ -1555,8 +1557,8 @@ async function start() {
   /** Every Space, pinned tab and favorite as a JSON file in Downloads; Today and the archive come along. */
   async function exportSpaces() {
     const win = here();
-    // The agent token is a password to this browser: it stays out of files. So does the torrent app's login.
-    const { agent, torrents, window: _bounds, ...state } = store.state;
+    // The agent token is a password to this browser: it stays out of files. So do the torrent app's login and the debrid service's key.
+    const { agent, torrents, debrid, window: _bounds, ...state } = store.state;
     const tabs = Object.fromEntries(Object.entries(state.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
     const json = JSON.stringify({ ...state, tabs }, null, 2);
     const now = new Date();
@@ -1756,7 +1758,7 @@ async function start() {
     },
   });
 
-  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });
+  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message), debrid: registerDebrid({ store, open: (address) => void openTab(address) }) });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
