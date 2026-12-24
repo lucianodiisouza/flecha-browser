@@ -323,6 +323,17 @@
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
         </div>
+        <div id="fastDownloadsCard" class="card" hidden>
+          <label class="row">
+            <div class="row-text">
+              <strong>Use several connections at once</strong>
+              <small>Big files arrive faster: one part through Wi-Fi, another through Ethernet or a phone or tablet plugged in by USB.</small>
+              <small id="fastDownloadsStatus" class="status-line" role="status" hidden></small>
+            </div>
+            <input type="checkbox" id="fastDownloads" class="switch" />
+          </label>
+        </div>
+        <p id="fastDownloadsNote" class="footnote" hidden>Files under 20 MB, incognito windows and sites that don’t allow it download as usual. The first time, macOS asks whether flecha-node may use your Downloads folder: that is Flecha’s helper, which saves these files.</p>
       </section>
 
       <section class="pane" data-pane="environments">

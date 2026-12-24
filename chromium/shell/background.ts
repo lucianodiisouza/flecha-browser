@@ -26,6 +26,7 @@ import { registerFeatures, type Features } from './features';
 import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
+import { registerFastDownloads } from './fastDownloads';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
@@ -1751,6 +1752,7 @@ async function start() {
       },
     },
   });
+  if (nativeHost) registerFastDownloads({ store, call: nativeHost.call });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.

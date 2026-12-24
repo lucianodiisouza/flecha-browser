@@ -17,6 +17,20 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** The computer's connections, for downloads through several at once. macOS only, as the rest of these. */
+  readNetwork(): import('../shared/fastDownloads').NetworkState;
+  /** Whether macOS lets the host into the Downloads folder. The first time macOS asks the person, and this waits for the answer. */
+  mayUseDownloads(): boolean;
+  /** Begins one; how it goes comes as `fastDownload` messages. */
+  startFastDownload(job: import('../shared/fastDownloads').FastDownloadJob): void;
+  /** Chromium's own download of the file is paused, so the host's may have its name once it is there. */
+  adoptFastDownload(id: string): void;
+  /** Ends it and deletes what there is of it. */
+  stopFastDownload(id: string): void;
+  /** Connections were switched on or off in Settings. */
+  chooseConnections(choices: import('../shared/fastDownloads').ConnectionChoices): void;
+  /** Opens a downloaded file, or shows it in the Finder. */
+  openFile(path: string, reveal?: boolean): void;
 }
 
 export type ToShell =
@@ -25,6 +39,7 @@ export type ToShell =
   | { type: 'agent'; endpoint?: string; error?: string }
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */
   | { type: 'tool'; id: number; name: string; args: Record<string, unknown> }
+  | { type: 'fastDownload'; id: string; update: import('../shared/fastDownloads').FastDownloadUpdate }
   /** One part of a message too big to send at once; the parts, joined, are its JSON. */
   | { type: 'chunk'; id: number; index: number; total: number; data: string };
 

@@ -7,7 +7,7 @@ import type { Store } from '../../shared/store';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
-import { SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
+import { IS_MAC, SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
 
 /** A modifier and a key, or a function key alone: "Alt+Cmd+K", "F5". */
 const ACCELERATOR = /^((Ctrl|Alt|Shift|Cmd)\+){1,4}[^+]+$|^F\d{1,2}$/;
@@ -38,6 +38,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     searchEngine: s.searchEngine ?? 'google',
     downloadsFolder: env.downloadsFolder,
     askWhereToSave: !!s.askWhereToSave,
+    fastDownloads: IS_MAC ? !!s.fastDownloads : undefined,
     defaultBrowser: env.defaultBrowser,
     theme: s.theme ?? 'system',
     tint: (s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0])?.color ?? '#cdd9f7',
@@ -111,6 +112,8 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
+  if (patch.fastDownloads !== undefined) store.setFastDownloads({ on: !!patch.fastDownloads });
+  if (patch.downloadConnection) store.setFastDownloads({ connection: { key: String(patch.downloadConnection.key), on: !!patch.downloadConnection.on } });
   if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,

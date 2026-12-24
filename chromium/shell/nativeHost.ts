@@ -17,6 +17,7 @@ import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
 import { broadcast, handle } from './hub';
+import { fastDownloadUpdate, fastDownloadsStopped } from './fastDownloads';
 import { hold, release } from './features/debuggee';
 import { agentKey } from './lib/agentKeys';
 import { resolveInput } from './lib/url';
@@ -88,6 +89,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       for (const call of calls.values()) call.reject(new Error(reason));
       calls.clear();
       chunks.clear();
+      fastDownloadsStopped();
       console.warn('Flecha shell: native host disconnected:', reason);
       hostError = isMissing(reason) ? NOT_INSTALLED : `Flecha’s helper stopped: ${reason}`;
       changed();
@@ -150,6 +152,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
       calls.delete(message.id);
       if (message.error) pending?.reject(new Error(message.error));
       else pending?.resolve(message.value);
+    } else if (message.type === 'fastDownload') {
+      void fastDownloadUpdate(message.id, message.update);
     } else if (message.type === 'agent') {
       endpoint = message.endpoint;
       hostError = message.error ? `The agent bridge couldn’t start: ${message.error}` : undefined;
@@ -617,6 +621,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   }
 
   return {
+    call,
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */

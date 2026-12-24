@@ -203,6 +203,8 @@ const api: FlechaApi = {
     if (typeof chrome.downloads?.open !== 'function') return cmd('openDownload')(id);
     void chrome.downloads.search({ id: Number(id) }).then(([item]) => {
       if (item?.state === 'complete') return chrome.downloads.open(item.id);
+      // One that came through several connections, which Chromium doesn't have.
+      if (!item) cmd('openDownload')(id);
     });
   },
   revealDownload: cmd('revealDownload'),
