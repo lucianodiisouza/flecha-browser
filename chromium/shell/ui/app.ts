@@ -177,6 +177,7 @@ function render(s: UiState) {
 
   renderLocalServers(s);
   renderAgent(s);
+  renderConnection(s);
   renderMedia(s);
 
   const title = $('space-title');
@@ -304,6 +305,46 @@ function renderAgent(s: UiState) {
   status.classList.toggle('busy', !!s.agent?.busy);
   $('agent-status-text').textContent = s.agent?.busy ? `Agent is ${s.agent.action}` : 'Agent connected';
 }
+
+/** The way this window's pages go, how it is doing, and what can be done about it. */
+function renderConnection(s: UiState) {
+  const card = $('connection');
+  const c = s.connection;
+  card.hidden = !c;
+  if (!c) return;
+  card.classList.toggle('starting', c.state === 'starting');
+  card.classList.toggle('down', c.state === 'down');
+  $('connection-open').hidden = c.kind === 'direct';
+  $('connection-name').textContent = c.privateWindow && c.kind === 'tor' ? 'Tor window' : c.name;
+  $('connection-state').textContent =
+    c.state === 'ready' ? 'Connected' : c.state === 'down' ? 'Not connected' : c.progress === undefined ? 'Connecting…' : `Connecting… ${c.progress}%`;
+  $('connection-text').textContent =
+    c.state === 'down'
+      ? `${(c.message ?? '').replace(/([^.!?])$/, '$1.')}${c.shut ? '' : ' Pages wait; nothing goes out another way.'}`.trim()
+      : c.state === 'ready' && c.message
+        ? `${c.message}.`
+        : c.privateWindow && c.kind === 'tor'
+          ? 'Hides your address, but sites can still recognize Flecha. For real risk, use Tor Browser.'
+          : '';
+  const actions: Array<[string, () => void]> = [];
+  if (c.onionVersion) actions.push(['Open Onion Version', () => api.openOnionVersion()]);
+  if (c.shut) actions.push(['Open a Private Window', () => api.newPrivateWindow()]);
+  else if (c.state === 'down') actions.push(['Try Again', () => api.retryConnection()]);
+  if (c.state === 'ready' && c.kind === 'tor') actions.push(['New Circuit', () => api.newCircuit()], ['New Identity', () => api.newIdentity()]);
+  // Kept while nothing changed: drawn again under the pointer, a button misses its click.
+  const box = $('connection-actions');
+  const key = actions.map(([label]) => label).join();
+  if (box.dataset.shown === key) return;
+  box.dataset.shown = key;
+  const tips: Record<string, string> = {
+    'New Circuit': 'Another way through Tor for this site',
+    'New Identity': c.privateWindow ? 'Close this window and start over in a new one' : 'Another way through Tor for every site',
+    'Open Onion Version': 'This site is also on Tor',
+    'Open a Private Window': 'It goes through the same connection and keeps nothing',
+  };
+  box.replaceChildren(...actions.map(([label, run]) => h('button', { class: 'text-button', type: 'button', title: tips[label], onclick: run }, label)));
+}
+$('connection-open').addEventListener('click', () => api.openSettings('connection'));
 
 /** Dev servers on this machine; clicking one goes to its tab, or opens one. */
 function renderLocalServers(s: UiState) {
@@ -1327,6 +1368,11 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },
+  { label: 'New Tor Window', keywords: 'tor onion private incognito anonymous window', icon: 'shield', run: () => api.newTorWindow() },
+  { label: 'New Private Window Through This Connection', keywords: 'private incognito proxy vpn window connection', icon: 'shield', run: () => api.newPrivateWindow() },
+  { label: 'New Tor Identity', keywords: 'tor identity circuit anonymous fresh', icon: 'reload', run: () => api.newIdentity() },
+  { label: 'New Tor Circuit for This Site', keywords: 'tor circuit site relay', icon: 'reload', run: () => api.newCircuit() },
+  { label: 'Connection', keywords: 'connection proxy vpn tor socks wireguard onion address', icon: 'shield', run: () => api.openSettings('connection') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
   // The sidebar can't open a file picker, so this lands on Settings' Import… button.
   { label: 'Import Spaces from File', keywords: 'import spaces restore backup file json', icon: 'import', run: () => api.openSettings('tabs-spaces') },
@@ -1816,7 +1862,7 @@ $('space-header').oncontextmenu = (e) => {
 // background: they have their own menu, the native edit menu, or none.
 $('sidebar').addEventListener('contextmenu', (e) => {
   if (e.defaultPrevented || !state) return;
-  if ((e.target as Element).closest('button, a, input, textarea, select, label, [contenteditable], .row, .popover, #extensions, #urlbar-wrap, #agent-status')) return;
+  if ((e.target as Element).closest('button, a, input, textarea, select, label, [contenteditable], .row, .popover, #extensions, #urlbar-wrap, #agent-status, #connection')) return;
   e.preventDefault();
   api.spaceMenu(state.activeSpaceId);
 });

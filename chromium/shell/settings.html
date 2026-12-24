@@ -24,6 +24,7 @@
       <button class="nav-item" data-pane="tabs-spaces"><span class="nav-icon indigo"><i data-icon="stack"></i></span>Tabs &amp; Spaces</button>
       <button class="nav-item" data-pane="archive"><span class="nav-icon gray"><i data-icon="archive"></i></span>Archive</button>
       <button class="nav-item" data-pane="privacy"><span class="nav-icon blue"><i data-icon="lock"></i></span>Privacy</button>
+      <button class="nav-item" data-pane="connection"><span class="nav-icon teal"><i data-icon="shield"></i></span>Connection</button>
       <button class="nav-item" data-pane="downloads"><span class="nav-icon green"><i data-icon="download"></i></span>Downloads</button>
       <div class="nav-label">Developer</div>
       <button class="nav-item" data-pane="environments"><span class="nav-icon amber"><i data-icon="code"></i></span>Environments</button>
@@ -291,6 +292,111 @@
         <p class="footnote">
           To keep a Space's cookies and logins apart from the others, open its editor (double-click the Space name)
           and turn on <em>Separate cookies and logins</em>. History, autofill and site permissions are still shared between Spaces.
+        </p>
+      </section>
+
+      <section class="pane" data-pane="connection">
+        <p class="lead">The way Flecha's pages take. If any part of it stops working, pages wait and say why: they never go out directly instead.</p>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Normal windows</strong>
+              <small>For every Space. When this hides your address, pages already open wait for it and load again, except one that asks whether to leave and is kept: the sidebar names it. Downloads end the way they began. Another profile or a Guest window (menu bar › Profiles) has a connection of its own, direct unless it is set there.</small>
+            </div>
+            <select id="connectionNormal" class="select"></select>
+          </label>
+          <div class="row" id="connectionStatus" hidden>
+            <span class="connection-dot"></span>
+            <div class="row-text"><strong id="connectionState" role="status"></strong><small id="connectionMessage"></small></div>
+            <button id="connectionRetry" class="button" type="button">Try Again</button>
+          </div>
+        </div>
+        <div id="connectionWays"></div>
+
+        <p class="footnote" id="incognitoNote" hidden>
+          Video calls may not work through a proxy, and don't through Tor: they would go around it and show your address.
+          Incognito windows can't be trusted to go this way, so they open nothing until you choose Direct again:
+          <span class="mono">New Private Window</span> in the command bar opens one that keeps nothing and does.
+          Choose Direct before you go back to an older version of Flecha: it can't undo this, and would open no page at all.
+        </p>
+
+        <h2 class="section-title">Proxies and VPNs</h2>
+        <div class="card">
+          <div id="proxyList"></div>
+          <form id="proxyForm" class="proxy-form" hidden>
+            <label><span>Name</span><input id="proxyName" class="text-field" maxlength="40" placeholder="Home, Work…" spellcheck="false" autocomplete="off" /></label>
+            <label>
+              <span>Type</span>
+              <select id="proxyKind" class="select">
+                <option value="socks5">SOCKS5</option>
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+              </select>
+            </label>
+            <label class="proxy-address"><span>Address</span><input id="proxyHost" class="text-field mono" placeholder="proxy.example.com" spellcheck="false" autocomplete="off" required /></label>
+            <label><span>Port</span><input id="proxyPort" class="text-field mono" type="number" min="1" max="65535" placeholder="1080" required /></label>
+            <label><span>Username</span><input id="proxyUser" class="text-field" spellcheck="false" autocomplete="off" /></label>
+            <label><span>Password</span><input id="proxyPassword" class="text-field" type="password" autocomplete="new-password" /></label>
+            <p id="proxyKindNote"></p>
+            <div class="proxy-buttons">
+              <span id="proxyError" class="host-error" role="alert"></span>
+              <button class="button" type="button" id="proxyCancel">Cancel</button>
+              <button class="button primary" type="submit">Save</button>
+            </div>
+          </form>
+          <div class="row" id="proxyAddRow">
+            <div class="row-text"><small>Many VPN providers also have a SOCKS5 server: its address and login are in your account there, and the login often isn't your usual one.</small></div>
+            <button id="addWireguard" class="button" type="button">Add WireGuard File…</button>
+            <button id="addProxy" class="button" type="button">Add Proxy…</button>
+            <input id="wireguardFile" type="file" accept=".conf" hidden />
+          </div>
+        </div>
+        <p class="footnote">
+          A browser can't put your whole computer behind a VPN. A VPN app does that, and Flecha then goes through it like everything else.
+          What is added here is for Flecha alone. Passwords and WireGuard files are kept in the macOS keychain. WireGuard needs the
+          <span class="mono">wireproxy</span> program<span id="wireproxyMissing" hidden>, which isn't on this computer yet (<span class="mono">github.com/windtf/wireproxy</span>)</span>.
+        </p>
+
+        <h2 class="section-title">Tor</h2>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>Tor window</strong>
+              <small>A Flecha of its own that sends everything through Tor, with another circuit for each site, and forgets it all when you close it. Onion sites open here, and in normal windows only with Tor chosen above: anywhere else they could find out your address.</small>
+            </div>
+            <button id="openTorWindow" class="button" type="button">New Tor Window</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>What still goes direct</strong>
+              <small>In normal windows, even with Tor chosen, the browser itself still contacts Google directly, for updates of its parts among others, and Flecha's site for its own. They learn your address, not what you open. In a Tor window nothing goes out directly, unless you choose Check for Updates there.</small>
+            </div>
+          </div>
+          <div class="row" id="torMissing" hidden>
+            <div class="row-text">
+              <strong>Tor isn't on this computer</strong>
+              <small>Flecha runs a Tor that is already installed: Homebrew's, with the command <span class="mono">brew install tor</span>, or the one in Tor Browser (torproject.org) once it is in Applications.</small>
+            </div>
+            <button id="copyTorInstall" class="button" type="button">Copy Command</button>
+          </div>
+          <label class="row">
+            <div class="row-text">
+              <strong>Tor goes through</strong>
+              <small>Hides from your internet provider that you use Tor, and shows it to the proxy or VPN instead.</small>
+            </div>
+            <select id="torThrough" class="select"></select>
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Offer a site's onion version</strong>
+              <small>Shows a button in the sidebar when a site says it has one.</small>
+            </div>
+            <input type="checkbox" id="offerOnion" class="switch" />
+          </label>
+        </div>
+        <p class="footnote">
+          This hides your address, not who you are: sites still know you by your logins and cookies, and can recognize this browser by its
+          features, fonts and window size. Tor Browser makes all its users look alike, which Flecha can't. When being found out would put you at risk, use Tor Browser.
         </p>
       </section>
 

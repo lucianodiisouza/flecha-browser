@@ -11,8 +11,11 @@ export const featureEntries = {
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
+  heldPage: path.join(here, 'heldPage.ts'),
+  noWebrtc: path.join(here, 'features/noWebrtc.ts'),
+  onionLinks: path.join(here, 'features/onionLinks.ts'),
 };
 
 export function copyFeatureStatic(out) {
-  for (const f of ['boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  for (const f of ['boosts.html', 'boosts.css', 'held.html', 'held.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
 }

@@ -266,6 +266,26 @@ export interface UiState extends BrowserState {
   defaultBrowser: { isDefault: boolean; canSet: boolean };
   /** The tab that last played sound, for the sidebar's media card while you're on another tab. */
   media?: { tabId: string; playing: boolean };
+  /** Unset while pages go direct. */
+  connection?: ConnectionView;
+}
+
+/** The way a window's pages go, for the sidebar (connection.ts). */
+export interface ConnectionView {
+  /** direct: nothing but an onion version to offer. */
+  kind: 'direct' | 'tor' | 'proxy';
+  /** "Tor", "Home VPN, then Tor". */
+  name: string;
+  state: 'ready' | 'starting' | 'down';
+  /** 0–100 while Tor starts. */
+  progress?: number;
+  message?: string;
+  /** A window of its own that keeps nothing (New Tor Window). */
+  privateWindow?: boolean;
+  /** An incognito window, which can't go this way and so opens nothing. */
+  shut?: boolean;
+  /** The onion version the active page says it has. */
+  onionVersion?: string;
 }
 
 export type PaletteMode = 'new-tab' | 'navigate' | 'split';
@@ -499,6 +519,16 @@ export interface ExtensionsView {
 }
 
 export interface FlechaApi {
+  /** A window of its own that goes through Tor and keeps nothing. */
+  newTorWindow(): void;
+  /** The same through the connection normal windows use. */
+  newPrivateWindow(): void;
+  /** New Tor circuits for every site; in a Tor window, a fresh window too. */
+  newIdentity(): void;
+  /** A new Tor circuit for the active tab's site. */
+  newCircuit(): void;
+  openOnionVersion(): void;
+  retryConnection(): void;
   onExtensions(cb: (view: ExtensionsView) => void): void;
   /** Opens its popup beside `anchor`, in this page's coordinates. */
   openExtension(id: string, name: string, anchor: { x: number; y: number; width: number; height: number }): void;
