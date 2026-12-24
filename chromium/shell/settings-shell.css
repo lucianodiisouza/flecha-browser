@@ -12,3 +12,208 @@ html {
 }
 
 /* Menus, questions and notes (settingsUi.ts) are styled in shell.css, shared with the window. */
+
+/* ---- Connection (connectionPane.ts) --------------------------------------------------- */
+
+.connection-status .row-text {
+  flex: 1;
+}
+
+#connectionWays:not(:empty) {
+  margin-bottom: 16px;
+}
+
+.connection-status .connection-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.connection-status.starting .connection-dot {
+  background: var(--amber);
+}
+
+.connection-status.down .connection-dot {
+  background: var(--red);
+}
+
+.connection-status[hidden] {
+  display: none;
+}
+
+/* The way pages go: a line with a stop for each part of it. */
+.way {
+  margin: 14px 4px 0;
+}
+
+.way figcaption {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.way ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.way ol li {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 18px 8px 0 0;
+}
+
+.way ol li:last-child {
+  flex: none;
+  padding-right: 0;
+}
+
+.way ol li::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--selection);
+}
+
+.way ol li.end::before {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--text-3);
+}
+
+.way ol li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  right: 0;
+  height: 2px;
+  background: var(--surface-line);
+}
+
+.way ol strong,
+.way ol small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.way ol strong {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.way ol small {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.way ul {
+  margin: 10px 0 0;
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  list-style: none;
+}
+
+.proxy-over {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.proxy-form {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 12px;
+  padding: 14px 16px;
+}
+
+.proxy-form[hidden],
+.proxy-form [hidden],
+#proxyAddRow[hidden] {
+  display: none;
+}
+
+#proxyList:not(:empty) + .proxy-form,
+#proxyList:not(:empty) ~ #providerRow,
+#proxyForm:not([hidden]) ~ #providerRow,
+#providerForm,
+#proxyAddRow {
+  box-shadow: inset 0 1px 0 var(--card-line);
+}
+
+.proxy-form label {
+  display: grid;
+  grid-column: span 2;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.proxy-form .select {
+  min-width: 0;
+}
+
+/* What to do on the provider's page, and the button that opens it. */
+.provider-get {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 12px;
+}
+
+.provider-get p {
+  flex: 1;
+}
+
+.proxy-form #providerAbout,
+.proxy-form #providerSteps {
+  color: var(--text-2);
+}
+
+.proxy-form #providerServerField {
+  grid-column: 1 / -1;
+}
+
+.proxy-form label:has(#proxyPort) {
+  grid-column: span 1;
+}
+
+.proxy-form .proxy-address {
+  grid-column: span 3;
+}
+
+.proxy-form p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.proxy-buttons {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.proxy-buttons .host-error {
+  flex: 1;
+  font-size: var(--text-sm);
+}

@@ -7,6 +7,7 @@
  * - The Electron spike's own saved state, for "import from Flecha".
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
+ * - Tor and proxies (connection.ts): the relay pages go through when they don't go direct.
  *
  * Chromium starts it when the shell calls chrome.runtime.connectNative and stops it (closes
  * stdin) when the port closes. stdout carries only messages; logs go to stderr.
@@ -17,7 +18,13 @@ import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
+import { Connection, defaultDir } from './connection';
+import { clearLeftovers } from './privateWindow';
+import { deleteSecret, readSecret, saveSecret } from './keychain';
 import type { HostMethods, ToHost, ToShell } from './protocol';
+import { cleanProxy, secretName, type WindowOptions } from '../shared/connection';
+import { findTor } from './tor';
+import { findWireproxy, wireguardConfig } from './wireproxy';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -72,7 +79,12 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)));
+const quit = () => {
+  void Promise.allSettled([connection.stop(), bridge.stop()]).then(() => process.exit(0));
+};
+process.stdin.on('end', quit);
+// Flecha is gone without a word: writing to it would otherwise end this process mid-sentence.
+process.stdout.on('error', quit);
 
 // ---- what the shell asks for --------------------------------------------------
 
@@ -95,6 +107,24 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  openWindow: (options: WindowOptions) =>
+    connection.openWindow({
+      route: options?.route === 'normal' ? 'normal' : 'tor',
+      url: /^https?:\/\//i.test(String(options?.url)) ? String(options.url) : undefined,
+      preferences: options?.preferences,
+    }),
+  findConnectionTools: () => ({ tor: findTor(), wireproxy: findWireproxy() }),
+  setProxySecret: (id: string, secret?: string) => {
+    if (!cleanProxy({ id: String(id), kind: 'wireguard' })) throw new Error('Not a proxy');
+    if (!secret) return deleteSecret(secretName(id));
+    // A WireGuard file that can't do is refused here, while it's being added.
+    if (/^\s*\[interface\]/im.test(secret)) wireguardConfig(secret);
+    // What the keychain cut short (it takes about 3 kB) mustn't stay in it.
+    return saveSecret(secretName(id), String(secret)).catch(async (err) => {
+      await deleteSecret(secretName(id));
+      throw err;
+    });
+  },
 };
 
 async function receive(message: ToHost) {
@@ -111,8 +141,16 @@ async function receive(message: ToHost) {
     await setAgent(!!message.enabled && !!token);
   } else if (message.type === 'toolResult') {
     tools.get(message.id)?.(message.result);
+  } else if (message.type === 'connection') {
+    await connection.apply(message.plan);
   }
 }
+
+const connection = new Connection({
+  dir: defaultDir(appSupport),
+  readSecret,
+  onStatus: (status) => send({ type: 'connection', status }),
+});
 
 // ---- the agent bridge -----------------------------------------------------------
 
@@ -162,4 +200,9 @@ function setAgent(enabled: boolean) {
   return agentChange;
 }
 
+try {
+  clearLeftovers();
+} catch (err) {
+  log('private windows', err);
+}
 log('ready', process.pid);

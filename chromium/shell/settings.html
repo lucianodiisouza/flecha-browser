@@ -24,6 +24,7 @@
       <button class="nav-item" data-pane="tabs-spaces"><span class="nav-icon indigo"><i data-icon="stack"></i></span>Tabs &amp; Spaces</button>
       <button class="nav-item" data-pane="archive"><span class="nav-icon gray"><i data-icon="archive"></i></span>Archive</button>
       <button class="nav-item" data-pane="privacy"><span class="nav-icon blue"><i data-icon="lock"></i></span>Privacy</button>
+      <button class="nav-item" data-pane="connection"><span class="nav-icon teal"><i data-icon="shield"></i></span>Connection</button>
       <button class="nav-item" data-pane="downloads"><span class="nav-icon green"><i data-icon="download"></i></span>Downloads</button>
       <div class="nav-label">Developer</div>
       <button class="nav-item" data-pane="environments"><span class="nav-icon amber"><i data-icon="code"></i></span>Environments</button>
@@ -256,6 +257,60 @@
             <input type="checkbox" id="blockThirdPartyCookies" class="switch" />
           </label>
         </div>
+        <h2 class="section-title">While Browsing</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Remove trackers from addresses</strong>
+              <small>Pages open without the parts that only say where a click came from, like <span class="mono">utm_source</span> or <span class="mono">fbclid</span>. Links that sign their address are left alone.</small>
+            </div>
+            <input type="checkbox" data-privacy="cleanUrls" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Hide where you come from</strong>
+              <small>Other sites aren't told which site led to them. Some images, payments and sign-ins that check it may stop working.</small>
+            </div>
+            <input type="checkbox" data-privacy="trimReferrer" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Don't report clicked links</strong>
+              <small>Sites can ask the browser to tell them when you click a link (a “ping”). Flecha doesn't.</small>
+            </div>
+            <input type="checkbox" data-privacy="noPings" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Ask sites not to sell your data</strong>
+              <small>Sends Global Privacy Control with every page. Some laws, like California's, oblige sites to respect it; elsewhere it is a request.</small>
+            </div>
+            <input type="checkbox" data-privacy="gpc" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>No scripts in Tor windows</strong>
+              <small>The surest way to give sites less to recognize you by. Many sites won't work without them.</small>
+            </div>
+            <input type="checkbox" data-privacy="torNoScripts" class="switch" />
+          </label>
+        </div>
+        <h2 class="section-title">When Flecha Quits</h2>
+        <p class="lead">What you choose here goes as Flecha next starts, before it opens a page: until then it is still on this computer.</p>
+        <div class="card">
+          <label class="row">
+            <div class="row-text"><strong>Forget history</strong><small>Pages you visited, downloads list and form entries.</small></div>
+            <input type="checkbox" data-privacy="clearHistory" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text"><strong>Forget cookies and site data</strong><small>Signs you out of every site, in every Space.</small></div>
+            <input type="checkbox" data-privacy="clearCookies" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text"><strong>Forget cached images and files</strong></div>
+            <input type="checkbox" data-privacy="clearCache" class="switch" />
+          </label>
+        </div>
         <h2 class="section-title">Clear Browsing Data</h2>
         <div class="card">
           <label class="row">
@@ -291,6 +346,143 @@
         <p class="footnote">
           To keep a Space's cookies and logins apart from the others, open its editor (double-click the Space name)
           and turn on <em>Separate cookies and logins</em>. History, autofill and site permissions are still shared between Spaces.
+        </p>
+      </section>
+
+      <section class="pane" data-pane="connection">
+        <p class="lead">The way Flecha's pages take. If any part of it stops working, pages wait and say why: they never go out directly instead.</p>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Normal windows</strong>
+              <small>For every Space. When this hides your address, pages already open wait for it and load again, except one that asks whether to leave and is kept: the sidebar names it. Downloads end the way they began. Another profile or a Guest window (menu bar › Profiles) has a connection of its own, direct unless it is set there.</small>
+            </div>
+            <select id="connectionNormal" class="select"></select>
+          </label>
+          <div class="row" id="connectionStatus" hidden>
+            <span class="connection-dot"></span>
+            <div class="row-text"><strong id="connectionState" role="status"></strong><small id="connectionMessage"></small></div>
+            <button id="connectionRetry" class="button" type="button">Try Again</button>
+          </div>
+        </div>
+        <div id="connectionWays"></div>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>Check my connection</strong>
+              <small>Shows the address sites see, and whether WebRTC or name lookups go around the connection.</small>
+            </div>
+            <button id="checkConnection" class="button" type="button">Check…</button>
+          </div>
+        </div>
+
+        <p class="footnote" id="incognitoNote" hidden>
+          Video calls may not work through a proxy, and don't through Tor: they would go around it and show your address.
+          Incognito windows can't be trusted to go this way, so they open nothing until you choose Direct again:
+          <span class="mono">New Private Window</span> in the command bar opens one that keeps nothing and does.
+          Choose Direct before you go back to an older version of Flecha: it can't undo this, and would open no page at all.
+        </p>
+
+        <h2 class="section-title">Proxies and VPNs</h2>
+        <div class="card">
+          <div id="proxyList"></div>
+          <form id="proxyForm" class="proxy-form" hidden>
+            <label><span>Name</span><input id="proxyName" class="text-field" maxlength="40" placeholder="Home, Work…" spellcheck="false" autocomplete="off" /></label>
+            <label>
+              <span>Type</span>
+              <select id="proxyKind" class="select">
+                <option value="socks5">SOCKS5</option>
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+              </select>
+            </label>
+            <label class="proxy-address"><span>Address</span><input id="proxyHost" class="text-field mono" placeholder="proxy.example.com" spellcheck="false" autocomplete="off" required /></label>
+            <label><span>Port</span><input id="proxyPort" class="text-field mono" type="number" min="1" max="65535" placeholder="1080" required /></label>
+            <label><span>Username</span><input id="proxyUser" class="text-field" spellcheck="false" autocomplete="off" /></label>
+            <label><span>Password</span><input id="proxyPassword" class="text-field" type="password" autocomplete="new-password" /></label>
+            <p id="proxyKindNote"></p>
+            <div class="proxy-buttons">
+              <span id="proxyError" class="host-error" role="alert"></span>
+              <button class="button" type="button" id="proxyCancel">Cancel</button>
+              <button class="button primary" type="submit">Save</button>
+            </div>
+          </form>
+          <label class="row" id="providerRow">
+            <div class="row-text">
+              <strong>VPN provider</strong>
+              <small>Uses your account there without its app. When the app is connected, your whole computer already goes through it, Flecha included, and there is nothing to set here.</small>
+            </div>
+            <select id="vpnProvider" class="select"></select>
+          </label>
+          <form id="providerForm" class="proxy-form" hidden>
+            <p id="providerAbout"></p>
+            <label id="providerWayField"><span>Type</span><select id="providerWay" class="select"></select></label>
+            <div id="providerGet" class="provider-get"><p id="providerSteps"></p><button id="providerPage" class="button" type="button"></button></div>
+            <label id="providerServerField"><span>Server</span><select id="providerServer" class="select"></select></label>
+            <label class="provider-login"><span>Username</span><input id="providerUser" class="text-field" spellcheck="false" autocomplete="off" /></label>
+            <label class="provider-login"><span>Password</span><input id="providerPassword" class="text-field" type="password" autocomplete="new-password" /></label>
+            <p id="providerNote"></p>
+            <p id="providerNeedsWireproxy">This needs the <span class="mono">wireproxy</span> program, which isn't on this computer yet: <span class="mono">github.com/windtf/wireproxy</span>. Until it is, pages sent this way wait.</p>
+            <div class="proxy-buttons">
+              <span id="providerError" class="host-error" role="alert"></span>
+              <button class="button" type="button" id="providerCancel">Cancel</button>
+              <button class="button" type="button" id="providerOtherProxy">Add Proxy…</button>
+              <button class="button primary" type="button" id="providerFile">Add WireGuard File…</button>
+              <button class="button primary" type="submit" id="providerSave">Save</button>
+            </div>
+          </form>
+          <div class="row" id="proxyAddRow">
+            <div class="row-text"><small>Or a proxy of your own, at work for example, or any WireGuard file.</small></div>
+            <button id="addWireguard" class="button" type="button">Add WireGuard File…</button>
+            <button id="addProxy" class="button" type="button">Add Proxy…</button>
+            <input id="wireguardFile" type="file" accept=".conf" hidden />
+          </div>
+        </div>
+        <p class="footnote">
+          A browser can't put your whole computer behind a VPN: what is added here is for Flecha alone. Passwords and WireGuard files are kept in the macOS keychain. WireGuard needs the
+          <span class="mono">wireproxy</span> program<span id="wireproxyMissing" hidden>, which isn't on this computer yet (<span class="mono">github.com/windtf/wireproxy</span>)</span>.
+        </p>
+
+        <h2 class="section-title">Tor</h2>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>Tor window</strong>
+              <small>A Flecha of its own that sends everything through Tor, with another circuit for each site, and forgets it all when you close it. Onion sites open here, and in normal windows only with Tor chosen above: anywhere else they could find out your address.</small>
+            </div>
+            <button id="openTorWindow" class="button" type="button">New Tor Window</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>What still goes direct</strong>
+              <small>In normal windows, even with Tor chosen, the browser itself still contacts Google directly, for updates of its parts among others, and Flecha's site for its own. They learn your address, not what you open. In a Tor window nothing goes out directly, unless you choose Check for Updates there.</small>
+            </div>
+          </div>
+          <div class="row" id="torMissing" hidden>
+            <div class="row-text">
+              <strong>Tor isn't on this computer</strong>
+              <small>Flecha runs a Tor that is already installed: Homebrew's, with the command <span class="mono">brew install tor</span>, or the one in Tor Browser (torproject.org) once it is in Applications.</small>
+            </div>
+            <button id="copyTorInstall" class="button" type="button">Copy Command</button>
+          </div>
+          <label class="row">
+            <div class="row-text">
+              <strong>Tor goes through</strong>
+              <small>Hides from your internet provider that you use Tor, and shows it to the proxy or VPN instead.</small>
+            </div>
+            <select id="torThrough" class="select"></select>
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Offer a site's onion version</strong>
+              <small>Shows a button in the sidebar when a site says it has one.</small>
+            </div>
+            <input type="checkbox" id="offerOnion" class="switch" />
+          </label>
+        </div>
+        <p class="footnote">
+          This hides your address, not who you are: sites still know you by your logins and cookies, and can recognize this browser by its
+          features, fonts and window size. Tor Browser makes all its users look alike, which Flecha can't. When being found out would put you at risk, use Tor Browser.
         </p>
       </section>
 
