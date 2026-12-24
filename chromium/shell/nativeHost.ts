@@ -5,7 +5,8 @@
  * The host reads files and serves MCP on 127.0.0.1; this side adds imports to the Store and
  * runs agents' tool calls on real tabs with chrome.tabs and chrome.debugger. The port to the
  * host opens on first use and stays open while the agent bridge is on (which also keeps the
- * background awake); otherwise it closes after a minute of quiet.
+ * background awake), or connection.ts has a use for it; otherwise it closes after a minute of
+ * quiet.
  *
  * A release app registers the host it carries on every launch (patch 0054); a dev build
  * needs chromium/scripts/install-native-host.sh.

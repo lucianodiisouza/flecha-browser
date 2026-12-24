@@ -579,3 +579,108 @@ test('the Archive, which the exports take along, keeps no onion site', () => {
   for (const url of [ONION, 'https://user@www.Secret.onion.:8080/a?b#c', 'https://clear.example/?from=secret.onion']) store.closeTab(store.addTab(view, url).id);
   assert.deepEqual(store.state.archive.map(({ url }) => url), ['https://clear.example/?from=secret.onion']);
 });
+
+// ---- direct windows, and the names of onion sites -------------------------------------------------
+
+const alone = up({ relay: undefined, tor: { state: 'off', progress: 0 }, macProxy: false });
+const DAY = 24 * 60 * 60_000;
+
+test('direct: once macOS is known to have no proxy, onion names go nowhere, and that stays for the next start', async () => {
+  const { chromium, shell } = await start(direct);
+  await until(() => chromium.sent.length);
+  assert.equal(chromium.sent.at(-1).watchMacProxy, true, 'the native host is asked');
+  assert.equal(chromium.proxy(), 'SYSTEM', 'nobody knows yet');
+  shell.hostEvents.status(alone);
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+  assert.ok(shell.hostEvents.plan(), 'the native host stays, to see macOS’s come');
+  // No password is shown to a port that isn't the relay's, and nothing else changes.
+  shell.hostEvents.status({ ...up(), windows: 1, macProxy: false });
+  await wait(50);
+  assert.deepEqual([chromium.asked, chromium.settings.prediction, shell.call('connection:route').state], [[], undefined, 'ready']);
+  chromium.fire('windows.onRemoved', 1);
+  await wait(50);
+  assert.equal(chromium.proxy(), 'ONION NOWHERE');
+});
+
+test('direct: Flecha starts with what the last run left, and gives it up if nobody says it may stay', async (t) => {
+  const { ONION_NOWHERE } = await import('../../shared/connection.ts');
+  const { chromium, shell } = await start(direct, { kept: ONION_NOWHERE });
+  await wait(50);
+  assert.equal(chromium.proxy(), 'ONION NOWHERE', 'from the first page on');
+  // No Tor on this computer any more, or it can't be told.
+  shell.hostEvents.status({ ...alone, macProxy: null });
+  await until(() => chromium.proxy() === 'SYSTEM');
+  assert.equal(shell.hostEvents.plan(), undefined, 'the native host needn’t stay');
+  // One that never says a word of it: an older one, or none.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const quiet = standIn({ kept: ONION_NOWHERE, local: { connection: direct } });
+  const other = new Function('chrome', 'fetch', 'navigator', 'setTimeout', `${outputFiles[0].text}; return shell;`)(quiet.globals.chrome, quiet.globals.fetch, quiet.globals.navigator, setTimeout);
+  await other.begun;
+  other.registerConnection({ broadcastState() {} }).attach({ send() {}, running: () => true, call: async () => ({}) });
+  other.hostEvents.status({ ...alone, macProxy: undefined });
+  t.mock.timers.tick(9_000);
+  assert.ok(other.hostEvents.plan());
+  t.mock.timers.tick(1_000);
+  t.mock.timers.reset();
+  await until(() => quiet.proxy() === 'SYSTEM');
+  assert.equal(other.hostEvents.plan(), undefined);
+});
+
+test('direct: a proxy set in macOS is never replaced, nor for a month one that comes and goes', async () => {
+  const { chromium, shell } = await start(direct);
+  shell.hostEvents.status(alone);
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+  shell.hostEvents.status({ ...alone, macProxy: true });
+  await until(() => chromium.proxy() === 'SYSTEM');
+  shell.hostEvents.status(alone);
+  await wait(50);
+  assert.equal(chromium.proxy(), 'SYSTEM', 'it may be back as Flecha starts');
+  for (const [days, proxy] of [[29, 'SYSTEM'], [31, 'ONION NOWHERE']] as const) {
+    const later = await start(direct, { local: { macProxySeen: Date.now() - days * DAY } });
+    later.shell.hostEvents.status(alone);
+    await wait(50);
+    assert.equal(later.chromium.proxy(), proxy, `${days} days on`);
+  }
+});
+
+test('direct: an extension that sets proxies, a VPN’s say, finds the setting free', async () => {
+  const { chromium, shell } = await start(direct);
+  shell.hostEvents.status(alone);
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+  chromium.extensions = [{ id: 'vpn', enabled: true, permissions: ['storage', 'proxy'] }];
+  chromium.fire('management.onInstalled', chromium.extensions[0]);
+  await until(() => chromium.proxy() === 'SYSTEM');
+  chromium.extensions[0].enabled = false;
+  chromium.fire('management.onDisabled', chromium.extensions[0]);
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+  // The one that has it already keeps it, and pages aren't held for it: they go as that one says.
+  chromium.other.add('proxy');
+  chromium.fire('proxy.onChange', { levelOfControl: 'controlled_by_other_extensions' });
+  await wait(50);
+  assert.deepEqual([shell.call('connection:route').state, ruledOut(chromium.rules, { url: CLEAR })], ['ready', false]);
+});
+
+test('Tor chosen and left again: the relay, then back to onion names that go nowhere', async () => {
+  const { chromium, shell } = await start(direct);
+  shell.hostEvents.status(alone);
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+  void shell.call('connection:set', { normal: 'tor' });
+  await until(() => chromium.proxy() === 'HOLD');
+  shell.hostEvents.status(up({ macProxy: false }));
+  await until(() => chromium.proxy() === 'RELAY');
+  await done(shell.call('connection:set', { normal: 'direct' }));
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+});
+
+test('an onion link from another app ends on Flecha’s own page, at the address it was given', async () => {
+  const { chromium } = await start(direct);
+  chromium.tabs = [{ id: 1, url: ONION }];
+  chromium.fire('onBeforeNavigate', { tabId: 1, frameId: 0, url: ONION });
+  // Chromium tries https by itself. Stopped by the rule it goes no further; where the proxy isn't there it goes on to http.
+  chromium.fire('onErrorOccurred', { tabId: 1, frameId: 0, url: ONION.replace('http:', 'https:'), error: 'net::ERR_PROXY_CONNECTION_FAILED' });
+  await wait(50);
+  assert.deepEqual(chromium.moved, []);
+  chromium.fire('onErrorOccurred', { tabId: 1, frameId: 0, url: ONION.replace('http:', 'https:'), error: 'net::ERR_BLOCKED_BY_CLIENT' });
+  await until(() => chromium.moved.length);
+  assert.deepEqual(chromium.moved, [{ tab: 1, url: `${EXTENSION}held.html#${encodeURIComponent(ONION)}` }]);
+});

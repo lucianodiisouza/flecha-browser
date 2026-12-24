@@ -29,6 +29,7 @@ const { Connection } = await load('../../native-host/connection.ts');
 const { wireguardConfig } = await load('../../native-host/wireproxy.ts');
 const { torrc } = await load('../../native-host/tor.ts');
 const { windowArguments } = await load('../../native-host/privateWindow.ts');
+const { hasProxy, watchMacProxy } = await load('../../native-host/macProxy.ts');
 
 const timeout = 30_000;
 /** Private windows are for macOS alone: they need its lsof and ps, and Flecha's app to start. */
@@ -761,4 +762,48 @@ test('a private window is told its proxy, and nothing else to go by', () => {
   assert.equal(args[args.indexOf('-AppleLanguages') + 1], '<array><string>en-US</string></array>');
   assert.ok(!args.join().includes('no-proxy') && !args.join().includes('<-loopback>'));
   assert.deepEqual(args.slice(-2), ['-SUEnableAutomaticChecks', `http://${rules.WINDOW_HOST}/#window-1`]);
+});
+
+test('macOS’s own proxy is asked for only where there is a Tor, and told as it changes', { timeout }, async () => {
+  const plan = { ...rules.planFor(rules.cleanConnection(undefined)), watchMacProxy: true };
+  const said: unknown[] = [];
+  let says: ((set: boolean) => void) | undefined;
+  let watched = 0;
+  const make = (findTor: () => string | undefined) =>
+    new Connection({ dir, readSecret: async () => undefined, onStatus: (status: any) => said.push(status.macProxy), findTor, watchMacProxy: async (tell: typeof says) => (watched++, (says = tell)!(false), () => void watched--) });
+  const without = make(() => undefined);
+  await without.apply(plan);
+  assert.deepEqual([said.at(-1), watched], [null, 0]);
+  await without.stop();
+  const c = make(() => '/a/tor');
+  await c.apply({ ...plan, watchMacProxy: undefined });
+  assert.deepEqual([said.at(-1), watched], [undefined, 0], 'not asked for');
+  await c.apply(plan);
+  await c.apply(plan);
+  assert.deepEqual([said.at(-1), watched], [false, 1]);
+  says!(true);
+  assert.equal(said.at(-1), true);
+  await c.stop();
+  assert.equal(watched, 0);
+});
+
+test('whether macOS has a proxy set, as scutil says it', () => {
+  const said = (lines: string) => `<dictionary> {\n  ExceptionsList : <array> {\n    0 : *.local\n  }\n  FTPPassive : 1\n${lines}}\n`;
+  for (const [lines, set] of [['', false], ['  HTTPEnable : 0\n', false], ['  HTTPEnable : 1\n  HTTPPort : 8080\n', true], ['  SOCKSEnable : 1\n', true], ['  ProxyAutoConfigEnable : 1\n', true], ['  __SCOPED__ : <dictionary> {\n    utun4 : <dictionary> {\n      HTTPSEnable : 1\n    }\n  }\n', true]] as const)
+    assert.equal(hasProxy(said(lines)), set, lines);
+});
+
+test('it is looked at again as soon as macOS says that it changed', { timeout, skip: macOnly }, async () => {
+  const said: boolean[] = [];
+  // A signal of our own: the computer's settings aren't touched.
+  const signal = `dev.oprimo.flecha.test.${process.pid}`;
+  const stop = await watchMacProxy((set: boolean) => said.push(set), signal);
+  assert.equal(said.length, 1);
+  for (const times of [2, 3]) {
+    // The wait before it has to have begun.
+    await wait(500);
+    await promisify(execFile)('/usr/bin/notifyutil', ['-p', signal]);
+    await until(() => said.length === times);
+  }
+  stop();
 });

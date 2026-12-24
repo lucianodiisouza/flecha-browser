@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import {
-  cleanConnection, DEFAULT_CONNECTION, HOLD, hopsFor, isLoopback, isOnion, needsRelay, planFor, proxyConfig, routeName, routeState, siteOf, whoSees,
+  cleanConnection, DEFAULT_CONNECTION, HOLD, hopsFor, isLoopback, isOnion, isOnionNowhere, needsRelay, ONION_NOWHERE, planFor, proxyConfig, routeName, routeState, siteOf, whoSees,
   type ConnectionSettings, type ConnectionStatus, type ProxyConfig,
 } from '../../shared/connection.ts';
 
@@ -13,6 +13,7 @@ const up = (patch: Partial<ConnectionStatus> = {}): ConnectionStatus => ({ relay
 /** What Chromium does with a config for a host: a proxy, "DIRECT", or an error for the page. */
 function route(config: ProxyConfig | undefined, host: string): string {
   if (!config) return 'SYSTEM';
+  if (config.mode === 'fixed_servers' && config.rules.bypassList?.some((pattern) => (pattern === '::/0' ? host.startsWith('[') : new RegExp(`^${pattern.replaceAll('.', '\\.').replace('*', '.*')}$`).test(host)))) return 'DIRECT';
   if (config.mode === 'fixed_servers') return `PROXY ${config.rules.singleProxy.host}:${config.rules.singleProxy.port}`;
   assert.equal(config.pacScript.mandatory, true);
   try {
@@ -45,6 +46,13 @@ test('chosen but not there: every page fails, never direct', () => {
 test('direct leaves Chromium’s settings alone, with Tor running for a private window too', () => {
   assert.equal(proxyConfig([], undefined), undefined);
   assert.equal(proxyConfig([], up()), undefined);
+});
+
+test('in direct windows only onion sites go to the proxy that isn’t there', () => {
+  for (const host of ['secret.onion', 'www.secret.onion', 'secret.onion.', 'a-b.onion', '7.onion', 'x.y.z.onion.']) assert.equal(route(ONION_NOWHERE, host), 'PROXY 127.0.0.1:1', host);
+  const others = ['example.com', 'example.com.', 'onion.com', 'secret.onion.com', 'secret-onion', 'secretonion', 'my_onion', 'x.nion', 'x.union', 'x.opinion', 'x.ion', 'x.on', 'x.xn--p1ai', 'on', 'on.', 'n', 'ion', 'nion', 'nas', 'nas.local', '192.0.2.10', '[2001:db8::1]'];
+  for (const host of others) assert.equal(route(ONION_NOWHERE, host), 'DIRECT', host);
+  assert.deepEqual([ONION_NOWHERE, HOLD, proxyConfig(['tor'], up()), { mode: 'system' }, undefined].map((config) => isOnionNowhere(config as ProxyConfig)), [true, false, false, false, false]);
 });
 
 test('the native host runs only when something needs it', () => {

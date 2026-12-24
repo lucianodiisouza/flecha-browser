@@ -13,7 +13,7 @@
  * Spaces or a backup replaces that state, and must never put anyone back to direct.
  */
 import {
-  cleanConnection, cleanProxy, HOLD, hopName, hopsFor, isLoopback, isOnion, needsRelay, planFor, proxyConfig, RELAY_HOST, RELAY_KEY_HEADER, routeName, routeState, WINDOW_HOST,
+  cleanConnection, cleanProxy, HOLD, hopName, hopsFor, isLoopback, isOnion, isOnionNowhere, needsRelay, ONION_NOWHERE, planFor, proxyConfig, RELAY_HOST, RELAY_KEY_HEADER, routeName, routeState, WINDOW_HOST,
   type ConnectionPlan, type ConnectionSettings, type ConnectionStatus, type Hops, type ProxyConfig, type RelayAnswer, type RouteName, type RouteState, type SavedProxy, type WindowClaim,
 } from '../shared/connection';
 import type { BrowserState, ConnectionView } from '../shared/types';
@@ -27,6 +27,8 @@ import { incognito } from './incognito';
 const SETTINGS_KEY = 'connection';
 /** The way the open pages came, to load them again when it changes. */
 const PAGES_KEY = 'connectionPages';
+/** When macOS was last seen with a proxy of its own set. */
+const MAC_PROXY_KEY = 'macProxySeen';
 /** In a private window's own Flecha: what the relay gave it. */
 const CLAIM_KEY = 'windowClaim';
 /** How long Chromium doesn't connect ahead after a page said it has onion links. */
@@ -40,6 +42,8 @@ const SETTLE = 1_500;
 const SLOW_TO_GO = 2_000;
 /** A host that knows nothing of connections (an older app with this shell) never answers. */
 const HOST_ANSWERS = 10_000;
+/** A proxy set in macOS comes and goes with a VPN app or a network: for so long it may be back as Flecha starts, before anyone can tell. */
+const MAY_BE_BACK = 30 * 24 * 60 * 60_000;
 const OLD_HOST = 'Flecha’s helper is older than this version of Flecha. Quit and reopen Flecha.';
 
 /** Session rules: far from the low numbers the features use. */
@@ -121,7 +125,35 @@ function hasGone(tabId: number) {
 let asking = new AbortController();
 let answerTimer: ReturnType<typeof setTimeout> | undefined;
 
-const plan = () => planFor(settings);
+/** Whether the native host is asked about macOS's own proxy: until it can't tell. */
+let watching = true;
+/**
+ * Whether direct windows may have a proxy setting (ONION_NOWHERE), which takes the place of
+ * macOS's: only while the native host sees that there is none. As Flecha starts, as it was left.
+ */
+let noMacProxy = false;
+let macProxySeen = 0;
+let unwatchedTimer: ReturnType<typeof setTimeout> | undefined;
+function unwatched() {
+  watching = noMacProxy = false;
+  void apply();
+}
+/** The native host is asked, or has gone and may come back: it has a while to say. */
+const awaitMacProxy = () => void (unwatchedTimer ??= setTimeout(unwatched, HOST_ANSWERS));
+function sawMacProxy(set: boolean | null | undefined) {
+  // It hasn't looked yet.
+  if (set === undefined) return;
+  clearTimeout(unwatchedTimer);
+  unwatchedTimer = undefined;
+  if (set === null) return void (watching = noMacProxy = false);
+  if (set) void chrome.storage.local.set({ [MAC_PROXY_KEY]: (macProxySeen = Date.now()) });
+  noMacProxy = Date.now() - macProxySeen > MAY_BE_BACK;
+}
+/** Whether an extension that is on may set a proxy, a VPN's say: it would find the setting taken. */
+const proxyIsWanted = async () => (await chrome.management.getAll()).some(({ id, enabled, permissions }) => enabled && id !== chrome.runtime.id && permissions?.includes('proxy'));
+
+const planOf = (of: ConnectionSettings): ConnectionPlan => ({ ...planFor(of), watchMacProxy: watching || undefined });
+const plan = () => planOf(settings);
 const hops = (): Hops => hopsFor(settings.normal, settings);
 /** Incognito windows beside normal ones that don't go direct: they would, so they open nothing. */
 const shut = () => incognito && !own && hops().length > 0;
@@ -236,7 +268,7 @@ async function setRules() {
   const way = hops();
   const lifted = status?.tor.state === 'on' && !overruled && !leaving && proven !== undefined && proven === status.relay?.port && way.includes('tor');
   if (lifted !== onionLifted) {
-    // Stays between sessions: a link from another app opens before the shell is there.
+    // Stays between sessions: a link from another app opens before the shell is there, and at times before Chromium has read this (ONION_NOWHERE).
     if (!lifted) rule(RULE_NO_TOR, 'block', { regexFilter: ONION_REGEX, resourceTypes: EVERY_TYPE });
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [RULE_NO_TOR], addRules: addRules.splice(0) });
   }
@@ -346,15 +378,15 @@ function apply(): Promise<void> {
 async function adjust() {
   if (incognito || own || !known) return;
   const way = hops();
-  const config = way.length && (windowless || leaving) ? HOLD : proxyConfig(way, status);
   try {
+    const config = !way.length ? (noMacProxy && !(await proxyIsWanted()) ? ONION_NOWHERE : undefined) : windowless || leaving ? HOLD : proxyConfig(way, status);
     await setProxy(config);
     // Before anything is sent that way, the relay's password above all.
-    if (config && !(await ours(chrome.proxy.settings))) await taken();
+    if (way.length && config && !(await ours(chrome.proxy.settings))) await taken();
     else overruled = false;
     // As it is by now: another choice may have come in between.
     await setLeaks(hops().length > 0);
-    if (config && config !== HOLD && !overruled) await prove();
+    if (way.length && config && config !== HOLD && !overruled) await prove();
   } catch (err) {
     console.error('Flecha shell: the connection couldn’t be set', err);
     applied = undefined;
@@ -408,6 +440,7 @@ chrome.proxy.settings.onChange.addListener(({ levelOfControl }) =>
 // Someone else took one of these over, or let go of it.
 if (!incognito) {
   chrome.privacy.network.webRTCIPHandlingPolicy.onChange.addListener(() => void begun.then(apply));
+  for (const event of [chrome.management.onInstalled, chrome.management.onUninstalled, chrome.management.onEnabled, chrome.management.onDisabled]) event.addListener(() => void begun.then(apply));
   chrome.tabs.onCreated.addListener((tab) => {
     if (tab.id === undefined) return;
     if (tab.openerTabId !== undefined && onionTabs.has(tab.openerTabId)) onionTabs.add(tab.id);
@@ -475,7 +508,8 @@ function replan() {
     hostProblem = undefined;
     if (!host.running()) status = undefined;
     void apply();
-    if (!status) return;
+    if (next.watchMacProxy) awaitMacProxy();
+    else if (!status) return;
   }
   clearTimeout(answerTimer);
   if (needsRelay(next)) answerTimer = setTimeout(() => gone(OLD_HOST), HOST_ANSWERS);
@@ -490,6 +524,7 @@ function gone(why: string) {
   clearTimeout(answerTimer);
   if (!status && hostProblem === why) return;
   status = undefined;
+  if (watching && !hops().length) awaitMacProxy();
   unprove();
   hostProblem = needsRelay(plan()) ? why : undefined;
   void apply();
@@ -498,12 +533,13 @@ function gone(why: string) {
 /** For nativeHost.ts, which owns the port. */
 export const hostEvents = {
   /** What the host should be doing, to tell a new one; undefined when nothing needs it. */
-  plan: () => (needsRelay(plan()) || status?.windows ? plan() : undefined),
+  plan: () => (needsRelay(plan()) || status?.windows || watching ? plan() : undefined),
   status(next: ConnectionStatus) {
     clearTimeout(answerTimer);
     if (next.relay?.port !== status?.relay?.port) unprove();
     status = next;
     hostProblem = undefined;
+    if (watching) sawMacProxy(next.macProxy);
     void apply();
   },
   gone,
@@ -629,7 +665,7 @@ async function saveSettings(next: Partial<ConnectionSettings>, { again = false, 
     changed();
     // It cuts what is still open along the old way.
     try {
-      host?.send(planFor(to));
+      host?.send(planOf(to));
     } catch {
       // Not there: neither is the way.
     }
@@ -637,7 +673,7 @@ async function saveSettings(next: Partial<ConnectionSettings>, { again = false, 
     leaving = undefined;
   }
   const another = wayOf(settings) !== wayOf(to);
-  const planned = again || another || !!interrupted || JSON.stringify(planFor(to)) !== JSON.stringify(plan());
+  const planned = again || another || !!interrupted || JSON.stringify(planOf(to)) !== JSON.stringify(plan());
   settings = to;
   if (another || again || interrupted) {
     unprove();
@@ -672,6 +708,8 @@ async function newWindow(route: RouteName, url?: string) {
   }
   flashIn(windowId, 'Opening a private window…');
   try {
+    // There may not have been a Tor before.
+    watching = true;
     // It starts Tor for the window by itself; it only has to know the proxies and their order.
     host!.send(plan());
     await host!.call('openWindow', { route, url, preferences: ctx!.preferences() });
@@ -746,9 +784,10 @@ chrome.webNavigation.onErrorOccurred.addListener(async ({ tabId, frameId, url, e
   const onion = isOnion(url);
   const from = asked.get(tabId) ?? url;
   if (heldForHttps(from)) return holdForHttps(tabId, from);
-  // Chromium tried https by itself, and goes on to the address as it was asked for.
-  if (from !== url && from.replace(/^http:/i, 'https:') === url) return;
   const blocked = /BLOCKED_BY_CLIENT/.test(error);
+  // Chromium tried https by itself, and goes on to the address as it was asked for, unless a rule stopped it.
+  const upgraded = from !== url && from.replace(/^http:/i, 'https:') === url;
+  if (upgraded && !(onion && blocked && !onionLifted)) return;
   // Stopped as a tab nobody knew yet.
   if (blocked && tabsGated() && !overruled && freshTabs.delete(tabId)) {
     await ruling.catch(() => undefined);
@@ -758,7 +797,7 @@ chrome.webNavigation.onErrorOccurred.addListener(async ({ tabId, frameId, url, e
   if (onion && onionLifted && blocked) return void (await chrome.tabs.update(tabId, { url: heldPage(url, 'onion') }).catch(() => undefined));
   if (!(onion || (shut() && blocked) || (isRelayed() && (NO_WAY.test(error) || (overruled && blocked))))) return;
   failed.add(tabId);
-  await chrome.tabs.update(tabId, { url: heldPage(url, stateFor(url).state === 'ready' ? 'failed' : undefined) }).catch(() => undefined);
+  await chrome.tabs.update(tabId, { url: heldPage(upgraded ? from : url, stateFor(url).state === 'ready' ? 'failed' : undefined) }).catch(() => undefined);
 });
 chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
   if (isOnion(url.replace(/^blob:/i, ''))) onionTabs.add(tabId);
@@ -852,13 +891,16 @@ if (!incognito) chrome.history.onVisited.addListener(({ url }) => void (url && (
 let known = false;
 
 async function begin() {
-  const started = startedWith((await chrome.proxy.settings.get({ incognito })).value);
+  const { value } = await chrome.proxy.settings.get({ incognito });
+  const started = startedWith(value);
   if (started) {
     own = { port: started.port ?? 0, way: 'Tor', tor: true, exit: 'tor', now: { state: 'starting' } };
     known = true;
     return claim();
   }
   settings = cleanConnection(((await chrome.storage.local.get(SETTINGS_KEY)) as Record<string, Partial<ConnectionSettings> | undefined>)[SETTINGS_KEY]);
+  macProxySeen = Number(((await chrome.storage.local.get(MAC_PROXY_KEY)) as Record<string, number | undefined>)[MAC_PROXY_KEY]) || 0;
+  noMacProxy = isOnionNowhere(value as ProxyConfig | undefined);
   known = true;
   if (incognito) {
     if (!shut()) for (const tabId of early) if (tabId >= 0) void chrome.tabs.reload(tabId).catch(() => undefined);

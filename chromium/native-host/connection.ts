@@ -12,6 +12,7 @@ import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import tls from 'node:tls';
 import { isOnionHost, needsRelay, routeName, ROUTES, routeState, secretName, type ConnectionPlan, type ConnectionStatus, type Hops, type RouteName, type SavedProxy, type WindowOptions } from '../shared/connection';
+import { watchMacProxy } from './macProxy';
 import { madeBy, startWindow, type PrivateWindow } from './privateWindow';
 import { Relay } from './relay';
 import { httpConnect, ProxyError, socksConnect, socksDoor, socksGreet, type Login, type Target } from './socks';
@@ -40,6 +41,7 @@ export interface ConnectionOptions {
   startWindow?: typeof startWindow;
   findTor?: () => string | undefined;
   findWireproxy?: () => string | undefined;
+  watchMacProxy?: typeof watchMacProxy;
   round?: number;
 }
 
@@ -70,6 +72,8 @@ export class Connection {
   /** The private windows that are open, by their session with the relay. */
   private windows = new Map<string, OpenWindow>();
   private nextWindow = 1;
+  private macProxy: boolean | null | undefined;
+  private unwatch: (() => void) | undefined;
   private rounds: ReturnType<typeof setInterval> | undefined;
 
   constructor(private options: ConnectionOptions) {
@@ -82,6 +86,7 @@ export class Connection {
       tor: this.tor.status,
       problems: { ...this.problems },
       windows: this.windows.size || undefined,
+      macProxy: this.macProxy,
     };
   }
 
@@ -124,9 +129,21 @@ export class Connection {
     }
 
     if (before?.torThrough !== plan.torThrough || (plan.torThrough && changed(plan.torThrough))) this.stopTor();
+    if (plan.watchMacProxy) await this.watch();
     await this.run();
     // Said right away rather than at the first page: a wrong password, a proxy that is off.
     if (this.relay) for (const id of used) if (!plan.proxies.find((p) => p.id === id)?.overTor) void this.greet(id);
+  }
+
+  /** Keeps an eye on macOS's own proxy. Not without a Tor, which every onion site needs: this program would stay open for nothing. */
+  private async watch() {
+    if (!this.unwatch && (this.options.findTor ?? findTor)()) {
+      this.unwatch = await (this.options.watchMacProxy ?? watchMacProxy)((set) => {
+        this.macProxy = set;
+        this.report();
+      });
+    }
+    this.macProxy ??= null;
   }
 
   /** Whether Tor has a use: normal windows', or a private one's, which goes on until it is closed. */
@@ -246,6 +263,7 @@ export class Connection {
   /** Resolves once its windows have closed, or haven't in a moment. */
   async stop() {
     clearInterval(this.rounds);
+    this.unwatch?.();
     for (const { window } of this.windows.values()) window?.close();
     this.plan = undefined;
     this.relay?.stop();
