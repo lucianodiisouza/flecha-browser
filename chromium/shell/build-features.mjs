@@ -10,6 +10,7 @@ export const featureEntries = {
   boostsPage: path.join(here, 'boostsPage.ts'),
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
+  typedFields: path.join(here, 'features/typedFields.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
 };
 

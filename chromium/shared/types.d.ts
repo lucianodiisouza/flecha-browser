@@ -15,6 +15,10 @@ export interface TabInfo {
   /** Pinned and favorite tabs remember where they started, like Arc. */
   homeUrl?: string;
   loading?: boolean;
+  /** Where its page was scrolled when it was put to sleep, to go back there once it loads again. */
+  scroll?: { url: string; x: number; y: number };
+  /** Back from a snooze, and not looked at since. */
+  returned?: boolean;
   lastActive: number;
   /** Back/forward entries (with scroll position) so a tab comes back as it was after a restart. */
   history?: { entries: Array<{ url: string; title: string; pageState?: string }>; index: number };
@@ -74,6 +78,13 @@ export interface ArchivedTab {
   url: string;
   title: string;
   closedAt: number;
+}
+
+/** A tab put away until `wakeAt`, when it comes back in its Space's Today list. */
+export interface SnoozedTab extends Pick<TabInfo, 'id' | 'url' | 'title' | 'favicon' | 'customTitle' | 'muted' | 'scroll'> {
+  /** Where it comes back; the active Space, if this one is gone by then. */
+  spaceId: string;
+  wakeAt: number;
 }
 
 /**
@@ -172,6 +183,7 @@ export interface BrowserState {
   favoritesPerSpace?: boolean;
   tabs: Record<string, TabInfo>;
   archive: ArchivedTab[];
+  snoozed?: SnoozedTab[];
   sidebarVisible: boolean;
   window?: WindowBounds;
   theme?: 'system' | 'light' | 'dark';
@@ -200,6 +212,10 @@ export interface BrowserState {
   autoPictureInPicture?: boolean;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
+  /** Tabs not looked at for this many hours free their memory until picked; 0 never. Default 3 (lib/tabSleep.ts). */
+  sleepAfterHours?: number;
+  /** Sites whose tabs never sleep by themselves, by host without `www.`. */
+  neverSleepSites?: string[];
   /** Remembered answers to site permission prompts, by origin then permission. */
   sitePermissions?: Record<string, Record<string, 'allow' | 'block'>>;
   searchEngine?: SearchEngineId;
@@ -248,6 +264,8 @@ export interface UiState extends BrowserState {
   localServers: LocalServer[];
   /** Console errors since each tab's last page load (only tabs that have some). */
   consoleErrors: Record<string, number>;
+  /** Tabs put to sleep: open, but their page is out of memory until they are picked. */
+  asleep: string[];
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
@@ -349,6 +367,8 @@ export interface SettingsView {
   /** The active Space's colour (the light one; the page darkens it in dark mode), for the sidebar. */
   tint: string;
   archiveAfterHours: number;
+  sleepAfterHours: number;
+  neverSleepSites: string[];
   peekPinnedLinks: boolean;
   peekShiftClick: boolean;
   monochromeIcons: boolean;
@@ -475,6 +495,11 @@ export interface SettingsApi {
   /** Reopens archived tabs (as Today tabs) or forgets them; `clear` forgets them all. Resolves with what's left. */
   editArchive(edit: { op: 'reopen' | 'remove'; closedAt: number; url: string } | { op: 'clear' }): Promise<ArchivedTab[]>;
   onArchive(cb: (archive: ArchivedTab[]) => void): void;
+  /** Snoozed tabs, the next one back first, in the Archive pane too. */
+  snoozed(): Promise<SnoozedTab[]>;
+  /** Opens a snoozed tab now, or cancels: it goes to the archive. Resolves with what's left. */
+  editSnoozed(edit: { op: 'open' | 'cancel'; id: string }): Promise<SnoozedTab[]>;
+  onSnoozed(cb: (snoozed: SnoozedTab[]) => void): void;
   /** Settings → Privacy: clears browsing data from the last `sinceHours` (0: all time), every Space included. */
   clearBrowsingData(request: { sinceHours: number; history: boolean; cookies: boolean; cache: boolean }): Promise<void>;
   /** Saves every Space, pinned tab and favorite to a file in Downloads. */
@@ -579,6 +604,8 @@ export interface FlechaApi {
   copyText(text: string, message?: string): void;
   renameTab(tabId: string, title: string): void;
   toggleMute(tabId: string): void;
+  /** Puts a tab away until `wakeAt`; without it, asks for a date and time. */
+  snoozeTab(tabId: string, wakeAt?: number): void;
   /** Screenshot of the active page, to the clipboard. */
   capturePage(): void;
   clearSiteData(origin: string): void;

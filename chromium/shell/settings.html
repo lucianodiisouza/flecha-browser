@@ -156,6 +156,25 @@
           </label>
           <label class="row">
             <div class="row-text">
+              <strong>Put idle tabs to sleep after</strong>
+              <small>Tabs you haven't looked at free their memory, and load again where you left them. Those that play, are in a call, hold unsent text or show a local server stay awake, as do sites that notify you from their page.</small>
+            </div>
+            <select id="sleepAfter" class="select">
+              <option value="1">1 hour</option>
+              <option value="3">3 hours</option>
+              <option value="12">12 hours</option>
+              <option value="0">Never</option>
+            </select>
+          </label>
+          <div class="row" id="neverSleepRow" hidden>
+            <div class="row-text">
+              <strong>Sites that never sleep</strong>
+              <small id="neverSleepSites"></small>
+            </div>
+            <button type="button" id="clearNeverSleep" class="button">Let Them Sleep</button>
+          </div>
+          <label class="row">
+            <div class="row-text">
               <strong>Favorites per Space</strong>
               <small>Each Space keeps favorites of its own, which open with the Space's cookies and logins. Turning it on copies your favorites into every Space; turning it off brings them back into one row, one per site, and the other copies go to the archive.</small>
             </div>
@@ -295,6 +314,12 @@
       </section>
 
       <section class="pane" data-pane="archive">
+        <div id="snoozed" hidden>
+          <h2 class="section-title">Snoozed</h2>
+          <p class="lead">Tabs put away until later, the next one back first. Click one to open it now; × cancels, and it goes to the archive.</p>
+          <div id="snoozedList" class="card archive-list"></div>
+          <h2 class="section-title">Archive</h2>
+        </div>
         <p class="lead">Tabs closed or tidied away from Today, newest first. Click one to open it again.</p>
         <div class="tm-toolbar">
           <label class="tm-search">

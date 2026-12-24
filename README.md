@@ -21,6 +21,8 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Folders from the sidebar (New Folder on the Pinned header, Move to Folder in the tab menu); folders drag, nest and have their own right-click menu. Folders and pinned tabs can take an emoji icon
 - Select several tabs with ⌘-click or ⇧-click: ⌘⇧C copies all their links, ⌥⌘C as a Markdown list
 - Today tabs archive themselves after 12 hours by default (1 day, 7 days, 30 days or never in Settings). Settings › Archive searches them, reopens one, forgets one or clears it
+- Snooze a tab (its right-click menu, or `snooze` in the command bar) until this evening, tomorrow morning, the weekend, next week or any date and time: it leaves the sidebar and comes back in its Space's Today list as you left it, marked, without taking you there. Settings › Archive lists the snoozed tabs
+- Tabs you haven't looked at for 3 hours go to sleep to free their memory (1, 3 or 12 hours, or never, in Settings › Tabs) and load again where you left them. One that plays, is in a call, holds unsent text, is on a local server or has DevTools or an agent attached stays awake. A tab's menu has Put to Sleep and Never Put This Site to Sleep
 - Closing a pinned tab or favourite only unloads it and sends it back to its pinned URL (double-click a favourite to do the same)
 - Per-site favicons, tab muting, duplicate, copy link, Markdown link or the selection as a quote, copy a screenshot or capture the full page, Reveal Tab in Sidebar
 - While a tab plays audio or video, a media card above the footer goes to it, pauses it or plays it

@@ -1,4 +1,4 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, SnoozedTab, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
@@ -186,6 +186,7 @@ export class Store {
     if (loc.zone !== 'today' || !loc.space) {
       if (tab.homeUrl) tab.url = tab.homeUrl;
       delete tab.history;
+      delete tab.scroll;
       for (const s of this.state.spaces) {
         if (s.activeTabId === tabId) s.activeTabId = undefined;
         for (const view of this.views) if (view.activeTabs[s.id] === tabId) view.activeTabs[s.id] = null;
@@ -194,16 +195,86 @@ export class Store {
       return 'unloaded';
     }
 
-    const space = loc.space;
+    this.archive(tab);
+    this.dropToday(loc.space, tabId);
+    this.changed();
+    return 'removed';
+  }
+
+  /** Takes a tab out of a Space's Today list, and out of the sidebar. */
+  private dropToday(space: Space, tabId: string) {
     const index = space.today.indexOf(tabId);
     space.today.splice(index, 1);
-    this.archive(tab);
     delete this.state.tabs[tabId];
     // The windows that showed it go on to the tab that took its place in Today.
     if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
     for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = this.nextInToday(view, space, index);
+  }
+
+  /**
+   * Puts a tab away until `wakeAt`: it leaves Today and comes back there. A pinned tab or a
+   * favorite keeps its place and unloads, as when closed; the page it was on comes back as a
+   * Today tab, with an id of its own. Returns nothing if there was no page to snooze.
+   */
+  snoozeTab(view: WindowView, tabId: string, wakeAt: number): SnoozedTab | undefined {
+    const tab = this.state.tabs[tabId];
+    const loc = this.locate(tabId);
+    if (!tab || !loc || tab.url === 'about:blank') return undefined;
+    const pinned = loc.zone !== 'today' || !loc.space;
+    const item: SnoozedTab = { id: pinned ? randomUUID() : tabId, url: tab.url, title: tab.title, spaceId: (loc.space ?? this.activeSpaceOf(view)).id, wakeAt };
+    if (tab.favicon) item.favicon = tab.favicon;
+    if (tab.muted) item.muted = true;
+    if (tab.scroll) item.scroll = tab.scroll;
+    // A pinned tab's own name is the pin's, not the page's.
+    if (tab.customTitle && !pinned) item.customTitle = tab.customTitle;
+    this.state.snoozed = [...(this.state.snoozed ?? []), item];
+    if (pinned) this.closeTab(tabId);
+    else this.dropToday(loc.space!, tabId);
     this.changed();
-    return 'removed';
+    return item;
+  }
+
+  /** Where a snoozed tab's page was scrolled, once the page has said. */
+  setSnoozedScroll(id: string, scroll: TabInfo['scroll']) {
+    if (!this.state.snoozed?.some((s) => s.id === id)) return;
+    this.state.snoozed = this.state.snoozed.map((s) => (s.id === id ? { ...s, scroll } : s));
+    this.changed();
+  }
+
+  /** Brings back the snoozed tabs that are due, marked so; no window goes to them. */
+  wakeSnoozed(now = Date.now()): TabInfo[] {
+    // Anything that isn't a time to come is due: better back early than never.
+    const due = (this.state.snoozed ?? []).filter((s) => !(s.wakeAt > now)).sort((a, b) => a.wakeAt - b.wakeAt);
+    const tabs = due.map((item) => Object.assign(this.unsnooze(item), { returned: true }));
+    if (tabs.length) this.changed();
+    return tabs;
+  }
+
+  /** Brings a snoozed tab back now, and shows it. */
+  openSnoozed(view: WindowView, id: string) {
+    const item = this.state.snoozed?.find((s) => s.id === id);
+    if (item) this.activate(view, this.unsnooze(item).id);
+  }
+
+  /** A snoozed tab won't come back: it goes to the archive, as a closed tab does. */
+  cancelSnoozed(id: string) {
+    const item = this.state.snoozed?.find((s) => s.id === id);
+    if (!item) return;
+    this.state.snoozed = this.state.snoozed!.filter((s) => s !== item);
+    this.archive(item);
+    this.changed();
+  }
+
+  /** At the top of Today in its Space, or in the active one if that is gone. */
+  private unsnooze(item: SnoozedTab): TabInfo {
+    this.state.snoozed = this.state.snoozed!.filter((s) => s !== item);
+    const { spaceId, wakeAt: _wakeAt, ...kept } = item;
+    const space = this.state.spaces.find((s) => s.id === spaceId) ?? this.frontSpace;
+    // Used just now, as far as the auto-archive goes: it wasn't there to be looked at.
+    const tab: TabInfo = { ...kept, lastActive: Date.now() };
+    this.state.tabs[tab.id] = tab;
+    space.today.unshift(tab.id);
+    return tab;
   }
 
   /** Moves a tab between favorites, pinned (optionally into a folder) and today, in `view`'s Space. */
@@ -567,7 +638,8 @@ export class Store {
     for (const space of this.state.spaces) {
       space.today = space.today.filter((id) => {
         const tab = this.state.tabs[id];
-        if (!tab || id === space.activeTabId || this.views.some((v) => v.activeTabs[space.id] === id) || tab.lastActive >= cutoff) return true;
+        // One back from a snooze waits until you've seen it.
+        if (!tab || tab.returned || id === space.activeTabId || this.views.some((v) => v.activeTabs[space.id] === id) || tab.lastActive >= cutoff) return true;
         this.archive(tab);
         delete this.state.tabs[id];
         removed.push(id);
@@ -823,6 +895,13 @@ export class Store {
     this.changed();
   }
 
+  /** When idle tabs go to sleep, in hours (0: never), and the sites that stay awake. */
+  setSleep(prefs: { afterHours?: number; neverSites?: string[] }) {
+    if (typeof prefs.afterHours === 'number') this.state.sleepAfterHours = Math.max(0, prefs.afterHours);
+    if (Array.isArray(prefs.neverSites)) this.state.neverSleepSites = [...new Set(prefs.neverSites.map(String))].sort();
+    this.changed();
+  }
+
   /** `keys`: an accelerator, null for none, or undefined to go back to the default. */
   setKeybinding(id: string, keys: string | null | undefined) {
     const all = (this.state.keybindings ??= {});
@@ -956,6 +1035,7 @@ export class Store {
       }
     }
     this.settleViews(actor);
+    for (const view of this.views) for (const id of this.visibleTabIds(view)) delete this.state.tabs[id]?.returned;
     this.scheduleSave();
     for (const fn of this.listeners) fn();
   }
@@ -1150,7 +1230,7 @@ export class Store {
     }
   }
 
-  private archive(tab: TabInfo | undefined) {
+  private archive(tab: Pick<TabInfo, 'url' | 'title'> | undefined) {
     if (!tab || tab.url === 'about:blank') return;
     this.state.archive.unshift({ url: tab.url, title: tab.title, closedAt: Date.now() });
     this.state.archive.length = Math.min(this.state.archive.length, ARCHIVE_LIMIT);
