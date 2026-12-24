@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ws://127.0.0.1:*; font-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'" />
+    <title>Phones</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="phones.css" />
+  </head>
+  <body data-view="list">
+    <main id="list">
+      <h1>Phones</h1>
+      <p class="lead">Android and iOS devices on this computer. Each one opens in this tab, and split view puts it beside a page.</p>
+      <p id="waiting" class="banner" hidden></p>
+      <p id="list-error" class="banner error" hidden></p>
+      <section id="android">
+        <h2>Android</h2>
+        <ul class="phones"></ul>
+        <div class="missing"></div>
+        <p class="hint">A phone plugged in by USB shows up once USB debugging is on, in its developer options. Google Play is only on the virtual devices whose system image has it.</p>
+      </section>
+      <section id="ios" hidden>
+        <h2>iOS</h2>
+        <ul class="phones"></ul>
+        <div class="missing"></div>
+        <p class="hint">A simulator runs the apps you build for it in Xcode. Apps from the App Store don’t run in it.</p>
+      </section>
+    </main>
+
+    <div id="phone">
+      <header>
+        <button id="all" class="tool" title="All phones" aria-label="All phones"><i data-icon="arrowLeft"></i></button>
+        <span class="title"><strong id="name"></strong> <span id="system"></span></span>
+        <div id="tools">
+          <button class="tool android" data-button="back" title="Back" aria-label="Back"><i data-icon="back"></i></button>
+          <button class="tool" data-button="home" title="Home" aria-label="Home"><i data-icon="home"></i></button>
+          <button class="tool android" data-button="recents" title="Recent apps" aria-label="Recent apps"><i data-icon="recents"></i></button>
+          <button class="tool" data-button="lock" title="Lock" aria-label="Lock"><i data-icon="lock"></i></button>
+          <span class="gap"></span>
+          <button id="rotate" class="tool" title="Rotate" aria-label="Rotate"><i data-icon="rotate"></i></button>
+          <button id="screenshot" class="tool" title="Save a screenshot" aria-label="Save a screenshot"><i data-icon="camera"></i></button>
+          <button id="sound" class="tool android" title="Sound" aria-label="Sound" aria-pressed="true"></button>
+          <span class="gap"></span>
+          <button id="visit" class="tool" title="Open the page beside" aria-label="Open the page beside"><i data-icon="globe"></i></button>
+          <button id="apps" class="tool" title="Apps" aria-label="Apps" aria-expanded="false"><i data-icon="apps"></i></button>
+          <button id="stop" class="tool" title="Stop" aria-label="Stop" hidden><i data-icon="power"></i></button>
+        </div>
+      </header>
+      <div id="stage">
+        <canvas id="screen" width="1" height="1" hidden></canvas>
+        <!-- Takes the keyboard for the phone: a field, so that accents and input methods work. -->
+        <textarea id="keys" aria-label="Keyboard of the phone" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div id="state">
+          <p id="state-text"></p>
+          <button id="state-button" class="button primary" hidden></button>
+        </div>
+        <div id="drop" hidden>Drop the app to install it</div>
+      </div>
+      <p id="note" role="status" hidden></p>
+      <aside id="apps-panel" hidden>
+        <input id="apps-search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" spellcheck="false" />
+        <ul id="apps-list"></ul>
+        <button id="install" class="button">Install an App…</button>
+        <input id="install-file" type="file" hidden />
+      </aside>
+    </div>
+    <script type="module" src="phonesPage.js"></script>
+  </body>
+</html>

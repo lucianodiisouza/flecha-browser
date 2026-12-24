@@ -4,8 +4,8 @@
  *
  * The host reads files and serves MCP on 127.0.0.1; this side adds imports to the Store and
  * runs agents' tool calls on real tabs with chrome.tabs and chrome.debugger. The port to the
- * host opens on first use and stays open while the agent bridge is on (which also keeps the
- * background awake); otherwise it closes after a minute of quiet.
+ * host opens on first use and stays open while the agent bridge is on or a phone is in use (which
+ * also keeps the background awake); otherwise it closes after a minute of quiet.
  *
  * A release app registers the host it carries on every launch (patch 0054); a dev build
  * needs chromium/scripts/install-native-host.sh.
@@ -62,6 +62,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
   let hostError: string | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = RETRY_FIRST;
+  /** A phone is open, or was started by Flecha: the host stays for it. */
+  let phonesBusy = false;
 
   /** Tells the sidebar and an open Settings page that the host or bridge changed. */
   function changed() {
@@ -85,6 +87,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const reason = chrome.runtime.lastError?.message ?? 'The helper stopped';
       if (port === p) port = undefined;
       endpoint = undefined;
+      phonesBusy = false;
       for (const call of calls.values()) call.reject(new Error(reason));
       calls.clear();
       chunks.clear();
@@ -104,11 +107,11 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return p;
   }
 
-  /** Closes the port after a quiet minute, unless the agent bridge needs it. */
+  /** Closes the port after a quiet minute, unless the agent bridge or a phone needs it. */
   function touch() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!store.state.agent?.enabled && !calls.size) {
+      if (!store.state.agent?.enabled && !phonesBusy && !calls.size) {
         port?.disconnect();
         port = undefined;
       }
@@ -155,6 +158,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
       hostError = message.error ? `The agent bridge couldn’t start: ${message.error}` : undefined;
       if (message.error) console.error('Flecha shell: agent bridge failed:', message.error);
       changed();
+    } else if (message.type === 'phones') {
+      phonesBusy = message.busy;
     } else if (message.type === 'tool') {
       void runTool(message.name as AgentToolName, message.args ?? {}).then((result) => {
         try {
@@ -617,6 +622,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
   }
 
   return {
+    /** Asks the host for something, for the features that have a file of their own (phones.ts). */
+    call,
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */

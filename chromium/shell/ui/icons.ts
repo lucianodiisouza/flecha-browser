@@ -53,6 +53,12 @@ export const ICONS = {
   star: 'M8 2.2l1.75 3.6 3.95.55-2.85 2.8.7 3.95L8 11.2l-3.55 1.9.7-3.95-2.85-2.8 3.95-.55z',
   pencil: 'M10.2 3.3a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2L6 12.5l-3 .5.5-3zM9 4.5l2.5 2.5',
   folderPlus: 'M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5zM8 7v4M6 9h4',
+  back: 'M11 3.5v9L4 8z',
+  home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5',
+  recents: 'M3 4.5h7v8.5H3zM5.5 2h7.5v8.5',
+  rotate: 'M2.5 7h7v6.5h-7zM7 3h2.5a3 3 0 0 1 3 3v2M10.8 6.5l1.7 1.7 1.7-1.7',
+  apps: 'M3 3h3.5v3.5H3zM9.5 3H13v3.5H9.5zM3 9.5h3.5V13H3zM9.5 9.5H13V13H9.5z',
+  power: 'M8 2v5.5M5 3.9a5 5 0 1 0 6 0',
 } as const;
 
 export type IconName = keyof typeof ICONS;

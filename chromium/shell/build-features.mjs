@@ -8,11 +8,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const featureEntries = {
   boostsPage: path.join(here, 'boostsPage.ts'),
+  phonesPage: path.join(here, 'phonesPage.ts'),
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
 };
 
 export function copyFeatureStatic(out) {
-  for (const f of ['boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  for (const f of ['boosts.html', 'boosts.css', 'phones.html', 'phones.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
 }
