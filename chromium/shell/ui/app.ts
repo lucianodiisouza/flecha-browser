@@ -483,7 +483,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
   const row = h(
     'button',
     {
-      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${state?.asleep.includes(tab.id) ? ' asleep' : ''}${
+      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${state?.asleep.includes(tab.id) && !tab.returned ? ' asleep' : ''}${
         state?.agent?.busy && state.agent.tabId === tab.id ? ' agent-driving' : ''
       }`,
     },

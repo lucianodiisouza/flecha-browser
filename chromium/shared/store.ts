@@ -214,23 +214,31 @@ export class Store {
   /**
    * Puts a tab away until `wakeAt`: it leaves Today and comes back there. A pinned tab or a
    * favorite keeps its place and unloads, as when closed; the page it was on comes back as a
-   * Today tab. Returns whether there was a page to snooze.
+   * Today tab, with an id of its own. Returns nothing if there was no page to snooze.
    */
-  snoozeTab(view: WindowView, tabId: string, wakeAt: number): boolean {
+  snoozeTab(view: WindowView, tabId: string, wakeAt: number): SnoozedTab | undefined {
     const tab = this.state.tabs[tabId];
     const loc = this.locate(tabId);
-    if (!tab || !loc || tab.url === 'about:blank') return false;
+    if (!tab || !loc || tab.url === 'about:blank') return undefined;
     const pinned = loc.zone !== 'today' || !loc.space;
-    const item: SnoozedTab = { id: randomUUID(), url: tab.url, title: tab.title, spaceId: (loc.space ?? this.activeSpaceOf(view)).id, wakeAt };
+    const item: SnoozedTab = { id: pinned ? randomUUID() : tabId, url: tab.url, title: tab.title, spaceId: (loc.space ?? this.activeSpaceOf(view)).id, wakeAt };
     if (tab.favicon) item.favicon = tab.favicon;
     if (tab.muted) item.muted = true;
+    if (tab.scroll) item.scroll = tab.scroll;
     // A pinned tab's own name is the pin's, not the page's.
     if (tab.customTitle && !pinned) item.customTitle = tab.customTitle;
     this.state.snoozed = [...(this.state.snoozed ?? []), item];
     if (pinned) this.closeTab(tabId);
     else this.dropToday(loc.space!, tabId);
     this.changed();
-    return true;
+    return item;
+  }
+
+  /** Where a snoozed tab's page was scrolled, once the page has said. */
+  setSnoozedScroll(id: string, scroll: TabInfo['scroll']) {
+    if (!this.state.snoozed?.some((s) => s.id === id)) return;
+    this.state.snoozed = this.state.snoozed.map((s) => (s.id === id ? { ...s, scroll } : s));
+    this.changed();
   }
 
   /** Brings back the snoozed tabs that are due, marked so; no window goes to them. */

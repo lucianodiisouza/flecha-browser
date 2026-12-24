@@ -81,7 +81,7 @@ export interface ArchivedTab {
 }
 
 /** A tab put away until `wakeAt`, when it comes back in its Space's Today list. */
-export interface SnoozedTab extends Pick<TabInfo, 'id' | 'url' | 'title' | 'favicon' | 'customTitle' | 'muted'> {
+export interface SnoozedTab extends Pick<TabInfo, 'id' | 'url' | 'title' | 'favicon' | 'customTitle' | 'muted' | 'scroll'> {
   /** Where it comes back; the active Space, if this one is gone by then. */
   spaceId: string;
   wakeAt: number;

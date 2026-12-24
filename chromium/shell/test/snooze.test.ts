@@ -98,7 +98,7 @@ test('a snoozed tab leaves Today without being archived, and the window goes on 
   const tab = store.addTab(view, 'https://b.test/').id;
   store.updateTab(tab, { title: 'B', customTitle: 'Read me' });
   const at = Date.now() + HOUR;
-  assert.equal(store.snoozeTab(view, tab, at), true);
+  store.snoozeTab(view, tab, at);
   const space = store.activeSpaceOf(view);
   assert.deepEqual(space.today, [other]);
   assert.equal(store.state.tabs[tab], undefined);
@@ -198,7 +198,7 @@ test('a snoozed tab can be opened early, or cancelled into the archive; a blank 
   assert.deepEqual(store.state.archive.map((t) => t.url), ['https://b.test/']);
   assert.equal(nextWake(store.state.snoozed), undefined);
   const blank = store.addTab(view, 'about:blank').id;
-  assert.equal(store.snoozeTab(view, blank, Date.now() + HOUR), false);
+  assert.equal(store.snoozeTab(view, blank, Date.now() + HOUR), undefined);
 });
 
 test('snoozing half of a split ends the split', () => {
@@ -209,4 +209,19 @@ test('snoozing half of a split ends the split', () => {
   const space = store.activeSpaceOf(view);
   assert.equal(space.split, undefined);
   assert.equal(store.activeTabOf(view)?.id, b);
+});
+
+test('a Today tab keeps its id, for its page to be found again, and goes back to where it was scrolled', () => {
+  const { store, view } = fresh();
+  const space = store.activeSpaceOf(view);
+  const tab = store.addTab(view, 'https://a.test/').id;
+  const pin = store.createTab('https://pin.test/', 'Pin', { zone: 'pinned', spaceId: space.id })!;
+  assert.equal(store.snoozeTab(view, tab, Date.now() + HOUR)?.id, tab);
+  // A pinned tab goes on under its own id, so its page needs another.
+  assert.notEqual(store.snoozeTab(view, pin.id, Date.now() + HOUR)?.id, pin.id);
+  const scroll = { url: 'https://a.test/', x: 0, y: 900 };
+  store.setSnoozedScroll(tab, scroll);
+  store.setSnoozedScroll('gone', scroll);
+  store.wakeSnoozed(Date.now() + HOUR);
+  assert.deepEqual(store.state.tabs[tab].scroll, scroll);
 });

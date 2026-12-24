@@ -115,6 +115,13 @@ export async function pageUse(chromeId: number, url: string): Promise<(PageUse &
   };
 }
 
+/** Where a page is scrolled, if it answers and isn't at its top. */
+export async function pageScroll(chromeId: number): Promise<TabInfo['scroll']> {
+  const func = () => ({ url: location.href, x: scrollX, y: scrollY });
+  const scroll = (await answer(chrome.scripting.executeScript({ target: { tabId: chromeId }, func, injectImmediately: true })))?.[0]?.result;
+  return scroll && (scroll.x || scroll.y) ? scroll : undefined;
+}
+
 /** Runs in the page: scrolls it as soon as it is long enough, unless Chromium, the page or you moved it first. */
 function scrollInPage(x: number, y: number) {
   let at = 0;

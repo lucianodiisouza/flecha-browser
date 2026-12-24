@@ -39,7 +39,7 @@ import { nextZoom } from './lib/zoom';
 import { momentLabel, nextWake, snoozeChoices } from './lib/snooze';
 import { SLEEP_AFTER_HOURS, pageAwake, siteOf, tabAwake, type AwakeReason } from './lib/tabSleep';
 import { isDevUrl } from './lib/consoleBadge';
-import { pageUse, scrollPage } from './tabSleep';
+import { pageScroll, pageUse, scrollPage } from './tabSleep';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 
@@ -417,7 +417,9 @@ async function start() {
   const restored = (await chrome.storage.session.get(sessionKey(LIVE_KEY)))[sessionKey(LIVE_KEY)] as Record<string, number> | undefined;
   const chromeTabs = await chrome.tabs.query({});
   const existing = new Set(chromeTabs.map((t) => t.id));
-  for (const [id, chromeId] of Object.entries(restored ?? {})) if (existing.has(chromeId) && store.state.tabs[id]) live.set(id, chromeId);
+  /** A snoozed tab may still have its Chromium tab, asleep and out of sight (putAway). */
+  const isSnoozed = (id: string | undefined) => id !== undefined && !!store.state.snoozed?.some((s) => s.id === id);
+  for (const [id, chromeId] of Object.entries(restored ?? {})) if (existing.has(chromeId) && (store.state.tabs[id] || isSnoozed(id))) live.set(id, chromeId);
   if (!restored) store.archiveStale();
   // Those that came due while Flecha was closed.
   if (!incognito) store.wakeSnoozed();
@@ -722,7 +724,7 @@ async function start() {
   async function keepOpen(win: Win, leaving: number[]) {
     if (win.id < 0 || win.placeholder !== undefined) return;
     const tabs = await chrome.tabs.query({ windowId: win.id });
-    if (!tabs.length || tabs.some((t) => !leaving.includes(t.id!))) return;
+    if (!tabs.length || tabs.some((t) => !leaving.includes(t.id!) && !isSnoozed(flechaIdFor(t.id!)))) return;
     creating++;
     try {
       win.placeholder = (await chrome.tabs.create({ windowId: win.id, active: true })).id;
@@ -760,7 +762,7 @@ async function start() {
     syncing = syncing
       .then(async () => {
         await partitionsKnown;
-        await unload([...live.keys()].filter((id) => !store.state.tabs[id]));
+        await unload([...live.keys()].filter((id) => !store.state.tabs[id] && !isSnoozed(id)));
         // Pages reopen in their Space's partition (separate cookies and logins).
         await reopenInPartition(inWrongPartition());
         // The window in front comes last: by then the windows it takes a tab from show another.
@@ -836,13 +838,14 @@ async function start() {
 
   /**
    * A window whose view has no tab keeps showing what Chromium has active in it, unless that
-   * is a tab another window shows now: then the empty state covers it, on a placeholder.
+   * is a tab another window shows now, or a snoozed one: then the empty state covers it, on a
+   * placeholder.
    */
   async function cover(win: Win) {
     if (win.id < 0) return;
     const [shown] = await chrome.tabs.query({ windowId: win.id, active: true });
     const id = shown?.id !== undefined ? flechaIdFor(shown.id) : undefined;
-    if (!id || !store.shownElsewhere(id, win.view)) return;
+    if (!id || !(store.shownElsewhere(id, win.view) || isSnoozed(id))) return;
     const have = win.placeholder !== undefined ? await chrome.tabs.update(win.placeholder, { active: true }).catch(() => undefined) : undefined;
     if (have) return;
     creating++;
@@ -1189,7 +1192,7 @@ async function start() {
     if (!id) return;
     noteAsleep(chromeId, tab.discarded);
     // Its page is back, so it says again which partition it is in.
-    if (info.status === 'complete' && waking.delete(chromeId)) void checkOpenedTab(id, chromeId);
+    if (info.status === 'complete' && waking.delete(chromeId)) void (isSnoozed(id) ? putAway(id) : checkOpenedTab(id, chromeId));
     const patch: Parameters<Store['updateTab']>[1] = {};
     // Chromium's new tab page is Flecha's empty state: the tab is still a blank one.
     if (info.url) patch.url = isStartPage({ url: info.url } as chrome.tabs.Tab) ? 'about:blank' : info.url;
@@ -1228,6 +1231,11 @@ async function start() {
     if (!win || !tab?.active || tab.windowId !== windowId) return;
     const id = flechaIdFor(tabId);
     if (!id || store.activeTabOf(win.view)?.id === id) return;
+    // A snoozed tab was next in Chromium's own order: it goes back out of sight.
+    if (isSnoozed(id)) {
+      sync();
+      return putAway(id);
+    }
     // Another window's tab, on its way there: this window gets its own back.
     if (store.shownElsewhere(id, win.view)) return sync();
     store.activate(win.view, id);
@@ -1488,9 +1496,39 @@ async function start() {
     const space = store.activeSpaceOf(win.view);
     // The phone mirror beside it has no life of its own.
     if (space.splitMode === 'responsive' && space.split?.includes(tabId)) exitSplit(win);
-    if (!store.snoozeTab(win.view, tabId, wakeAt)) return;
-    void unload([tabId]);
+    const item = store.snoozeTab(win.view, tabId, wakeAt);
+    if (!item) return;
+    const chromeId = live.get(tabId);
+    if (chromeId !== undefined && item.id !== tabId) {
+      // A pinned tab's page goes with the snoozed tab: the pin opens its own again.
+      live.delete(tabId);
+      live.set(item.id, chromeId);
+      const partition = livePartition.get(tabId);
+      livePartition.delete(tabId);
+      if (partition !== undefined) livePartition.set(item.id, partition);
+      rememberLive();
+    }
+    void putAway(item.id);
     flash(win, `Snoozed until ${momentLabel(wakeAt)}`);
+  }
+
+  /**
+   * A snoozed tab keeps its Chromium tab, asleep: it costs next to nothing, shows nowhere, and
+   * has what closing it would lose, Back history first. It goes with its window or the session;
+   * the address and where the page was scrolled are kept for then.
+   */
+  async function putAway(id: string) {
+    const chromeId = live.get(id);
+    if (chromeId === undefined || asleep.has(chromeId)) return;
+    if (!store.state.snoozed?.find((s) => s.id === id)?.scroll) {
+      const scroll = await pageScroll(chromeId);
+      if (scroll) store.setSnoozedScroll(id, scroll);
+    }
+    // The window that showed it shows something else by then; a popup doesn't, and closes.
+    await settled();
+    await discard(id, async () => isSnoozed(id) && !(await chrome.tabs.get(live.get(id)!).catch(() => undefined))?.active);
+    // Not asleep: it closes, and opens again from its address.
+    if (isSnoozed(id) && !asleep.has(live.get(id) ?? -1)) await unload([id]);
   }
 
   function wakeSnoozed() {
