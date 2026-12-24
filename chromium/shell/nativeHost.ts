@@ -619,6 +619,12 @@ export function registerNativeHost(ctx: NativeHostContext) {
   return {
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
+    /** What torrents.ts needs of this computer. */
+    torrents: {
+      read: (path: string) => call('readTorrentFile', path),
+      open: (magnetOrFile: string) => call('openTorrent', magnetOrFile),
+      isOpen: (app: string) => call('isAppOpen', app),
+    },
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */
     agentActivity(): UiState['agent'] {
       return (

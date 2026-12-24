@@ -76,6 +76,14 @@ process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)))
 
 // ---- what the shell asks for --------------------------------------------------
 
+/** Far above any real .torrent file. */
+const MAX_TORRENT_FILE = 20 * 1024 * 1024;
+/** The path of a .torrent file, and of nothing else on the disk. */
+function torrentFile(file: unknown) {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.torrent$/i.test(file)) throw new Error('Not a .torrent file');
+  return file;
+}
+
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
   readBrowser: (id: string, cookiesOnly?: boolean) => readBrowser(String(id), !!cookiesOnly),
@@ -86,6 +94,24 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (page.protocol !== 'https:' && page.protocol !== 'http:') return reject(new Error('Only web pages open in Safari'));
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
+    }),
+  readTorrentFile: (file: string) => {
+    const torrent = torrentFile(file);
+    if (fs.statSync(torrent).size > MAX_TORRENT_FILE) throw new Error('Too big for a .torrent file');
+    return fs.readFileSync(torrent).toString('base64');
+  },
+  openTorrent: (magnetOrFile: string) =>
+    new Promise<void>((resolve, reject) => {
+      const target = /^magnet:\?\S+$/i.test(String(magnetOrFile)) ? String(magnetOrFile) : torrentFile(magnetOrFile);
+      if (process.platform !== 'darwin') return reject(new Error('Only on macOS'));
+      execFile('open', [target], (err) => (err ? reject(err) : resolve()));
+    }),
+  isAppOpen: (app: string) =>
+    new Promise<boolean>((resolve, reject) => {
+      const name = ({ qbittorrent: 'qbittorrent', transmission: '^transmission' } as Record<string, string>)[String(app)];
+      if (!name || process.platform === 'win32') return reject(new Error('Can’t tell'));
+      // pgrep ends with 1 when nothing matches, and higher when it couldn't look.
+      execFile('pgrep', ['-i', name], (err) => (!err ? resolve(true) : err.code === 1 ? resolve(false) : reject(err)));
     }),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');

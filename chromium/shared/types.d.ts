@@ -128,6 +128,20 @@ export interface DownloadInfo {
   startedAt: number;
 }
 
+/** Settings › Downloads, Torrents: the app magnet links and .torrent files go to. */
+export interface TorrentSettings {
+  /** `system`: whatever macOS opens magnet links with, which says nothing back. */
+  app: 'qbittorrent' | 'transmission' | 'system';
+  /** The Web UI's address, or the RPC's; the login below goes nowhere else. */
+  address: string;
+  username: string;
+  password: string;
+  /** The app refused this login: it isn't tried again until it changes, or Test is pressed. */
+  refused?: boolean;
+  /** The torrents added from Flecha, newest first, by the hashes each may go by. */
+  added?: Array<{ hashes: string[]; name: string; done?: boolean }>;
+}
+
 export interface EnvironmentTarget {
   label: string;
   origin: string;
@@ -206,6 +220,8 @@ export interface BrowserState {
   /** Where downloads go; the system Downloads folder when unset. */
   downloadsFolder?: string;
   askWhereToSave?: boolean;
+  /** Off unless an app is chosen. Its password stays in the background and out of exported files. */
+  torrents?: TorrentSettings;
   environments?: Environment[];
   /** Host patterns (`*.local`) whose tabs get no console error badge in the sidebar. */
   consoleBadgeHiddenHosts?: string[];
