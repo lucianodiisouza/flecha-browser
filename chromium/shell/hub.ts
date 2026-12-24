@@ -146,6 +146,8 @@ export function onConnect(fn: (page: Page) => void) {
 export function listen(ready: Promise<unknown>) {
   chrome.runtime.onConnect.addListener(async (port) => {
     if (port.name !== 'flecha') return;
+    // Flecha's own pages, not a content script: those run in web pages, which mustn't get at a phone.
+    if (port.sender?.origin !== undefined && port.sender.origin !== location.origin) return port.disconnect();
     // Buffer what arrives while the background is still loading.
     const early: Message[] = [];
     const buffer = (m: Message) => void early.push(m);

@@ -19,6 +19,7 @@ import type { MenuEntry } from './settingsUi';
 import { spaceMenuLabel } from './ui/spaceIcons';
 import { openSettings, registerSettings } from './settingsHandlers';
 import { registerNativeHost } from './nativeHost';
+import { registerPhones } from './phones';
 import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
@@ -1751,6 +1752,7 @@ async function start() {
       },
     },
   });
+  registerPhones({ host: nativeHost?.call, open: (address) => openTab(address) });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.

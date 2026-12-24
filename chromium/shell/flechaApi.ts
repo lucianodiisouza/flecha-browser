@@ -191,6 +191,8 @@ const api: FlechaApi = {
   showConsole: cmd('showConsole'),
   editBoost: cmd('editBoost'),
   openBoostsFolder: cmd('openBoostsFolder'),
+  openPhones: cmd('openPhones'),
+  openOnPhone: cmd('openOnPhone'),
   splitWith: cmd('splitWith'),
   swapSplit: cmd('swapSplit'),
   toggleStayOnTop: cmd('toggleStayOnTop'),

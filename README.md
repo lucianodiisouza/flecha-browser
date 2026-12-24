@@ -67,6 +67,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 **For developers**
 - Console error badge: local tabs show how many console errors they have; clicking it opens the Console
 - Responsive view (⌥⌘M): the page as a phone (393px, touch, mobile user agent) next to desktop
+- Phones in a tab: an Android emulator, an Android phone plugged in by USB or an iOS simulator, seen and used from Flecha (the command bar's Open a Phone…). Touch, scroll, type and paste, turn it, take a screenshot, install an app by dropping it, and send it the page beside it, localhost included. It uses the Android SDK and Xcode already on the computer, and nothing leaves it (needs the native host)
 - Running locally: dev servers listening on this Mac show up in the sidebar, named after their project folder. The section collapses, × hides a port, and Settings › Tabs turns it off
 - Environments: group a project's origins (local, staging, production) in Settings; ⌥⌘E moves the page to the next one with the same path, and the address bar shows a LOCAL, STAGING or PROD badge
 - Chromium's DevTools (⌥⌘I), View source (⌥⌘U), zoom and Find in page

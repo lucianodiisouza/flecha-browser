@@ -93,6 +93,7 @@ else
   (cd "$here/.." && "$node" chromium/native-host/build.mjs)
   mkdir -p "$host_dir"
   cp "$here/native-host/dist/flecha-host.cjs" "$host_dir/flecha-host.cjs"
+  if [ -z "$windows" ]; then cp -R "$here/native-host/dist/simulator" "$host_dir/"; fi
   if [ -n "$windows" ]; then
     launcher="$host_dir/flecha-host.cmd"
     # A % in a batch file is doubled to be itself. chcp: the paths here are written as UTF-8.

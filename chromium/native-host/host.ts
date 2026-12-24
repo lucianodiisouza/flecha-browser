@@ -7,6 +7,7 @@
  * - The Electron spike's own saved state, for "import from Flecha".
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
+ * - Phones in a tab (phones.ts): Android and iOS devices, listed, started, shown and driven.
  *
  * Chromium starts it when the shell calls chrome.runtime.connectNative and stops it (closes
  * stdin) when the port closes. stdout carries only messages; logs go to stderr.
@@ -17,6 +18,7 @@ import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
+import { Phones } from './phones';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -27,6 +29,11 @@ const CHUNK = 128 * 1024;
 const TOOL_TIMEOUT = 60_000;
 
 const log = (...args: unknown[]) => console.error('[flecha-host]', ...args);
+
+// A phone pulled out in the middle of something mustn't take the agent bridge with it.
+process.on('unhandledRejection', (err) => log('unhandled', err));
+// Flecha is gone: stdin ends too, and what it started still has to be stopped.
+process.stdout.on('error', () => undefined);
 
 // Chromium passes the caller's origin first; only the shell may use the host.
 const caller = process.argv.find((a) => a.startsWith('chrome-extension://'));
@@ -72,9 +79,11 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)));
+process.stdin.on('end', () => void Promise.allSettled([bridge.stop(), phones.quit()]).then(() => process.exit(0)));
 
 // ---- what the shell asks for --------------------------------------------------
+
+const phones = new Phones(SHELL_ORIGIN.slice(0, -1), (busy) => send({ type: 'phones', busy }));
 
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
@@ -95,6 +104,11 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  phones: () => phones.list(),
+  startPhone: (id: string) => phones.start(String(id)),
+  stopPhone: (id: string) => phones.stop(String(id)),
+  fetchScrcpy: () => phones.fetchScrcpy(),
+  phoneTicket: (id: string) => phones.ticket(String(id)),
 };
 
 async function receive(message: ToHost) {

@@ -17,12 +17,22 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** The phones this computer has, and what is missing to use them (phones.ts). */
+  phones(): import('../shared/phones').PhonesView;
+  startPhone(id: string): void;
+  stopPhone(id: string): void;
+  /** Fetches scrcpy's server from GitHub, after a click that says so. */
+  fetchScrcpy(): void;
+  /** Where the Phones page connects to see and drive one phone, and the ticket that lets it in once. */
+  phoneTicket(id: string): { port: number; ticket: string };
 }
 
 export type ToShell =
   | { type: 'reply'; id: number; value?: unknown; error?: string }
   /** The agent bridge started (with its address), stopped, or failed. */
   | { type: 'agent'; endpoint?: string; error?: string }
+  /** A phone is open, or runs because of Flecha: the host has to stay. */
+  | { type: 'phones'; busy: boolean }
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */
   | { type: 'tool'; id: number; name: string; args: Record<string, unknown> }
   /** One part of a message too big to send at once; the parts, joined, are its JSON. */

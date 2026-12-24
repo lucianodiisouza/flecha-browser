@@ -592,6 +592,10 @@ export interface FlechaApi {
   showConsole(tabId: string): void;
   editBoost(kind: 'script' | 'styles'): void;
   openBoostsFolder(): void;
+  /** The Phones page: this computer's Android and iOS devices. */
+  openPhones(): void;
+  /** The page in front, on the phone that is open; with none open, on the one picked next. */
+  openOnPhone(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */
   swapSplit(): void;

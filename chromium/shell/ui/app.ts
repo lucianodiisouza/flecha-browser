@@ -1314,6 +1314,8 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     icon: 'import',
     run: () => api.importMenu(),
   },
+  { label: 'Open a Phone…', keywords: 'phones android ios iphone emulator simulator mobile device app', icon: 'phone', run: () => api.openPhones() },
+  { label: 'Open This Page on the Phone', keywords: 'phones android ios iphone emulator simulator mobile send', icon: 'phone', run: () => api.openOnPhone() },
   { label: 'Open Boosts', keywords: 'boosts folder scripts css', icon: 'zap', run: () => api.openBoostsFolder() },
   { label: 'Reveal Tab in Sidebar', keywords: 'reveal find show tab sidebar where', icon: 'sidebar', run: () => api.revealTab() },
   {
