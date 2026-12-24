@@ -592,6 +592,8 @@ export interface FlechaApi {
   showConsole(tabId: string): void;
   editBoost(kind: 'script' | 'styles'): void;
   openBoostsFolder(): void;
+  /** The Watch page: films and series from the add-ons somebody added. */
+  openWatch(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */
   swapSplit(): void;

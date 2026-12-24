@@ -19,6 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { openShellPage } from './features/shellPage';
 
 export interface FeaturesContext {
   store: Store;
@@ -97,6 +98,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       await boosts.remove(String(name));
       boostsChanged();
     },
+
+    openWatch: () => openShellPage('watch.html'),
 
     // ⌥⌘E: the same page on the project's next environment.
     nextEnvironment: () => {

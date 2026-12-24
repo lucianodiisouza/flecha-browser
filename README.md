@@ -64,6 +64,9 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 **Boosts**
 - Per-site TypeScript and CSS (`github.com.ts`, `github.com.css`, `all.css`), kept in Flecha and edited on the Boosts page. CSS applies live; scripts reload the page. ⌥⌘B edits the current site's boost
 
+**Watch**
+- A page for movies and series (`watch` in the command bar), fed by the add-ons you add by address, in [Stremio's open add-on format](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/protocol.md): catalogs, search, episodes, subtitles, and where you left off, kept in your profile. Flecha comes with no add-on and nothing to watch. It plays what Chromium plays (MP4, WebM, MKV, HLS) and hands the rest to your own player
+
 **For developers**
 - Console error badge: local tabs show how many console errors they have; clicking it opens the Console
 - Responsive view (⌥⌘M): the page as a phone (393px, touch, mobile user agent) next to desktop
