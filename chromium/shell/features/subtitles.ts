@@ -343,9 +343,10 @@ export function registerSubtitles(ctx: SubtitlesContext) {
       of.page?.postMessage({ op: 'heard', epoch, piece, final, at, length, words } satisfies ToPage);
       if (say.language !== of.view.language) show(of, { language: say.language });
     } else if (say.op === 'read') {
+      // The page says how many it keeps, but 'done' may be here before that: a short video is one piece.
       if (of.page) of.page.postMessage({ op: 'read', words: say.words, language: say.language } satisfies ToPage);
       else of.words.push(...say.words);
-      show(of, { progress: say.duration ? Math.min(1, say.at / say.duration) : undefined, language: say.language, words: of.page ? of.view.words : of.words.length });
+      show(of, { progress: say.duration ? Math.min(1, say.at / say.duration) : undefined, language: say.language, words: of.page ? of.view.words || say.words.length : of.words.length });
     } else if (say.op === 'next') (of.offscreen ?? of.page)?.postMessage({ op: 'next' });
     else if (say.op === 'done') {
       quiet(of);
