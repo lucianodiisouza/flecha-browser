@@ -408,6 +408,23 @@
             <button id="newAgentToken" class="button" aria-label="New Token">New Token</button>
           </div>
         </div>
+        <div class="card" data-agent-only>
+          <div class="row">
+            <div class="row-text">
+              <strong>Searches by agents</strong>
+              <small id="agentSearchHint" role="status"></small>
+            </div>
+            <select id="agentSearch" class="select" aria-describedby="agentSearchHint">
+              <option value="">Your search engine</option>
+              <option value="brave">Brave Search API</option>
+              <option value="searxng">SearXNG server</option>
+            </select>
+          </div>
+          <form id="agentSearchForm" class="row" hidden>
+            <input id="agentSearchValue" class="text-field" spellcheck="false" autocomplete="off" />
+            <button class="button" type="submit">Save</button>
+          </form>
+        </div>
         <h2 class="section-title">Sessions</h2>
         <p class="lead">
           Who used Flecha: each session of an agent, the tabs it used and what it did. Blocking one stops it at once,

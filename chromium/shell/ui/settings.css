@@ -1736,3 +1736,8 @@ code {
 .agent-body .empty {
   padding: 4px 0;
 }
+
+#agentSearchForm .text-field {
+  flex: 1;
+  min-width: 0;
+}

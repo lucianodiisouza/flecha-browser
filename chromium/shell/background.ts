@@ -1766,8 +1766,8 @@ async function start() {
         return live.get(id) ?? (store.state.tabs[id] ? openChromeTab(id, false, focused()) : undefined);
       },
       activate: (id) => store.activate(focused().view, id),
-      close: (id) => {
-        store.closeTab(id);
+      close: (id, keep) => {
+        store.closeTab(id, keep);
         void unload([id]);
       },
     },

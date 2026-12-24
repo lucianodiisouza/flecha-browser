@@ -177,8 +177,9 @@ export class Store {
   /**
    * Today tabs are archived and removed. Pinned tabs and favorites stay in the
    * sidebar and only unload, going back to their home URL (Arc's behaviour).
+   * Without `keep`, a Today tab leaves nothing in the archive.
    */
-  closeTab(tabId: string): 'removed' | 'unloaded' {
+  closeTab(tabId: string, keep = true): 'removed' | 'unloaded' {
     const tab = this.state.tabs[tabId];
     const loc = this.locate(tabId);
     if (!tab || !loc) return 'removed';
@@ -197,7 +198,7 @@ export class Store {
     const space = loc.space;
     const index = space.today.indexOf(tabId);
     space.today.splice(index, 1);
-    this.archive(tab);
+    if (keep) this.archive(tab);
     delete this.state.tabs[tabId];
     // The windows that showed it go on to the tab that took its place in Today.
     if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
@@ -605,8 +606,8 @@ export class Store {
     this.changed();
   }
 
-  setAgent(agent: { enabled: boolean; token: string }) {
-    this.state.agent = agent;
+  setAgent(agent: Partial<NonNullable<BrowserState['agent']>> & { enabled: boolean; token: string }) {
+    this.state.agent = { ...this.state.agent, ...agent };
     this.changed();
   }
 

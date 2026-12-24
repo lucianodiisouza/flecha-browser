@@ -31,6 +31,10 @@ export function stepDetail(tool: AgentToolName, args: Record<string, unknown>): 
       return cut(args.url, 300);
     case 'navigate':
       return args.url ? cut(args.url, 300) : cut(args.action, 20) || undefined;
+    case 'read_pages':
+      return String(Array.isArray(args.urls) ? args.urls.length : 0);
+    case 'web_search':
+      return cut(Array.isArray(args.queries) ? args.queries.join(' · ') : '', 300);
     case 'read_page':
       return args.format && args.format !== 'text' ? cut(args.format, 20) : undefined;
     case 'click':
@@ -64,6 +68,10 @@ export function stepText({ tool, detail }: Pick<AgentStep, 'tool' | 'detail'>): 
       return detail === 'back' ? 'Went back' : detail === 'forward' ? 'Went forward' : detail === 'reload' ? 'Reloaded the page' : `Went to ${detail}`;
     case 'read_page':
       return detail === 'html' ? 'Read the page’s HTML' : detail === 'links' ? 'Read the page’s links' : 'Read the page';
+    case 'read_pages':
+      return `Read ${detail} pages at once`;
+    case 'web_search':
+      return `Searched for ${detail}`;
     case 'screenshot':
       return 'Took a screenshot';
     case 'console_logs':

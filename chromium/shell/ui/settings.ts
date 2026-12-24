@@ -489,7 +489,7 @@ window.addEventListener('blur', () => recordingId && void startRecording(undefin
 for (const item of document.querySelectorAll<HTMLElement>('.nav-item')) item.addEventListener('click', () => recordingId && void startRecording(undefined));
 
 const agentEnabled = document.getElementById('agentEnabled') as HTMLInputElement;
-let agent: SettingsView['agent'] = { enabled: false };
+let agent: SettingsView['agent'] = { enabled: false, search: { service: '' } };
 
 /** For the user scope: by default `claude mcp add` only covers the folder it runs in. */
 function claudeCommand() {
@@ -517,6 +517,44 @@ async function copied(button: HTMLButtonElement, text: string) {
   await api.copy(text);
   flashLabel(button, 'Copied');
 }
+
+// ---- where agents search -----------------------------------------------------------------
+
+const agentSearch = document.getElementById('agentSearch') as HTMLSelectElement;
+const agentSearchForm = document.getElementById('agentSearchForm') as HTMLFormElement;
+const agentSearchValue = document.getElementById('agentSearchValue') as HTMLInputElement;
+const AGENT_SEARCH_HINTS: Record<string, string> = {
+  '': 'In background tabs, one at a time. An engine may ask for a check after many: a service made for programs doesn’t.',
+  brave: 'With your own key, from api-dashboard.search.brave.com. What agents search for goes to Brave.',
+  searxng: 'Your own server, or one that lets you: it has to allow the "json" format.',
+};
+
+function showAgentSearch(service: string, notice?: string) {
+  const { search } = agent;
+  agentSearch.value = service;
+  agentSearchForm.hidden = !service;
+  document.getElementById('agentSearchHint')!.textContent = notice ?? (service && service === search?.service ? `In use. ${AGENT_SEARCH_HINTS[service]}` : AGENT_SEARCH_HINTS[service]);
+  // The key never comes back to the page.
+  agentSearchValue.type = service === 'brave' ? 'password' : 'text';
+  agentSearchValue.placeholder = service !== 'brave' ? 'https://search.example.com' : search?.service === 'brave' ? 'Saved. Paste another key to change it' : 'API key';
+  agentSearchValue.setAttribute('aria-label', service === 'brave' ? 'Brave Search API key' : 'Address of the SearXNG server');
+  agentSearchValue.value = service === 'searxng' ? (search?.url ?? '') : '';
+}
+
+agentSearch.addEventListener('change', async () => {
+  showAgentSearch(agentSearch.value);
+  if (agentSearch.value) agentSearchValue.focus();
+  else render(await api.set({ agentSearch: { service: '' } }));
+});
+agentSearchForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const service = agentSearch.value;
+  const view = await api.set({ agentSearch: { service, value: agentSearchValue.value } });
+  if (view.notice) return showAgentSearch(service, view.notice);
+  agentSearchValue.blur();
+  agent = view.agent;
+  showAgentSearch(agent.search.service);
+});
 
 agentEnabled.addEventListener('change', async () => render(await api.set({ agentEnabled: agentEnabled.checked })));
 document.getElementById('copyClaudeCommand')!.addEventListener('click', (e) => copied(e.currentTarget as HTMLButtonElement, claudeCommand()));
@@ -590,6 +628,7 @@ function render(view: SettingsView) {
   autoPictureInPicture.checked = view.autoPictureInPicture;
   agent = view.agent;
   agentEnabled.checked = agent.enabled;
+  if (!agentSearchForm.contains(document.activeElement)) showAgentSearch(agent.search.service);
   for (const row of document.querySelectorAll<HTMLElement>('[data-agent-only]')) row.hidden = !agent.enabled;
   // Without the native host the bridge never starts; say why rather than "Starting…".
   const endpoint = document.getElementById('agentEndpoint')!;
