@@ -12,3 +12,29 @@ html {
 }
 
 /* Menus, questions and notes (settingsUi.ts) are styled in shell.css, shared with the window. */
+
+/* ---- Downloads: the torrent app's address and login, the debrid service's key ------ */
+
+[data-torrent='login'] .text-field,
+#debridKey {
+  flex: none;
+  width: 240px;
+}
+
+[data-torrent='system'] small {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+#torrentStatus,
+#debridStatus {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.debrid-buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}

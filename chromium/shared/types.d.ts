@@ -128,6 +128,40 @@ export interface DownloadInfo {
   startedAt: number;
 }
 
+/** Settings › Downloads, Torrents: the app magnet links and .torrent files go to. */
+export interface TorrentSettings {
+  /** `system`: whatever macOS opens magnet links with, which says nothing back. */
+  app: 'qbittorrent' | 'transmission' | 'system';
+  /** The Web UI's address, or the RPC's; the login below goes nowhere else. */
+  address: string;
+  username: string;
+  password: string;
+  /** The app refused this login: it isn't tried again until it changes, or Test is pressed. */
+  refused?: boolean;
+  /** The torrents added from Flecha, newest first, by the hashes each may go by. */
+  added?: Array<{ hashes: string[]; name: string; done?: boolean }>;
+}
+
+/** Settings › Downloads, Debrid service: a subscription that fetches links and torrents, by the person's own API key. */
+export interface DebridSettings {
+  service: 'real-debrid' | 'alldebrid' | 'premiumize' | 'debrid-link' | 'torbox';
+  /** Only ever sent to that service. */
+  key: string;
+  /** The service refused the key: it isn't tried again until it changes, or Test is pressed. */
+  refused?: boolean;
+  /** What it is fetching, newest first, until the files download. */
+  jobs?: Array<{
+    id: string;
+    name: string;
+    since: number;
+    /** The service's own id for it, once it has answered. */
+    job?: string;
+    /** This many files are ready, and wait for a click. */
+    files?: number;
+    problem?: string;
+  }>;
+}
+
 export interface EnvironmentTarget {
   label: string;
   origin: string;
@@ -206,6 +240,10 @@ export interface BrowserState {
   /** Where downloads go; the system Downloads folder when unset. */
   downloadsFolder?: string;
   askWhereToSave?: boolean;
+  /** Off unless an app is chosen. Its password stays in the background and out of exported files. */
+  torrents?: TorrentSettings;
+  /** Off unless a service is chosen. Its key stays in the background and out of exported files. */
+  debrid?: DebridSettings;
   environments?: Environment[];
   /** Host patterns (`*.local`) whose tabs get no console error badge in the sidebar. */
   consoleBadgeHiddenHosts?: string[];

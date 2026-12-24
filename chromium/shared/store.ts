@@ -610,6 +610,16 @@ export class Store {
     this.changed();
   }
 
+  setTorrents(torrents: BrowserState['torrents']) {
+    this.state.torrents = torrents;
+    this.changed();
+  }
+
+  setDebrid(debrid: BrowserState['debrid']) {
+    this.state.debrid = debrid;
+    this.changed();
+  }
+
   sitePermission(origin: string, permission: string) {
     return this.state.sitePermissions?.[origin]?.[permission];
   }
@@ -932,7 +942,8 @@ export class Store {
     if (!state?.spaces?.length || !state.tabs) return false;
     // Every window takes the new state up as a session does: its Space and its active tabs.
     const sameTabs = Object.keys(state.tabs).every((id) => this.state.tabs[id]);
-    this.state = state;
+    // The torrent app, the debrid service and their logins are this Flecha's: they aren't in an exported file, and never come from one.
+    this.state = { ...state, torrents: this.state.torrents, debrid: this.state.debrid };
     if (!sameTabs) for (const view of this.views) Object.assign(view, { activeSpaceId: state.activeSpaceId, activeTabs: {}, recent: {} });
     this.changed();
     return true;

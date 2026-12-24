@@ -323,6 +323,59 @@
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
         </div>
+        <h2 class="section-title">Torrents</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Send torrents to</strong>
+              <small>Flecha asks, then hands the magnet links you click and the .torrent files you download to this app. It downloads no torrent itself.</small>
+            </div>
+            <select id="torrentApp" class="select">
+              <option value="off">No app</option>
+              <option value="qbittorrent">qBittorrent</option>
+              <option value="transmission">Transmission</option>
+              <option value="system">This Mac's torrent app</option>
+            </select>
+          </label>
+          <div class="row" data-torrent="system"><small>Magnet links open in the app macOS has for them. It says nothing back, so the downloads panel doesn't show them.</small></div>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Address</strong><small id="torrentAddressHint"></small></div>
+            <input id="torrentAddress" class="text-field mono" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>User name</strong></div>
+            <input id="torrentUsername" class="text-field" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Password</strong><small>Only sent to the address above. Another address forgets it.</small></div>
+            <input id="torrentPassword" class="text-field" type="password" autocomplete="new-password" />
+          </label>
+          <div class="row" data-torrent="login">
+            <div class="row-text"><small id="torrentStatus" role="status"></small></div>
+            <button id="torrentTest" class="button" type="button">Test</button>
+          </div>
+        </div>
+        <h2 class="section-title">Debrid service</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Service</strong>
+              <small>Your own subscription fetches a link or a torrent, then Flecha downloads the files from it. Use it for what you have the right to download.</small>
+            </div>
+            <select id="debridService" class="select"><option value="off">None</option></select>
+          </label>
+          <label class="row" data-debrid>
+            <div class="row-text"><strong>API key</strong><small>Only sent to this service. Another service forgets it.</small></div>
+            <input id="debridKey" class="text-field mono" type="password" autocomplete="new-password" />
+          </label>
+          <div class="row" data-debrid>
+            <div class="row-text"><small id="debridStatus" role="status"></small></div>
+            <div class="debrid-buttons">
+              <button id="debridGetKey" class="button" type="button">Get the Key…</button>
+              <button id="debridTest" class="button" type="button">Test</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="pane" data-pane="environments">

@@ -17,6 +17,12 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** A downloaded .torrent file, in base64. */
+  readTorrentFile(file: string): string;
+  /** Hands a magnet link or a .torrent file to the app macOS opens them with. */
+  openTorrent(magnetOrFile: string): void;
+  /** Whether a torrent app is running, to say why nothing answers at its address. */
+  isAppOpen(app: string): boolean;
 }
 
 export type ToShell =
