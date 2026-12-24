@@ -230,6 +230,13 @@ const api: FlechaApi = {
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
   exportSpaces: cmd('exportSpaces'),
+  newTorWindow: cmd('newTorWindow'),
+  newPrivateWindow: cmd('newPrivateWindow'),
+  newIdentity: cmd('newIdentity'),
+  newCircuit: cmd('newCircuit'),
+  openOnionVersion: cmd('openOnionVersion'),
+  retryConnection: cmd('retryConnection'),
+  checkConnection: cmd('checkConnection'),
 };
 
 window.flecha = api;

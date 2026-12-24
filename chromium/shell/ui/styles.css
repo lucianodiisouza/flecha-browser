@@ -364,6 +364,83 @@ body {
   animation: agent-pulse 0.9s ease-in-out infinite alternate;
 }
 
+/* The way this window's pages go, when it isn't direct (connection.ts). */
+.connection {
+  display: grid;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--fill-subtle);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  font-size: var(--text-xs);
+}
+
+.connection[hidden],
+.connection [hidden],
+.connection small:empty,
+.connection-actions:empty {
+  display: none;
+}
+
+.connection-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+#connection-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#connection-state {
+  margin-left: auto;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.connection-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.connection.starting .connection-dot {
+  background: var(--amber);
+}
+
+.connection.down {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+
+.connection.down .connection-dot {
+  background: var(--red);
+}
+
+.connection small {
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0 -6px;
+}
+
+.connection-actions .text-button {
+  color: var(--text-2);
+}
+
 @keyframes agent-pulse {
   from {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--agent) 55%, transparent);

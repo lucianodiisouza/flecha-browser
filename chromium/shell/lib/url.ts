@@ -26,6 +26,8 @@ export function webAddress(raw: string): string | undefined {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(input) || /^(about|data|file|mailto):/i.test(input)) return input;
   // Dev servers and devices on the network speak plain http, so these don't get https.
   if (/^(localhost|[a-z0-9.-]+\.localhost|(\d{1,3}\.){3}\d{1,3}|\[::1\])(:\d+)?([/?#].*)?$/i.test(input)) return `http://${input}`;
+  // Onion sites mostly have no https, and Tor already encrypts all the way there.
+  if (/^([a-z0-9-]+\.)+onion\.?(:\d+)?([/?#].*)?$/i.test(input)) return `http://${input}`;
   if (!/\s/.test(input) && /^[^/?#]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(input)) return `https://${input}`;
   return undefined;
 }
