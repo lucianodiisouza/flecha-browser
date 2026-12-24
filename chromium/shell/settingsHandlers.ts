@@ -9,6 +9,7 @@ import { applySettings, renewAgentToken, settingsView } from './lib/settingsCore
 import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
+import { unsafeSitesView } from './features/unsafeSites';
 
 export interface SettingsContext {
   store: Store;
@@ -94,6 +95,7 @@ export function registerSettings(ctx: SettingsContext) {
       downloadsFolder: store.state.downloadsFolder ?? '~/Downloads',
       defaultBrowser: ctx.defaultBrowser?.() ?? { isDefault: false, canSet: false },
       agentEndpoint: ctx.agentEndpoint?.(),
+      unsafeSites: unsafeSitesView(store),
       hostError: ctx.hostError?.(),
     });
 

@@ -164,6 +164,7 @@ api.onFind(() => {
   field.select();
 });
 const adBlock = document.getElementById('adBlock') as HTMLInputElement;
+const warnUnsafeSites = document.getElementById('warnUnsafeSites') as HTMLInputElement;
 const searchEngine = document.getElementById('searchEngine') as HTMLSelectElement;
 const downloadsFolder = document.getElementById('downloadsFolder')!;
 const askWhereToSave = document.getElementById('askWhereToSave') as HTMLInputElement;
@@ -550,6 +551,8 @@ function render(view: SettingsView) {
   tint = view.tint;
   applyTint();
   adBlock.checked = view.adBlock;
+  warnUnsafeSites.checked = view.unsafeSites.on;
+  document.getElementById('unsafeSitesStatus')!.textContent = unsafeSitesStatus(view.unsafeSites);
   if (searchEngine.options.length !== view.searchEngines.length) {
     searchEngine.replaceChildren(...view.searchEngines.map((e) => new Option(e.name, e.id)));
   }
@@ -627,6 +630,13 @@ askWhereToSave.addEventListener('change', async () => render(await api.set({ ask
 searchEngine.addEventListener('change', async () =>
   render(await api.set({ searchEngine: searchEngine.value as SettingsView['searchEngine'] })),
 );
+function unsafeSitesStatus({ on, updated, count, problem }: SettingsView['unsafeSites']) {
+  if (!on) return '';
+  if (!updated) return problem ? 'The lists couldn’t be downloaded yet: Flecha tries again every hour.' : 'Downloading the lists…';
+  const when = new Date(updated).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  return `${count.toLocaleString()} sites and pages, updated ${when}.`;
+}
+warnUnsafeSites.addEventListener('change', async () => render(await api.set({ warnUnsafeSites: warnUnsafeSites.checked })));
 adBlock.addEventListener('change', async () => render(await api.set({ adBlock: adBlock.checked })));
 
 // ---- Privacy: third-party cookies and clearing browsing data -------------------------------
