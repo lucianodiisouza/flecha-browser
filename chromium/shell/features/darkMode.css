@@ -1,0 +1,56 @@
+/* Dark Mode for a site that has none: what Chromium's own dark colours leave to do (darkMode.ts).
+   `color-scheme: only light` is how an element tells Chromium to leave its colours alone. */
+@media screen {
+  /* While Chromium is being asked for the colours: nothing yet, on the dark it gives to white. */
+  html[flecha-dark='wait'] {
+    background: #121212 !important;
+  }
+  html[flecha-dark='wait'] > body {
+    visibility: hidden !important;
+  }
+
+  /* What the page leaves to the browser: Chromium turns this black light, unlike its own white,
+     which would stay on what keeps its colours. */
+  :where(html[flecha-dark='on'], html[flecha-dark='only']) {
+    color: #000;
+  }
+  /* A page that says it has dark colours and is light all the same: Chromium would leave it. */
+  html[flecha-dark='only'] {
+    color-scheme: light !important;
+  }
+
+  html[flecha-dark='light'],
+  html[flecha-dark='light'] * {
+    color-scheme: only light !important;
+  }
+  html[flecha-still],
+  html[flecha-still] * {
+    transition: none !important;
+  }
+
+  /* A dark text on a photo, on orange: both stay as they are. */
+  [flecha-keep],
+  [flecha-picture] {
+    color-scheme: only light !important;
+  }
+
+  /* A logo, a formula or a diagram, drawn dark on nothing or on white: white becomes the page's #121212. */
+  [flecha-picture='ink'],
+  [flecha-picture='paper'],
+  [flecha-icon~='before']::before,
+  [flecha-icon~='after']::after {
+    color-scheme: only light !important;
+    filter: invert(0.93) hue-rotate(180deg) !important;
+  }
+
+  /* A logo in several colours, some of them dark: its colours stay, on something light. */
+  [flecha-picture='mixed'] {
+    background-color: #dcdcdc !important;
+    border-radius: 3px;
+  }
+
+  /* A large block too light for the text on it. */
+  [flecha-shade] {
+    background-color: attr(flecha-shade type(<color>)) !important;
+  }
+}

@@ -8,6 +8,7 @@ import { SpaceSwipe } from './spaceSwipe.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { darkFor } from '../lib/darkMode';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
@@ -946,8 +947,9 @@ function renderSitePanel() {
       return h('label', { class: 'site-row' }, h('span', {}, label), select);
     }),
   );
+  $('site-dark').setAttribute('aria-pressed', String(darkFor(state, tab.url)));
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
-  for (const id of ['site-copy', 'site-shot', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
+  for (const id of ['site-copy', 'site-shot', 'site-reader', 'site-dark', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
     ($(id) as HTMLButtonElement).disabled = !origin;
   }
 }
@@ -1021,6 +1023,11 @@ $('site-shot').onclick = () => {
   toggleSitePanel(false);
   api.capturePage();
 };
+$('site-reader').onclick = () => {
+  toggleSitePanel(false);
+  api.toggleReader();
+};
+$('site-dark').onclick = () => api.toggleDarkSite();
 $('site-boost').onclick = () => {
   toggleSitePanel(false);
   api.editBoost('script');
@@ -1323,6 +1330,8 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     run: () => state && api.resetSpaceTabs(state.activeSpaceId),
   },
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
+  { label: 'Reader Mode', keywords: 'reader reading mode article text read view', icon: 'reader', run: () => api.toggleReader() },
+  { label: 'Dark Mode for This Site', keywords: 'dark mode night invert black site page', icon: 'moon', run: () => api.toggleDarkSite() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },

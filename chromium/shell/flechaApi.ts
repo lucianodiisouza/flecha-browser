@@ -229,6 +229,8 @@ const api: FlechaApi = {
   mediaControl: cmd('mediaControl'),
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
+  toggleReader: cmd('toggleReader'),
+  toggleDarkSite: cmd('toggleDarkSite'),
   exportSpaces: cmd('exportSpaces'),
 };
 
