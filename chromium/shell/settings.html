@@ -407,16 +407,39 @@
               <button class="button primary" type="submit">Save</button>
             </div>
           </form>
+          <label class="row" id="providerRow">
+            <div class="row-text">
+              <strong>VPN provider</strong>
+              <small>Uses your account there without its app. When the app is connected, your whole computer already goes through it, Flecha included, and there is nothing to set here.</small>
+            </div>
+            <select id="vpnProvider" class="select"></select>
+          </label>
+          <form id="providerForm" class="proxy-form" hidden>
+            <p id="providerAbout"></p>
+            <label id="providerWayField"><span>Type</span><select id="providerWay" class="select"></select></label>
+            <div id="providerGet" class="provider-get"><p id="providerSteps"></p><button id="providerPage" class="button" type="button"></button></div>
+            <label id="providerServerField"><span>Server</span><select id="providerServer" class="select"></select></label>
+            <label class="provider-login"><span>Username</span><input id="providerUser" class="text-field" spellcheck="false" autocomplete="off" /></label>
+            <label class="provider-login"><span>Password</span><input id="providerPassword" class="text-field" type="password" autocomplete="new-password" /></label>
+            <p id="providerNote"></p>
+            <p id="providerNeedsWireproxy">This needs the <span class="mono">wireproxy</span> program, which isn't on this computer yet: <span class="mono">github.com/windtf/wireproxy</span>. Until it is, pages sent this way wait.</p>
+            <div class="proxy-buttons">
+              <span id="providerError" class="host-error" role="alert"></span>
+              <button class="button" type="button" id="providerCancel">Cancel</button>
+              <button class="button" type="button" id="providerOtherProxy">Add Proxy…</button>
+              <button class="button primary" type="button" id="providerFile">Add WireGuard File…</button>
+              <button class="button primary" type="submit" id="providerSave">Save</button>
+            </div>
+          </form>
           <div class="row" id="proxyAddRow">
-            <div class="row-text"><small>Many VPN providers also have a SOCKS5 server: its address and login are in your account there, and the login often isn't your usual one.</small></div>
+            <div class="row-text"><small>Or a proxy of your own, at work for example, or any WireGuard file.</small></div>
             <button id="addWireguard" class="button" type="button">Add WireGuard File…</button>
             <button id="addProxy" class="button" type="button">Add Proxy…</button>
             <input id="wireguardFile" type="file" accept=".conf" hidden />
           </div>
         </div>
         <p class="footnote">
-          A browser can't put your whole computer behind a VPN. A VPN app does that, and Flecha then goes through it like everything else.
-          What is added here is for Flecha alone. Passwords and WireGuard files are kept in the macOS keychain. WireGuard needs the
+          A browser can't put your whole computer behind a VPN: what is added here is for Flecha alone. Passwords and WireGuard files are kept in the macOS keychain. WireGuard needs the
           <span class="mono">wireproxy</span> program<span id="wireproxyMissing" hidden>, which isn't on this computer yet (<span class="mono">github.com/windtf/wireproxy</span>)</span>.
         </p>
 

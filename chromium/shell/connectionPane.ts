@@ -3,6 +3,7 @@
  * what along it. It talks to connection.ts, whose settings are apart from the rest of Settings.
  */
 import { hopName, hopsFor, KIND_NAMES, seenBehindTor, whoSees, type ConnectionSettings, type Hops, type RouteState, type SavedProxy, type TorStatus } from '../shared/connection';
+import { hasPrivateKey, providerOf, providerProxy, VPN_PROVIDERS, type ProviderWay, type VpnProvider } from '../shared/vpnProviders';
 import { cmd, invoke, on } from './client';
 import { askDialog, toast } from './settingsUi';
 
@@ -130,7 +131,8 @@ function row(proxy: SavedProxy, problem: string | undefined) {
     through.addEventListener('change', () => void save({ ...proxy, overTor: through.checked }));
     const label = el('label', { className: 'proxy-over', title: `You, then Tor, then this proxy, then the site. ${seenBehindTor(proxy) ?? ''}`.trim() }, 'Reach through Tor', through);
     const edit = el('button', { type: 'button', className: 'button', textContent: 'Edit' });
-    edit.addEventListener('click', () => openForm(proxy));
+    const made = providerOf(proxy);
+    edit.addEventListener('click', () => (made ? openProvider(made.provider, proxy) : openForm(proxy)));
     node.append(label, edit);
   }
   const remove = el('button', { type: 'button', className: 'button danger', textContent: 'Remove' });
@@ -153,8 +155,9 @@ async function save(proxy: Partial<SavedProxy>, secret?: string) {
     return true;
   } catch (err) {
     const why = message(err);
-    if (form.hidden) toast(why);
-    else $('proxyError').textContent = why;
+    if (!form.hidden) $('proxyError').textContent = why;
+    else if (!providerForm.hidden) $('providerError').textContent = why;
+    else toast(why);
     return false;
   } finally {
     await refresh();
@@ -167,11 +170,13 @@ const NOTES: Record<string, string> = {
   socks5: 'Hides your address from sites. The way to the proxy isn’t encrypted: your internet provider can read the login and which sites you open.',
   http: 'Hides your address from sites. The way to the proxy isn’t encrypted: your internet provider can read the login and which sites you open.',
   https: 'Hides your address from sites, and the way to the proxy is encrypted.',
+  wireguard: 'Hides your address from sites, and the way to the VPN is encrypted: your internet provider sees only that you connect to it. The VPN sees which sites you open.',
 };
 const showNote = () => ($('proxyKindNote').textContent = NOTES[kind.value]);
 kind.addEventListener('change', showNote);
 
 function openForm(proxy?: SavedProxy) {
+  closeProvider();
   editing = proxy;
   form.reset();
   $('proxyError').textContent = '';
@@ -188,6 +193,7 @@ function openForm(proxy?: SavedProxy) {
 }
 
 function closeForm() {
+  if (form.hidden) return;
   form.hidden = true;
   $('proxyAddRow').hidden = false;
   editing = undefined;
@@ -212,8 +218,16 @@ form.addEventListener('submit', async (e) => {
 $('proxyCancel').addEventListener('click', closeForm);
 $('addProxy').addEventListener('click', () => openForm());
 
+const sayAdded = (name: string) => toast(`${name} is added. Choose it for normal windows, at the top, to go through it.`);
+
 const file = $<HTMLInputElement>('wireguardFile');
-$('addWireguard').addEventListener('click', () => file.click());
+/** The provider the file being chosen is from. */
+let fileFrom: VpnProvider | undefined;
+const chooseFile = (from?: VpnProvider) => {
+  fileFrom = from;
+  file.click();
+};
+$('addWireguard').addEventListener('click', () => chooseFile());
 file.addEventListener('change', async () => {
   const chosen = file.files?.[0];
   file.value = '';
@@ -221,7 +235,95 @@ file.addEventListener('change', async () => {
   if (chosen.size > 20_000) return toast('This isn’t a WireGuard configuration file');
   const text = await chosen.text();
   if (!/^\s*\[interface\]/im.test(text)) return toast('This isn’t a WireGuard configuration file');
-  await save({ kind: 'wireguard', name: chosen.name.replace(/\.conf$/i, '') }, text);
+  if (!hasPrivateKey(text)) return toast('This file has no private key. Generate the key first where it comes from, then download it again.');
+  const title = chosen.name.replace(/\.conf$/i, '');
+  const name = fileFrom ? `${fileFrom.name} ${title}` : title;
+  if (!(await save({ kind: 'wireguard', name }, text))) return;
+  closeProvider();
+  sayAdded(name);
+});
+
+// ---- VPN providers ---------------------------------------------------------------------
+
+const providerForm = $<HTMLFormElement>('providerForm');
+const picker = $<HTMLSelectElement>('vpnProvider');
+const wayPicker = $<HTMLSelectElement>('providerWay');
+const serverPicker = $<HTMLSelectElement>('providerServer');
+const OTHER = 'other';
+/** The one in the form; undefined for "Another one". */
+let provider: VpnProvider | undefined;
+picker.replaceChildren(new Option('Choose…', ''), ...VPN_PROVIDERS.map(({ id, name }) => new Option(name, id)), new Option('Another one', OTHER));
+
+const chosenWay = (): ProviderWay | undefined => provider?.ways[wayPicker.selectedIndex];
+
+/** Opens a provider's form, on a proxy made with it or for a new one; without a provider, what to look for at another. */
+function openProvider(next: VpnProvider | undefined, proxy?: SavedProxy) {
+  closeForm();
+  provider = next;
+  editing = proxy;
+  providerForm.reset();
+  $('providerError').textContent = '';
+  picker.value = next?.id ?? OTHER;
+  $('providerAbout').textContent = next?.about ?? 'Look in your account there for a way to connect without the app: a SOCKS5 or HTTPS proxy, whose login often isn’t your usual one, or a WireGuard file.';
+  wayPicker.replaceChildren(...(next?.ways ?? []).map(({ kind }) => new Option(kind === 'wireguard' ? 'WireGuard file' : `${KIND_NAMES[kind]} proxy`)));
+  if (proxy) wayPicker.selectedIndex = next?.ways.findIndex(({ kind }) => kind === proxy.kind) ?? -1;
+  $<HTMLInputElement>('providerUser').value = proxy?.username ?? '';
+  $<HTMLInputElement>('providerPassword').placeholder = proxy?.hasSecret ? 'Unchanged' : '';
+  showWay();
+  if (proxy) serverPicker.value = proxy.host;
+  providerForm.hidden = false;
+  $('proxyAddRow').hidden = true;
+}
+
+/** What the form asks for, by the way chosen: a login, or a file. */
+function showWay() {
+  const way = chosenWay();
+  const login = !!way && way.kind !== 'wireguard';
+  $('providerWayField').hidden = (provider?.ways.length ?? 0) < 2;
+  $('providerGet').hidden = !way;
+  $('providerSteps').textContent = way?.steps ?? '';
+  $('providerPage').textContent = login ? 'Get the Login…' : 'Get the File…';
+  $('providerServerField').hidden = (way?.servers?.length ?? 0) < 2;
+  serverPicker.replaceChildren(...(way?.servers ?? []).map(({ host, country, city }) => new Option(city ? `${country}, ${city}` : country, host)));
+  for (const field of providerForm.querySelectorAll<HTMLElement>('.provider-login')) field.hidden = !login;
+  $<HTMLInputElement>('providerUser').required = login;
+  $<HTMLInputElement>('providerPassword').required = login && !editing?.hasSecret;
+  $('providerNote').hidden = !way;
+  $('providerNote').textContent = way ? NOTES[way.kind] : '';
+  $('providerNeedsWireproxy').hidden = way?.kind !== 'wireguard' || !view?.tools || !!view.tools.wireproxy;
+  $('providerSave').hidden = !login;
+  $('providerFile').hidden = login;
+  $('providerOtherProxy').hidden = !!provider;
+}
+
+function closeProvider() {
+  if (providerForm.hidden) return;
+  providerForm.hidden = true;
+  picker.value = '';
+  $('proxyAddRow').hidden = false;
+  editing = undefined;
+}
+
+picker.addEventListener('change', () => {
+  if (picker.value) openProvider(VPN_PROVIDERS.find(({ id }) => id === picker.value));
+  else closeProvider();
+});
+wayPicker.addEventListener('change', showWay);
+$('providerPage').addEventListener('click', () => cmd('newTab')(chosenWay()?.page));
+$('providerCancel').addEventListener('click', closeProvider);
+$('providerOtherProxy').addEventListener('click', () => openForm());
+$('providerFile').addEventListener('click', () => chooseFile(provider));
+providerForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const way = chosenWay();
+  const server = way?.servers?.find(({ host }) => host === serverPicker.value);
+  if (!provider || !way || !server) return;
+  const proxy = { ...editing, ...providerProxy(provider, way, server, $<HTMLInputElement>('providerUser').value.trim()) };
+  const added = !editing;
+  // Left empty, a saved password stays.
+  if (!(await save(proxy, $<HTMLInputElement>('providerPassword').value || undefined))) return;
+  closeProvider();
+  if (added) sayAdded(proxy.name!);
 });
 
 // ---- the rest ------------------------------------------------------------------------------
