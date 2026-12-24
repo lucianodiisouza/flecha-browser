@@ -211,6 +211,10 @@ export interface BrowserState {
   consoleBadgeHiddenHosts?: string[];
   /** Built-in ad and tracker blocking; on unless turned off. */
   adBlock?: boolean;
+  /** Cookie banners are answered for you, with a refusal or with the necessary cookies only. Default off. */
+  refuseCookieBanners?: boolean;
+  /** Hosts (and their subdomains) whose cookie banners are left to you. */
+  cookieBannerExceptions?: string[];
   /** The MCP bridge for coding agents: off unless turned on in Settings. */
   agent?: { enabled: boolean; token: string };
   /** The welcome tour has been finished (or skipped). */
@@ -250,6 +254,8 @@ export interface UiState extends BrowserState {
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
+  /** Tabs whose site forgets that its cookie banner was refused, so it isn't answered any more. */
+  cookieBannersLeft: string[];
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
   faviconHosts: string[];
   /**
@@ -367,6 +373,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  refuseCookieBanners: boolean;
   autoPictureInPicture: boolean;
 }
 
@@ -583,6 +590,8 @@ export interface FlechaApi {
   capturePage(): void;
   clearSiteData(origin: string): void;
   setSitePermission(origin: string, permission: string, decision: 'allow' | 'block' | 'ask'): void;
+  /** Leaves a site's cookie banners to you, or goes back to refusing them. */
+  leaveCookieBanners(url: string, leave: boolean): void;
   zoom(step: 1 | -1 | 0): void;
   openDevTools(): void;
   /** A short confirmation shown in the address bar ("Link copied"). */
