@@ -1188,6 +1188,52 @@ body {
   white-space: nowrap;
 }
 
+/* ---- subtitles card (made from what a tab plays) ---------------------------- */
+
+.media-card .icon-button[hidden] {
+  display: none;
+}
+
+.subtitles-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.subtitles-card #subtitles-icon,
+.subtitles-card #subtitles-icon svg {
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.subtitles-card #subtitles-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The page is being listened to: the icon says so for as long as it is. */
+.subtitles-card.listening #subtitles-icon {
+  position: relative;
+  color: var(--red);
+}
+
+.subtitles-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--fill-hover);
+}
+
+.subtitles-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.3s;
+}
+
 .media-card.paused #media-title {
   color: var(--text-3);
 }
@@ -1325,6 +1371,8 @@ footer > .icon-button {
 
 .popover {
   position: absolute;
+  /* Over the cards that come after it. */
+  z-index: 4;
   left: 8px;
   right: 4px;
   bottom: 46px;
