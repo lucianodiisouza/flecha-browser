@@ -1372,6 +1372,7 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'New Private Window Through This Connection', keywords: 'private incognito proxy vpn window connection', icon: 'shield', run: () => api.newPrivateWindow() },
   { label: 'New Tor Identity', keywords: 'tor identity circuit anonymous fresh', icon: 'reload', run: () => api.newIdentity() },
   { label: 'New Tor Circuit for This Site', keywords: 'tor circuit site relay', icon: 'reload', run: () => api.newCircuit() },
+  { label: 'Check My Connection', keywords: 'check connection address ip leak dns webrtc tor vpn', icon: 'shield', run: () => api.checkConnection() },
   { label: 'Connection', keywords: 'connection proxy vpn tor socks wireguard onion address', icon: 'shield', run: () => api.openSettings('connection') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
   // The sidebar can't open a file picker, so this lands on Settings' Import… button.

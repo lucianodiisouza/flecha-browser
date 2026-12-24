@@ -231,6 +231,7 @@ torThrough.addEventListener('change', () => void set({ torThrough: torThrough.va
 offer.addEventListener('change', () => void set({ offerOnion: offer.checked }));
 $('connectionRetry').addEventListener('click', () => cmd('retryConnection')());
 $('openTorWindow').addEventListener('click', () => cmd('newTorWindow')());
+$('checkConnection').addEventListener('click', () => cmd('checkConnection')());
 $('copyTorInstall').addEventListener('click', () => void navigator.clipboard.writeText('brew install tor').then(() => toast('Command copied')));
 on('connection:changed', () => void refresh());
 void refresh();

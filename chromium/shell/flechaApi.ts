@@ -236,6 +236,7 @@ const api: FlechaApi = {
   newCircuit: cmd('newCircuit'),
   openOnionVersion: cmd('openOnionVersion'),
   retryConnection: cmd('retryConnection'),
+  checkConnection: cmd('checkConnection'),
 };
 
 window.flecha = api;

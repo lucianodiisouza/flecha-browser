@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Store } from '../../shared/store.ts';
+import { addressVerdict } from '../lib/connectionCheck.ts';
 import { EXTENSION, ruledOut, standIn, type Asked, type StandIn } from './fixtures/standInChrome.ts';
 
 const { outputFiles } = await build({ stdin: { contents: "export * from './connection'; export { call } from './hub';", resolveDir: fileURLToPath(new URL('..', import.meta.url)) }, bundle: true, platform: 'browser', format: 'iife', globalName: 'shell', write: false, logLevel: 'silent' });
@@ -545,6 +546,17 @@ test('no list keeps the onion sites opened', async () => {
   assert.equal(chromium.forgotten.length, 3);
   chromium.fire('history.onVisited', { url: CLEAR });
   assert.equal(chromium.forgotten.length, 3);
+});
+
+test('Check My Connection expects a Tor relay’s address only where Tor comes last', async () => {
+  const vpn = { id: 'vpn', name: 'VPN', kind: 'socks5', host: '192.0.2.1', port: 1080 };
+  const seen = { ip: '198.51.100.7', tor: false };
+  const { shell } = await start({ normal: 'vpn', proxies: [{ ...vpn, overTor: true }] });
+  assert.equal(addressVerdict(seen, shell.call('connection:route')).good, undefined, 'Tor, then VPN: the VPN’s');
+  for (const settings of [tor, { normal: 'tor', torThrough: 'vpn', proxies: [vpn] }]) {
+    const { shell } = await start(settings);
+    assert.equal(addressVerdict(seen, shell.call('connection:route')).good, false, 'Tor last');
+  }
 });
 
 test('changing a proxy without typing its password again keeps the password', async () => {

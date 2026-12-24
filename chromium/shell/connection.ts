@@ -18,8 +18,9 @@ import {
 } from '../shared/connection';
 import type { BrowserState, ConnectionView } from '../shared/types';
 import type { HostMethods } from '../native-host/protocol';
+import type { Verdict } from './lib/connectionCheck';
 import { heldAddress, heldPage, onionOffer } from './lib/held';
-import { broadcast, flashIn, handle } from './hub';
+import { broadcast, caller, flashIn, handle } from './hub';
 import { incognito } from './incognito';
 
 const SETTINGS_KEY = 'connection';
@@ -45,6 +46,7 @@ const RULE_NO_TOR = 9000;
 const RULE_ONION_PAGES = 9001;
 const RULE_ONION_REFERRER = 9002;
 const RULE_HELD = 9003;
+const RULE_CHECK = 9004;
 const RULE_ONION_FRAMES = 9005;
 const RULE_NEW_TABS = 9006;
 const OUR_RULES = [RULE_ONION_PAGES, RULE_ONION_REFERRER, RULE_HELD, RULE_ONION_FRAMES, RULE_NEW_TABS];
@@ -297,6 +299,40 @@ function unprove() {
   proven = undefined;
   asking.abort();
   asking = new AbortController();
+}
+
+/** The page check.html opens in a frame: it answers with the address it sees. */
+const CHECK_PAGE = 'https://check.torproject.org/api/ip';
+
+/** Runs in that page: what it says, and which addresses WebRTC tells it, if it is there at all. */
+async function whatPageSees(): Promise<{ text: string; addresses?: string[] }> {
+  const text = document.body?.innerText ?? '';
+  if (typeof RTCPeerConnection !== 'function') return { text };
+  const addresses: string[] = [];
+  const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] });
+  await new Promise<void>((resolve) => {
+    peer.onicecandidate = ({ candidate }) => (candidate ? void addresses.push(candidate.candidate) : resolve());
+    setTimeout(resolve, 6000);
+    peer.createDataChannel('check');
+    void peer.createOffer().then((offer) => peer.setLocalDescription(offer));
+  });
+  peer.close();
+  return { text, addresses };
+}
+
+/**
+ * Whether names are looked up at the far end: a made-up one is asked for, as a page would, and
+ * the relay is asked whether the name itself got to it.
+ */
+async function checkNames(): Promise<Verdict> {
+  if (!isRelayed()) return { title: 'Names are looked up from here', detail: 'This computer asks its own DNS, or the one your VPN app sets.' };
+  if (state().state !== 'ready') return { title: 'Names aren’t looked up at all now', detail: 'The connection isn’t there, and Flecha asks no one else.', good: true };
+  const name = `${crypto.randomUUID()}.invalid`;
+  await fetch(`http://${name}/`, { credentials: 'omit', signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+  const arrived = !!(await askRelay(`/why?host=${name}`))?.why;
+  return arrived
+    ? { title: 'Names are looked up at the far end', detail: `A made-up name was passed on to ${wayName()} as it was. This computer’s DNS wasn’t asked.`, good: true }
+    : { title: 'Names may be looked up from here', detail: 'A made-up name didn’t get to Flecha’s relay, so this computer’s DNS may have been asked.', good: false };
 }
 
 let applying = Promise.resolve();
@@ -907,6 +943,33 @@ export function registerConnection(context: ConnectionContext) {
     'connection:circuitFor': (address: string) => askRelay(`/circuit?host=${encodeURIComponent(new URL(String(address)).hostname)}`).then(() => undefined),
     retryConnection: () => (own ? poll() : incognito ? undefined : leaving ? saveSettings({}) : replan()),
     'connection:explain': (address: string) => explain(String(address)),
+    checkConnection: async () => {
+      // The site doesn't want to be in a frame of others; this lifts it for that one page.
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [RULE_CHECK],
+        addRules: [
+          {
+            id: RULE_CHECK,
+            action: { type: 'modifyHeaders' as chrome.declarativeNetRequest.RuleActionType, responseHeaders: [{ header: 'x-frame-options', operation: 'remove' as chrome.declarativeNetRequest.HeaderOperation }] },
+            condition: { urlFilter: `|${CHECK_PAGE}|`, initiatorDomains: [chrome.runtime.id], resourceTypes: ['sub_frame' as chrome.declarativeNetRequest.ResourceType] },
+          },
+        ],
+      });
+      const page = chrome.runtime.getURL('check.html');
+      const open = (await chrome.tabs.query({})).find((tab) => tab.url?.startsWith(page));
+      if (open?.id === undefined) return void (await chrome.windows.create({ url: page, type: 'popup', width: 560, height: 520 }));
+      await chrome.windows.update(open.windowId, { focused: true });
+    },
+    'connection:route': () => ({ ...state(), name: wayName(), relayed: isRelayed(), tor: own ? own.exit === 'tor' : hops().at(-1) === 'tor' }),
+    'connection:dns': () => checkNames(),
+    /** What a page finds out, asked in the one check.html has in a frame: its text, and the addresses WebRTC gave it. */
+    'connection:page': async () => {
+      const tabId = caller()?.tabId;
+      const frame = tabId === undefined ? undefined : (await chrome.webNavigation.getAllFrames({ tabId }))?.find((f) => f.url === CHECK_PAGE);
+      if (!frame) return undefined;
+      const [result] = await chrome.scripting.executeScript({ target: { tabId: tabId!, frameIds: [frame.frameId] }, world: 'MAIN', func: whatPageSees }).catch(() => []);
+      return result?.result;
+    },
     'connection:get': async () => {
       const tools = await host?.call('findConnectionTools').catch(() => undefined);
       return { settings: leaving?.to ?? settings, state: state(), tor: status?.tor, problems: status?.problems ?? {}, tools, hostProblem };

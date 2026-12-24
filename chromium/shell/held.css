@@ -91,3 +91,52 @@ p:empty,
   margin-top: var(--space-5);
   font-size: var(--text-sm);
 }
+
+/* ---- Check My Connection (checkPage.ts) ---------------------------------- */
+
+#results {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border-top: 0.5px solid var(--line);
+  list-style: none;
+}
+
+#results li {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 2px 8px;
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--line);
+}
+
+#results svg {
+  align-self: center;
+  color: var(--text-3);
+}
+
+#results .good svg {
+  color: var(--green);
+}
+
+#results .bad svg {
+  color: var(--red);
+}
+
+#results strong {
+  font-weight: 600;
+}
+
+#results .bad strong {
+  color: var(--red);
+}
+
+#results small {
+  grid-column: 2;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+#results .address {
+  font-family: var(--mono);
+  user-select: text;
+}

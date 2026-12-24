@@ -529,6 +529,7 @@ export interface FlechaApi {
   newCircuit(): void;
   openOnionVersion(): void;
   retryConnection(): void;
+  checkConnection(): void;
   onExtensions(cb: (view: ExtensionsView) => void): void;
   /** Opens its popup beside `anchor`, in this page's coordinates. */
   openExtension(id: string, name: string, anchor: { x: number; y: number; width: number; height: number }): void;
