@@ -76,6 +76,22 @@ process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)))
 
 // ---- what the shell asks for --------------------------------------------------
 
+/**
+ * The path of the app that opens files with this extension, since `open` alone would hand a web
+ * address to the browser. The one for .mp4 or .mov when there is none, or it is Flecha itself.
+ */
+const DEFAULT_PLAYER = `
+ObjC.import('AppKit');
+function run([extension]) {
+  $.NSBundle.bundleWithPath('/System/Library/Frameworks/UniformTypeIdentifiers.framework').load;
+  for (const each of [extension, 'mp4', 'mov']) {
+    const type = $.NSClassFromString('UTType').typeWithFilenameExtension(each);
+    const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenContentType(type);
+    if (!app.isNil() && !/\\/Flecha[^/]*\\.app$/.test(app.path.js)) return app.path.js;
+  }
+  return '';
+}`;
+
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
   readBrowser: (id: string, cookiesOnly?: boolean) => readBrowser(String(id), !!cookiesOnly),
@@ -86,6 +102,18 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (page.protocol !== 'https:' && page.protocol !== 'http:') return reject(new Error('Only web pages open in Safari'));
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
+    }),
+  openInPlayer: (url: string, type: string) =>
+    new Promise<string>((resolve, reject) => {
+      const video = new URL(String(url));
+      if (video.protocol !== 'https:' && video.protocol !== 'http:') return reject(new Error('Only web addresses open in a player'));
+      if (process.platform !== 'darwin') return reject(new Error('Finding the default player is only for macOS'));
+      const extension = /^[a-z0-9]{2,5}$/.test(String(type)) ? String(type) : 'mp4';
+      execFile('osascript', ['-l', 'JavaScript', '-e', DEFAULT_PLAYER, extension], (err, out) => {
+        const app = out?.trim();
+        if (err || !app) return reject(err ?? new Error('No app on this Mac plays videos'));
+        execFile('open', ['-a', app, video.href], (failed) => (failed ? reject(failed) : resolve(path.basename(app, '.app'))));
+      });
     }),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');

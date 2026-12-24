@@ -230,8 +230,10 @@ export function toast(text: string) {
   if (!el) {
     el = Object.assign(document.createElement('div'), { className: 'shell-toast' });
     el.setAttribute('role', 'status');
-    document.body.append(el);
   }
+  // In full screen, only what is inside its element is seen.
+  const place = document.fullscreenElement ?? document.body;
+  if (el.parentElement !== place) place.append(el);
   el.textContent = text;
   el.hidden = false;
   clearTimeout(toastTimer);

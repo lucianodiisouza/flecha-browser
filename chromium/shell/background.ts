@@ -1399,6 +1399,11 @@ async function start() {
       if (!open) return copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome');
       return open.catch(() => copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome'));
     },
+    // Its page copies the address instead when there is no helper, or no player.
+    'watch:open-in-player': (url: string, type: string) => {
+      if (!nativeHost) throw new Error('No native host');
+      return nativeHost.openInPlayer(String(url), String(type));
+    },
     setTabSelection: (ids: string[]) => {
       here().selected = Array.isArray(ids) ? ids.map(String).filter((id) => store.state.tabs[id]) : [];
     },
