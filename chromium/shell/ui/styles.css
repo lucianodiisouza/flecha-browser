@@ -178,12 +178,14 @@ body {
   content: '✓  ' attr(data-flash);
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  align-content: center;
+  padding: 0 10px;
+  overflow: hidden;
   border-radius: inherit;
   font-weight: 600;
   color: var(--text);
+  text-align: center;
+  text-overflow: ellipsis;
   white-space: pre;
   pointer-events: none;
   animation: flash-in var(--medium) var(--ease);

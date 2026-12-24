@@ -323,6 +323,38 @@
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
         </div>
+        <h2 class="section-title">Torrents</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Send torrents to</strong>
+              <small>Flecha asks, then hands the magnet links you click and the .torrent files you download to this app. It downloads no torrent itself.</small>
+            </div>
+            <select id="torrentApp" class="select">
+              <option value="off">No app</option>
+              <option value="qbittorrent">qBittorrent</option>
+              <option value="transmission">Transmission</option>
+              <option value="system">This Mac's torrent app</option>
+            </select>
+          </label>
+          <div class="row" data-torrent="system"><small>Magnet links open in the app macOS has for them. It says nothing back, so the downloads panel doesn't show them.</small></div>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Address</strong><small id="torrentAddressHint"></small></div>
+            <input id="torrentAddress" class="text-field mono" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>User name</strong></div>
+            <input id="torrentUsername" class="text-field" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Password</strong><small>Only sent to the address above. Another address forgets it.</small></div>
+            <input id="torrentPassword" class="text-field" type="password" autocomplete="new-password" />
+          </label>
+          <div class="row" data-torrent="login">
+            <div class="row-text"><small id="torrentStatus" role="status"></small></div>
+            <button id="torrentTest" class="button" type="button">Test</button>
+          </div>
+        </div>
       </section>
 
       <section class="pane" data-pane="environments">

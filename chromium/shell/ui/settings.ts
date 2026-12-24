@@ -2,6 +2,7 @@ import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, 
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupTabsPane } from './tabsPane.js';
+import { setupTorrentSettings } from './torrentSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { spaceTint } from '../lib/spaceTint';
 import { askDialog } from '../settingsUi';
@@ -26,6 +27,7 @@ function icon(name: IconName) {
 }
 
 setupTabsPane(icon);
+setupTorrentSettings();
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));
 

@@ -5,6 +5,7 @@ import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { shownSpaceColor } from '../lib/spaceTint';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
+import { setupTorrents } from './torrents.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
@@ -1398,6 +1399,8 @@ function updatePalette() {
     // A matching shortcut or action is what was meant (`gh 12`, `settings`); otherwise searching is.
     if (items.length && !isUrl) items.push(searchItem);
     else items.unshift(searchItem);
+    // A pasted magnet link is for the torrent app, not for the search engine.
+    items.unshift(...torrents.suggestions(q));
   }
 
   const openTabs = Object.values(state.tabs)
@@ -1599,6 +1602,8 @@ document.addEventListener('mousedown', (e) => {
     downloadsPanel.hidden = true;
   }
 });
+
+const torrents = setupTorrents({ panel: downloadsPanel, h, icon, formatBytes });
 
 // ---- drop a tab on the page to split ---------------------------------------------------
 

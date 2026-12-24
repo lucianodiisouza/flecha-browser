@@ -26,6 +26,8 @@ import { registerFeatures, type Features } from './features';
 import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
+// On the first turn too, for the magnet link or the finished .torrent file that woke the background.
+import { registerTorrents } from './torrents';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
@@ -510,6 +512,8 @@ async function start() {
       shortcuts: shortcutHints(store.state),
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
+      // It holds a password; what the pages need of it, torrents.ts tells them.
+      torrents: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) ? media : undefined,
       nav: win.nav,
@@ -1551,8 +1555,8 @@ async function start() {
   /** Every Space, pinned tab and favorite as a JSON file in Downloads; Today and the archive come along. */
   async function exportSpaces() {
     const win = here();
-    // The agent token is a password to this browser: it stays out of files.
-    const { agent, window: _bounds, ...state } = store.state;
+    // The agent token is a password to this browser: it stays out of files. So does the torrent app's login.
+    const { agent, torrents, window: _bounds, ...state } = store.state;
     const tabs = Object.fromEntries(Object.entries(state.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
     const json = JSON.stringify({ ...state, tabs }, null, 2);
     const now = new Date();
@@ -1751,6 +1755,8 @@ async function start() {
       },
     },
   });
+
+  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
