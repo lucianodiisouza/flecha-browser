@@ -1,6 +1,7 @@
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
 import { IS_WINDOWS, displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
+import { KEY_TIPS } from '../lib/signInForms';
 
 declare global {
   interface Window {
@@ -19,6 +20,7 @@ const back = $<HTMLButtonElement>('back');
 const forward = $<HTMLButtonElement>('forward');
 const reload = $<HTMLButtonElement>('reload');
 const copy = $<HTMLButtonElement>('copy');
+const password = $<HTMLButtonElement>('password');
 const openInFlecha = $<HTMLButtonElement>('open-in-flecha');
 
 back.title = `Back  ${displayKeys('CmdOrCtrl+[')}`;
@@ -82,6 +84,9 @@ function render(s: FlechinhaState) {
   reload.replaceChildren(icon(s.loading ? 'close' : 'reload'));
   reload.title = s.loading ? 'Stop' : `Reload  ${displayKeys('CmdOrCtrl+R')}`;
   copy.disabled = empty;
+  // A sign-in or sign-up form on the page brings the key, as in the sidebar.
+  password.hidden = !s.signIn;
+  password.title = s.signIn ? KEY_TIPS[s.signIn] : '';
   openInFlecha.disabled = empty;
   const space = `${s.space.emoji ? s.space.emoji + ' ' : ''}${s.space.name}`;
   openInFlecha.title = `Move this page to ${space} as a tab  ${displayKeys('CmdOrCtrl+O')}`;
@@ -147,6 +152,7 @@ back.onclick = () => api.back();
 forward.onclick = () => api.forward();
 reload.onclick = () => (state?.loading ? api.stop() : api.reload());
 copy.onclick = () => api.copyLink();
+password.onclick = () => api.signIn();
 openInFlecha.onclick = () => api.openInFlecha();
 
 document.addEventListener('keydown', (e) => {

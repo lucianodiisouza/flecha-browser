@@ -9,7 +9,8 @@ import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
-import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
+import { KEY_TIPS } from '../lib/signInForms';
+import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, SignInKind, Space, TabInfo, UiState } from '../../shared/types';
 
 declare global {
   interface Window {
@@ -292,6 +293,11 @@ function renderUrlbar(s: UiState, active: TabInfo | undefined) {
   $('urlbar-icon').className = url?.startsWith('http:') && !isDevUrl(url) ? 'insecure' : '';
   $('urlbar-text').textContent = url ? host(url) : 'Search or enter URL';
   $('urlbar').classList.toggle('empty', !url);
+  // A sign-in or sign-up form on the page brings the key.
+  const signIn = active && s.signIn[active.id];
+  $('btn-password').hidden = !signIn;
+  if (!signIn || active.id !== appleNoticeTab) appleNotice.hidden = true;
+  $('btn-password').dataset.tip = signIn ? KEY_TIPS[signIn] : '';
   $('urlbar-env').replaceChildren(
     ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: `${s.environment.name} · ${s.shortcuts.nextEnvironment} to switch` }, s.environment.label)] : []),
   );
@@ -1008,6 +1014,16 @@ $('btn-extensions-toggle').onclick = () => api.setExtensionsCollapsed(!extension
 $('btn-more-extensions').onclick = () => toggleSitePanel();
 
 $('btn-site').onclick = () => toggleSitePanel();
+$('btn-password').onclick = () => {
+  const kind = state?.signIn[activeTab()?.id ?? ''];
+  if (kind === 'code') api.pasteCode();
+  else if (kind === 'new') api.suggestPassword();
+  else api.fillPassword();
+};
+$('btn-password').oncontextmenu = (e) => {
+  e.preventDefault();
+  api.passwordMenu();
+};
 $('btn-copy-link').onclick = () => {
   const tab = activeTab();
   if (tab) api.copyText(tab.url);
@@ -1153,6 +1169,21 @@ $('drm-dismiss').onclick = () => ($('drm-notice').hidden = true);
 $('drm-safari').onclick = () => {
   $('drm-notice').hidden = true;
   api.openInSafari(drmUrl);
+};
+
+// ---- Apple Passwords ----------------------------------------------------------------------
+
+/** Until you're done with it: another page, or the page once filled. */
+const appleNotice = $('apple-notice');
+let appleNoticeTab: string | undefined;
+api.onApplePasswords(() => {
+  appleNoticeTab = activeTab()?.id;
+  appleNotice.hidden = false;
+});
+$('apple-dismiss').onclick = () => (appleNotice.hidden = true);
+$('apple-open').onclick = () => {
+  appleNotice.hidden = true;
+  api.openApplePasswords();
 };
 
 // ---- Space editor -------------------------------------------------------------------
@@ -1326,6 +1357,16 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
+  { label: 'Fill Password', keywords: 'fill password sign in log in login autofill account key', icon: 'key', run: () => api.fillPassword() },
+  { label: 'Suggest a Strong Password', keywords: 'suggest strong password generate new random sign up key', icon: 'key', run: () => api.suggestPassword() },
+  { label: 'Paste One-Time Code', keywords: 'paste one-time code otp sms verification two-factor 2fa copied key', icon: 'key', run: () => api.pasteCode() },
+  ...(IS_MAC
+    ? ([
+        { label: 'Fill from Apple Passwords', keywords: 'fill apple passwords icloud keychain autofill sign in touch id key', icon: 'key', run: () => api.applePasswords() },
+        { label: 'Open Apple Passwords', keywords: 'open apple passwords app icloud keychain codes', icon: 'key', run: () => api.openApplePasswords() },
+      ] as const)
+    : []),
+  { label: 'Passwords for This Site', keywords: 'passwords site saved accounts logins manage show edit key', icon: 'key', run: () => api.sitePasswords() },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
   // The sidebar can't open a file picker, so this lands on Settings' Import… button.
@@ -1512,7 +1553,12 @@ paletteInput.addEventListener('blur', () => setTimeout(() => document.activeElem
 const peek = $('peek');
 const peekBar = peek.querySelector<HTMLElement>('.peek-bar')!;
 
+/** The page last seen with a sign-in or sign-up form in this window's Peek. */
+let peekForm: { url: string; kind?: SignInKind } | undefined;
+let shownPeek: PeekState | null = null;
+
 function renderPeek(p: PeekState | null) {
+  shownPeek = p;
   peek.hidden = !p;
   if (!p) return;
   const barHeight = 36;
@@ -1522,6 +1568,11 @@ function renderPeek(p: PeekState | null) {
     width: `${p.bounds.width}px`,
   });
   peekBar.querySelector('.peek-title')!.textContent = p.title || host(p.url);
+  // Chromium fills and saves passwords in tabs only: say so before you type one here.
+  const kind = peekForm?.url === p.url ? peekForm.kind : undefined;
+  $('peek-open').classList.toggle('sign-in', !!kind);
+  $('peek-open').dataset.tip = kind ? 'Passwords fill and save in tabs only' : 'Open as a tab';
+  $('peek-open').replaceChildren(icon(kind ? 'key' : 'external'), kind === 'new' ? 'Open as Tab to Sign Up' : kind ? 'Open as Tab to Sign In' : 'Open as Tab');
 }
 
 peek.addEventListener('mousedown', (e) => {
@@ -1868,5 +1919,11 @@ api.onPalette(openPalette);
 api.onEditSpace(openSpaceEditor);
 api.onRenameTab(renameTab);
 api.onPeek(renderPeek);
+api.onPeekSignIn((url, kind) => {
+  // Every window hears of it: the address says whose Peek it is.
+  const at = url ?? shownPeek?.url;
+  if (at) peekForm = { url: at, kind };
+  renderPeek(shownPeek);
+});
 api.onDownloads(renderDownloads);
 api.ready();

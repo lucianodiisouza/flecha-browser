@@ -308,8 +308,12 @@ function registerPeek(ctx: NativeContext) {
     // bar's Open Peek as Tab names the window the keys were pressed in.
     openPeek: (url: string) => void chrome.flechaPrivate.openPeek(String(url), windowOf(caller())),
     closePeek: () => void chrome.flechaPrivate.closePeek(windowOf(caller())),
-    promotePeek: (windowId?: number) =>
-      void chrome.flechaPrivate.promotePeek(typeof windowId === 'number' && windowId >= 0 ? windowId : windowOf(caller())),
+    promotePeek: async (windowId?: number) => {
+      const id = typeof windowId === 'number' && windowId >= 0 ? windowId : windowOf(caller());
+      await chrome.flechaPrivate.promotePeek(id);
+      // features/passwordFill.ts: a sign-in form in it can take a saved password now.
+      runHub('peekPromoted', id);
+    },
   });
 
   // The browser keeps one switch for every window, incognito ones too: the regular shell's.

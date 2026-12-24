@@ -17,6 +17,10 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** Opens System Settings › Privacy & Security › Full Disk Access, which Safari's import needs. macOS only. */
+  openFullDiskAccess(): void;
+  /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
+  openApplePasswords(): void;
 }
 
 export type ToShell =

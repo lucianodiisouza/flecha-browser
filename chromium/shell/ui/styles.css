@@ -150,8 +150,13 @@ body {
 }
 
 #urlbar-wrap:hover .url-action,
-.url-action:focus-visible {
+.url-action:focus-visible,
+#btn-password {
   opacity: 1;
+}
+
+.url-action[hidden] {
+  display: none;
 }
 
 .url-action:hover {
@@ -1476,6 +1481,10 @@ footer > .icon-button {
 
 .pill-button:hover {
   background: var(--surface-2);
+}
+
+#peek-open.sign-in {
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
 }
 
 .pill-button svg {

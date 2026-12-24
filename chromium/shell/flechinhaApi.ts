@@ -10,6 +10,7 @@ import { tabHistory, type TabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
 import { cmd, on } from './client';
+import { pasteCode } from './pasteCode';
 
 const windowId = chrome.flechaPrivate.getWindowId();
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -41,6 +42,7 @@ function emit() {
     tint: spaceTint(ui.tint, systemDark.matches),
     space: { name: space.name, emoji: space.emoji },
     searchEngineName: ui.searchEngineName,
+    signIn: isBlank(url) ? undefined : ui.signIn[String(tab.id)],
   };
   for (const cb of stateListeners) cb(state);
   paintWindow(state.tint);
@@ -89,6 +91,7 @@ chrome.tabs.onUpdated.addListener(async (_id, info, updated) => {
 chrome.tabs.onActivated.addListener(async (info) => info.windowId === (await windowId) && void refresh());
 
 const flash = (message: string) => flashListeners.forEach((cb) => cb(message));
+on('flechinha:flash', flash);
 
 /** Runs fn on the window's page, if it has one. */
 const onPage = (fn: (tabId: number) => unknown) => async () => {
@@ -137,6 +140,11 @@ const api: FlechinhaApi = {
         (err) => console.error('Flecha shell: copying failed', err),
       );
   },
+  signIn: onPage((id) => {
+    const kind = ui?.signIn[String(id)];
+    if (kind === 'code') return pasteCode(flash, id);
+    cmd(kind === 'new' ? 'suggestPassword' : 'fillPassword')(id);
+  }),
   openInFlecha: () => void windowId.then((id) => cmd('flechinha:openInFlecha')(id)),
   close: () => void windowId.then((id) => chrome.windows.remove(id)),
 };

@@ -17,3 +17,6 @@ export function importSummary(r: ImportResult) {
   if (!parts.length) return r.warnings[0] ?? 'Nothing to import';
   return r.warnings.length ? `${parts.join(' · ')}. ${r.warnings.join(' ')}` : parts.join(' · ');
 }
+
+/** The import's message when macOS keeps Safari's files from Flecha (native-host/browserImport.ts). */
+export const needsFullDiskAccess = (message: string | undefined) => !!message && /Full Disk Access/i.test(message);

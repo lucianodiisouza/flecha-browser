@@ -6,7 +6,7 @@
  * The feature modules add their Chromium listeners as they are imported, in the background's
  * first turn, so an event that wakes the background (a page loading, a console error) isn't lost.
  */
-import type { WindowView } from '../shared/types';
+import type { SignInKind, WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
@@ -19,6 +19,8 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
+import { showPasswordMenu } from './features/passwordMenu';
 
 export interface FeaturesContext {
   store: Store;
@@ -30,6 +32,8 @@ export interface FeaturesContext {
   liveTabId(flechaTabId: string): number | undefined;
   /** The Chromium tab of the active Flecha tab. */
   activeChromeTabId(): number | undefined;
+  /** Opens a page in a tab of the window the running command is for. */
+  openTab(url: string): void;
 }
 
 /** What the background's uiState() reads from the features. */
@@ -37,6 +41,7 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  signIn(): Record<string, SignInKind>;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -55,6 +60,12 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
+
+  // ---- passwords: the key in the address bar, and the right-click menu, follow the page ----
+  watchSignInFields(() => {
+    void showPasswordMenu();
+    ctx.broadcastState();
+  });
 
   // ---- responsive view ----
   const phone = responsive(ctx);
@@ -109,6 +120,14 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
     toggleResponsive: () => phone.toggle(),
 
+    // A Flechinha's toolbar names its page; elsewhere it's the active tab.
+    fillPassword: (tabId?: number) => fillPassword(tabId ?? ctx.activeChromeTabId()),
+    suggestPassword: (tabId?: number) => suggestPassword(tabId ?? ctx.activeChromeTabId()),
+    applePasswords: () => applePasswords(ctx.activeChromeTabId()),
+    fillCode: (code: string, tabId?: number) => fillCode(tabId ?? ctx.activeChromeTabId(), String(code)),
+    peekPromoted: (windowId?: number) => peekPromoted(windowId),
+    sitePasswords: () => ctx.openTab(sitePasswordsPage(store.activeTabOf(ctx.view())?.url)),
+
     // The sidebar's error badge: that tab, with DevTools open.
     showConsole: async (tabId: string) => {
       if (!store.state.tabs[tabId]) return;
@@ -129,5 +148,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    signIn: () => signInKinds(flechaIdFor),
   };
 }
