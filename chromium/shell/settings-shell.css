@@ -39,8 +39,28 @@ html {
   background: var(--red);
 }
 
-.connection-status[hidden] {
+.connection-status.idle .connection-dot {
+  background: var(--text-3);
+}
+
+.connection-status[hidden],
+[data-tailscale][hidden] {
   display: none;
+}
+
+/* A Space, what else is kept to it, and whether Tailscale opens there (tailscalePane.ts). */
+.tailscale-space strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tailscale-space .text-field {
+  flex: none;
+  width: 290px;
 }
 
 /* The way pages go: a line with a stop for each part of it. */

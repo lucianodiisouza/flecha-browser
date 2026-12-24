@@ -3,14 +3,17 @@
  * of it. `other` is another extension's hold on a setting; events are fired with `fire`.
  */
 export interface StandIn {
-  /** What Chromium would send pages through. */
+  /** What Chromium would send pages through: SCRIPT, when that depends on the page (see `way`). */
   proxy(): string;
+  way(url: string): string;
   rules: Map<number, any>;
   scripts: Map<string, any>;
   settings: Record<string, unknown>;
   /** Tabs moved to an address, in order. */
   moved: Array<{ tab: number; url: string }>;
   forgotten: string[];
+  /** The history. */
+  visited: string[];
   /** Requests of the shell's own, with what they would have gone through. */
   asked: Array<{ url: string; through: string; key?: string }>;
   sent: any[];
@@ -49,20 +52,24 @@ export interface Asked {
   top?: string;
 }
 
-/** Whether one of the rules set blocks a request. */
+/** Whether the rules set block a request: the one with the highest priority decides, and of two alike the one that allows. */
 export function ruledOut(rules: StandIn['rules'], { url, type = 'main_frame', initiator, tabId = 1, top }: Asked): boolean {
   const host = (address: string | undefined) => (address && address !== 'null' ? new URL(address).hostname : '');
   const within = (name: string, domains?: string[]) => domains?.some((d) => name === d || name.endsWith(`.${d}`));
-  return [...rules.values()].some(
+  const deciding = [...rules.values()].filter(
     ({ action, condition: c }) =>
-      action.type === 'block' &&
+      /^(block|allow)$/.test(action.type) &&
       (!c.resourceTypes || c.resourceTypes.includes(type)) &&
       (!c.regexFilter || new RegExp(c.regexFilter, 'i').test(url)) &&
       (!c.initiatorDomains || within(host(initiator), c.initiatorDomains)) &&
       (!c.topDomains || within(host(top), c.topDomains)) &&
+      (!c.requestDomains || within(host(url), c.requestDomains)) &&
       !within(host(url), c.excludedRequestDomains) &&
+      (!c.tabIds || c.tabIds.includes(tabId)) &&
       !c.excludedTabIds?.includes(tabId),
   );
+  const rank = ({ action, priority = 1 }: any) => priority * 2 + (action.type === 'allow' ? 1 : 0);
+  return deciding.sort((a, b) => rank(b) - rank(a))[0]?.action.type === 'block';
 }
 
 export const EXTENSION = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -75,12 +82,22 @@ export function standIn({ local = {}, session = {}, incognito = false, version =
   };
   let mine: any;
   const chromeState: StandIn = {
-    proxy: () => (chromeState.other.has('proxy') ? 'ANOTHER EXTENSION' : chromeState.own ? 'RELAY' : !mine ? 'SYSTEM' : mine.mode === 'fixed_servers' ? 'RELAY' : 'HOLD'),
+    proxy: () => (chromeState.other.has('proxy') ? 'ANOTHER EXTENSION' : chromeState.own ? 'RELAY' : !mine ? 'SYSTEM' : mine.mode === 'fixed_servers' ? 'RELAY' : /var kept/.test(mine.pacScript.data) ? 'SCRIPT' : 'HOLD'),
+    way: (url) => {
+      if (chromeState.proxy() !== 'SCRIPT') return chromeState.proxy();
+      const script = new Function(`${mine.pacScript.data}; return FindProxyForURL`)();
+      try {
+        return /^PROXY/.test(script(url, new URL(url).hostname)) ? 'RELAY' : 'DIRECT';
+      } catch {
+        return 'HOLD';
+      }
+    },
     rules: new Map(),
     scripts: new Map(),
     settings: {},
     moved: [],
     forgotten: [],
+    visited: [],
     asked: [],
     sent: [],
     called: [],
@@ -133,7 +150,7 @@ export function standIn({ local = {}, session = {}, incognito = false, version =
       updateContentScripts: async (scripts: any[]) => scripts.forEach((s) => chromeState.scripts.set(s.id, { ...chromeState.scripts.get(s.id), ...s })),
       unregisterContentScripts: async ({ ids }: any) => ids.forEach((id: string) => chromeState.scripts.delete(id)),
     },
-    webRequest: { onBeforeRequest: event('onBeforeRequest'), onAuthRequired: event('onAuthRequired'), onHeadersReceived: event('onHeadersReceived'), onBeforeSendHeaders: event('onBeforeSendHeaders') },
+    webRequest: { onBeforeRequest: event('onBeforeRequest'), onAuthRequired: event('onAuthRequired'), onHeadersReceived: event('onHeadersReceived'), onBeforeSendHeaders: event('onBeforeSendHeaders'), onResponseStarted: event('onResponseStarted'), onErrorOccurred: event('request.onErrorOccurred') },
     webNavigation: { onErrorOccurred: event('onErrorOccurred'), onCommitted: event('onCommitted'), onBeforeNavigate: event('onBeforeNavigate'), getAllFrames: async ({ tabId }: any) => [chromeState.tabs.find((t) => t.id === tabId)?.url, ...(chromeState.tabs.find((t) => t.id === tabId)?.frames ?? [])].map((url, frameId) => ({ frameId, url })) },
     tabs: {
       query: async () => chromeState.tabs.map((t) => ({ ...t })),
@@ -150,14 +167,14 @@ export function standIn({ local = {}, session = {}, incognito = false, version =
       onReplaced: event('tabs.onReplaced'),
     },
     windows: { create: async () => ({}), getAll: async () => chromeState.windows, onCreated: event('windows.onCreated'), onRemoved: event('windows.onRemoved') },
-    browsingData: { remove: async () => chromeState.onForget?.() },
-    history: { onVisited: event('history.onVisited'), deleteUrl: async ({ url }: any) => void chromeState.forgotten.push(url) },
+    browsingData: { remove: async (options: any, what: any) => (what?.serviceWorkers ? void chromeState.called.push(['forgetWorkers', options.origins]) : chromeState.onForget?.()) },
+    history: { search: async () => chromeState.visited.map((url) => ({ url })), onVisited: event('history.onVisited'), deleteUrl: async ({ url }: any) => void chromeState.forgotten.push(url) },
     flechaPrivate: { runInRegularProfile: async () => {}, closePeek: async (id: number) => void chromeState.called.push(['closePeek', id, chromeState.proxy()]) },
   };
   chromeState.globals = {
     chrome,
     fetch: async (url: string, init?: any) => {
-      const through = chromeState.proxy();
+      const through = chromeState.way(String(url));
       chromeState.asked.push({ url: String(url), through, key: init?.headers?.['x-flecha-key'] });
       // The shell's own requests are under its rules like any other.
       if (ruledOut(chromeState.rules, { url: String(url), type: 'xmlhttprequest', initiator: EXTENSION, tabId: -1 })) throw new Error('ERR_BLOCKED_BY_CLIENT');

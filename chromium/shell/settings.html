@@ -443,6 +443,47 @@
           <span class="mono">wireproxy</span> program<span id="wireproxyMissing" hidden>, which isn't on this computer yet (<span class="mono">github.com/windtf/wireproxy</span>)</span>.
         </p>
 
+        <h2 class="section-title">Tailscale</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Only in the Spaces and tabs I choose</strong>
+              <small>Your Tailscale devices, and the addresses you add below, open where you allow them and are refused in the rest of Flecha.</small>
+            </div>
+            <input type="checkbox" id="tailscaleOn" class="switch" />
+          </label>
+          <label class="row" data-tailscale hidden>
+            <div class="row-text">
+              <strong>Which Tailscale</strong>
+              <small id="tailscaleWayNote"></small>
+            </div>
+            <select id="tailscaleWay" class="select">
+              <option value="mac">This computer's</option>
+              <option value="own">One for Flecha alone</option>
+            </select>
+          </label>
+          <div class="row" id="tailscaleStatus" data-tailscale hidden>
+            <span class="connection-dot"></span>
+            <div class="row-text"><strong id="tailscaleState" role="status"></strong><small id="tailscaleMessage"></small></div>
+            <button id="tailscaleRetry" class="button" type="button">Try Again</button>
+            <button id="tailscaleSignOut" class="button" type="button">Sign Out</button>
+            <button id="tailscaleSignIn" class="button primary" type="button">Sign In…</button>
+          </div>
+          <div class="row" id="tailscaleMissing" data-tailscale hidden>
+            <div class="row-text">
+              <strong>Flecha can run a Tailscale of its own</strong>
+              <small>Your network then opens in Flecha without connecting this computer. It needs <span class="mono">brew install tailscale</span>, with nothing to start afterwards.</small>
+            </div>
+            <button id="copyTailscaleInstall" class="button" type="button">Copy Command</button>
+          </div>
+        </div>
+        <div class="card" id="tailscaleSpaces" data-tailscale hidden></div>
+        <p class="footnote" data-tailscale hidden>
+          Allow a single tab in its menu. An address beside a Space, on your local network for example, opens in that Space alone. This limits Flecha's pages, not your
+          other apps. Extensions can still reach your network while an allowed tab is open, and with WebRTC a page can send something to it, though not read a page
+          there. Sites of your network can't send notifications.
+        </p>
+
         <h2 class="section-title">Tor</h2>
         <div class="card">
           <div class="row">

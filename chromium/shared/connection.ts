@@ -8,6 +8,8 @@
  * answers "direct" because a piece is missing.
  */
 
+import type { TailscalePlan, TailscaleStatus } from './tailnet';
+
 export type ProxyKind = 'socks5' | 'http' | 'https' | 'wireguard';
 
 export interface SavedProxy {
@@ -53,6 +55,8 @@ export interface ConnectionPlan {
   proxies: SavedProxy[];
   routes: Record<RouteName, Hops>;
   torThrough?: string;
+  /** Tailscale in some Spaces and tabs (shell/tailscale.ts); unset while that is off. */
+  tailscale?: TailscalePlan;
 }
 
 export interface TorStatus {
@@ -71,6 +75,9 @@ export interface ConnectionStatus {
   problems: Record<string, string>;
   /** Private windows that are open. */
   windows?: number;
+  tailscale?: TailscaleStatus;
+  /** Whether macOS has a proxy set, which a script of Flecha's would take the place of. Told while Tailscale is kept to some tabs. */
+  macProxy?: boolean;
 }
 
 /** Answered by the relay itself, never sent on: proof that pages go through it (native-host/relay.ts). */
@@ -173,7 +180,7 @@ export function planFor(settings: ConnectionSettings): ConnectionPlan {
 }
 
 /** Whether the native host has anything to do for these settings. */
-export const needsRelay = (plan: ConnectionPlan) => plan.routes.normal.length > 0;
+export const needsRelay = (plan: ConnectionPlan) => plan.routes.normal.length > 0 || !!plan.tailscale?.relay;
 
 export interface RouteState {
   state: 'ready' | 'starting' | 'down';

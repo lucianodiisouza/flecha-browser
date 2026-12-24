@@ -15,6 +15,7 @@ import { isOnionHost, needsRelay, routeName, ROUTES, routeState, secretName, typ
 import { madeBy, startWindow, type PrivateWindow } from './privateWindow';
 import { Relay } from './relay';
 import { httpConnect, ProxyError, socksConnect, socksDoor, socksGreet, type Login, type Target } from './socks';
+import { findTailscale, Tailscale } from './tailscale';
 import { findTor, Tor } from './tor';
 import { startWireproxy, type Tunnel } from './wireproxy';
 
@@ -40,6 +41,9 @@ export interface ConnectionOptions {
   startWindow?: typeof startWindow;
   findTor?: () => string | undefined;
   findWireproxy?: () => string | undefined;
+  findTailscale?: typeof findTailscale;
+  /** How long Flecha's own Tailscale stays once nothing uses it. */
+  lingers?: number;
   round?: number;
 }
 
@@ -60,6 +64,7 @@ export class Connection {
   private plan: ConnectionPlan | undefined;
   private relay: Relay | undefined;
   private tor: Tor;
+  readonly tailscale: Tailscale;
   private door: { port: number; close(): void } | undefined;
   private doorLogin: Login | undefined;
   private tunnels = new Map<string, Promise<Tunnel>>();
@@ -74,6 +79,7 @@ export class Connection {
 
   constructor(private options: ConnectionOptions) {
     this.tor = new Tor(options.dir, () => this.report(), options.findTor ?? findTor);
+    this.tailscale = new Tailscale(options.dir, () => this.report(), options.findTailscale, options.lingers);
   }
 
   status(): ConnectionStatus {
@@ -82,6 +88,8 @@ export class Connection {
       tor: this.tor.status,
       problems: { ...this.problems },
       windows: this.windows.size || undefined,
+      tailscale: this.tailscale.status,
+      macProxy: this.tailscale.macProxy,
     };
   }
 
@@ -123,6 +131,7 @@ export class Connection {
       void tunnel.then((t) => t.stop(), () => undefined);
     }
 
+    this.tailscale.apply(plan.tailscale);
     if (before?.torThrough !== plan.torThrough || (plan.torThrough && changed(plan.torThrough))) this.stopTor();
     await this.run();
     // Said right away rather than at the first page: a wrong password, a proxy that is off.
@@ -153,7 +162,7 @@ export class Connection {
       return this.stopTor();
     }
     if (!this.relay) {
-      const relay = new Relay((route, target, isolation) => this.dial(route, target, isolation), {
+      const relay = new Relay((route, target, isolation, session) => this.dial(route, target, isolation, session), {
         describe: (route) => ({ route, way: routeName(this.plan?.routes[route] ?? [], this.plan ?? { proxies: [] }), tor: !!this.plan?.routes[route].includes('tor'), exit: this.plan?.routes[route].at(-1) === 'tor' ? 'tor' : 'proxy', ...this.state(route) }),
         renew: (session) => {
           const old = this.windows.get(session.name);
@@ -251,6 +260,7 @@ export class Connection {
     this.relay?.stop();
     this.relay = undefined;
     this.stopTor();
+    this.tailscale.stop();
     for (const tunnel of this.tunnels.values()) void tunnel.then((t) => t.stop(), () => undefined);
     this.tunnels.clear();
     for (let i = 0; i < 25 && this.windows.size; i++) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -258,7 +268,7 @@ export class Connection {
 
   // ---- opening connections ------------------------------------------------------------
 
-  private dial(route: RouteName, target: Target, isolation: string): Promise<Duplex> {
+  private dial(route: RouteName, target: Target, isolation: string, session: string): Promise<Duplex> {
     const { plan } = this;
     if (!plan) throw new Error('Flecha is changing its connection');
     let hops: Hops = plan.routes[route];
@@ -266,6 +276,11 @@ export class Connection {
       if (!hops.includes('tor')) throw new Error('Onion sites open only where everything goes through Tor');
       // By Tor alone: a proxy behind it has no way there.
       hops = plan.routes.tor;
+    }
+    if (this.tailscale.keeps(target.host)) {
+      // Refused to other tabs before it gets here. A private window's Flecha knows nothing of this.
+      if (session !== 'normal' || hops.includes('tor')) throw new Error('Tailscale is only for normal windows that don’t go through Tor');
+      return this.tailscale.open(target);
     }
     // Never direct from here: a route with nothing on it wasn't meant to come this way.
     if (!hops.length) throw new Error('These windows aren’t set to go through Flecha’s relay');

@@ -287,6 +287,18 @@ export interface UiState extends BrowserState {
   media?: { tabId: string; playing: boolean };
   /** Unset while pages go direct. */
   connection?: ConnectionView;
+  /** Tailscale in some Spaces and tabs (tailscale.ts); unset while that is off. */
+  tailscale?: TailscaleView;
+}
+
+/** Where Tailscale is allowed, for the sidebar. */
+export interface TailscaleView {
+  /** In this window's Space. */
+  space: boolean;
+  /** In these tabs by themselves. */
+  tabs: string[];
+  /** The network's devices, where the active tab or its Space may open them. */
+  devices: Array<{ name: string; url: string; online: boolean }>;
 }
 
 /** The way a window's pages go, for the sidebar (connection.ts). */

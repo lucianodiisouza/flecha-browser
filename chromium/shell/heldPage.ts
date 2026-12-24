@@ -5,6 +5,7 @@
 import './noPageMenu';
 import { invoke, on } from './client';
 import { heldAddress } from './lib/held';
+import type { TailscaleRefusal } from './tailscale';
 
 const $ = (id: string) => document.getElementById(id)!;
 const address = heldAddress(location.href);
@@ -21,6 +22,8 @@ interface Explained {
   shut: boolean;
   /** Its settings are those of the Flecha that opened it. */
   privateWindow?: boolean;
+  /** An address that is kept to some Spaces and tabs. */
+  tailscale?: TailscaleRefusal;
 }
 
 const sentence = (text: string | undefined) => (text && !/[.!?]$/.test(text) ? `${text}.` : (text ?? ''));
@@ -48,6 +51,27 @@ const open = () => address && location.replace(address);
 const settings = () => invoke('openSettings', 'connection');
 const NOTHING_SENT = 'Nothing was sent to this site, and nothing goes out another way while you wait.';
 
+/** An address of the person's Tailscale network, or one they added to it, that doesn't open here now. */
+function showKept({ why, message, added, guess, space }: TailscaleRefusal) {
+  const nothing = 'Nothing was sent to it.';
+  if (why === 'incognito') return show('Tailscale isn’t used in incognito windows', `This address is kept to the Spaces and tabs you choose. Open it in a normal window. ${nothing}`, []);
+  if (why === 'tor') return show('Tailscale isn’t used through Tor', `Normal windows go through Tor, which never reaches your own network. ${nothing}`, [['Connection Settings', settings]]);
+  if (why === 'elsewhere') {
+    const what = added ? 'You keep this address to some Spaces and tabs' : guess ? 'This may be a device of your Tailscale network, which Flecha can’t ask about now. You keep it to some Spaces and tabs' : 'This is on your Tailscale network, which you keep to some Spaces and tabs';
+    const allow = (where: 'space' | 'tab') => () => invoke('tailscale:allow', where, address);
+    return show(
+      'Not allowed in this tab',
+      `${what}, and this isn’t one of them. ${nothing}`,
+      [...(space ? [['Allow in This Space', allow('space')] as [string, () => unknown]] : []), ['Allow in This Tab', allow('tab')]],
+      space ? `“${space}” then opens your whole network. A tab’s permission ends when you close it.` : 'It ends when you close the tab.',
+    );
+  }
+  waited = true;
+  if (why === 'starting') return show('Connecting to Tailscale', sentence(message) || 'The page opens by itself in a moment.', [], nothing);
+  if (why === 'signin') return show('Sign in to Tailscale', 'Flecha’s own Tailscale isn’t signed in yet. The page opens by itself once it is.', [['Sign In…', () => invoke('tailscale:signIn')], ['Connection Settings', settings]], nothing);
+  show('Tailscale isn’t connected', `${sentence(message)} The page opens by itself once it is.`.trim(), [['Try Again', () => invoke('tailscale:ask')], ['Connection Settings', settings]], nothing);
+}
+
 async function refresh() {
   if (!address) return show('Nothing to open', '', []);
   if (location.search === '?https') {
@@ -59,8 +83,10 @@ async function refresh() {
   if (location.search === '?onion') {
     return show('This onion site opens in a Tor window', 'It has no https. An onion site doesn’t need it, but Chromium turns such sites down in normal windows.', [['Open in a Tor Window', () => invoke('newTorWindow', address)]]);
   }
+  if (location.search === '?plain') return show('This site has no https', 'Chromium doesn’t open such a site by a public name. Open it by its address in your network, like http://192.168.1.20.', [['Try Again', open]]);
   const now = await invoke<Explained>('connection:explain', address).catch(() => undefined);
   if (!now) return;
+  if (now.tailscale && now.tailscale.why !== 'ready') return showKept(now.tailscale);
   if (now.state === 'ready') {
     if (waited || location.search !== '?failed') return open();
     return show('This page didn’t open', `${sentence(now.why) || 'The site didn’t answer.'} Pages here go through ${now.through}.`, [['Try Again', open], ...(now.through === 'Tor' ? ([['New Circuit for This Site', newCircuit]] as Array<[string, () => unknown]>) : [])]);

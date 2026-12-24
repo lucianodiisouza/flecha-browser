@@ -5,6 +5,7 @@ import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { shownSpaceColor } from '../lib/spaceTint';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
+import { deviceTyped } from '../../shared/tailnet';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
@@ -186,6 +187,7 @@ function render(s: UiState) {
   $('space-emoji').hidden = !space.emoji;
   title.dataset.spaceId = space.id;
   $('space-isolated').hidden = !space.isolated;
+  $('space-tailscale').hidden = !s.tailscale?.space;
 
   arrangeSidebar(s);
   renderPinnedHeader(space);
@@ -545,6 +547,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
       : null,
     errorBadge(tab),
     isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: 'Boosted: your script or styles for this site run here' }, icon('zap')) : null,
+    state?.tailscale?.tabs.includes(tab.id) ? h('span', { class: 'tailscale-mark', title: 'Your Tailscale network opens in this tab, until you close it' }, icon('network')) : null,
     tab.device === 'mobile'
       ? h('span', { class: 'device-badge', title: 'Phone-sized mirror' }, icon('phone'))
       : h('span', { class: 'split-badge', title: 'In split view' }, icon('columns')),
@@ -1329,7 +1332,7 @@ function closePalette() {
   api.closePalette();
 }
 
-type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
+type PaletteGroup = '' | 'Tailscale' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
 
 /** Commands the bar can run, found by typing any word of their label or keywords. */
 const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; run: () => void }> = [
@@ -1373,7 +1376,7 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'New Tor Identity', keywords: 'tor identity circuit anonymous fresh', icon: 'reload', run: () => api.newIdentity() },
   { label: 'New Tor Circuit for This Site', keywords: 'tor circuit site relay', icon: 'reload', run: () => api.newCircuit() },
   { label: 'Check My Connection', keywords: 'check connection address ip leak dns webrtc tor vpn', icon: 'shield', run: () => api.checkConnection() },
-  { label: 'Connection', keywords: 'connection proxy vpn tor socks wireguard onion address', icon: 'shield', run: () => api.openSettings('connection') },
+  { label: 'Connection', keywords: 'connection proxy vpn tor socks wireguard onion tailscale address', icon: 'shield', run: () => api.openSettings('connection') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
   // The sidebar can't open a file picker, so this lands on Settings' Import… button.
   { label: 'Import Spaces from File', keywords: 'import spaces restore backup file json', icon: 'import', run: () => api.openSettings('tabs-spaces') },
@@ -1406,6 +1409,12 @@ function updatePalette() {
   const activeUrl = activeId ? state.tabs[activeId]?.url : undefined;
 
   $('palette-mode').textContent = { navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode];
+
+  // The network's devices, where they may open: only in this tab if it is the one that is allowed.
+  const network = state.tailscale;
+  const openDevice = (url: string) => (network?.space ? open(url) : api.navigate(url));
+  const typed = network && deviceTyped(q, network.devices);
+  const device = ({ name, online }: { name: string; online: boolean }, url: string): PaletteItem => ({ group: 'Tailscale', icon: 'network', label: name, sub: online ? host(url) : 'Offline', run: () => openDevice(url) });
 
   if (q) {
     const isUrl = webAddress(q) !== undefined;
@@ -1445,7 +1454,10 @@ function updatePalette() {
     // A matching shortcut or action is what was meant (`gh 12`, `settings`); otherwise searching is.
     if (items.length && !isUrl) items.push(searchItem);
     else items.unshift(searchItem);
+    // A device by its name: that, rather than a search, which would tell the search engine of it.
+    if (typed) items.unshift({ ...device(typed.device, typed.url), group: '', label: q, sub: 'Open' });
   }
+  for (const one of (network?.devices ?? []).filter((d) => d !== typed?.device && d.name.includes(lower)).slice(0, 6)) items.push(device(one, one.url));
 
   const openTabs = Object.values(state.tabs)
     .filter((t) => matches(t.title, t.url) && !(paletteMode === 'split' && t.id === activeId))

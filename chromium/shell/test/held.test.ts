@@ -19,7 +19,7 @@ const ONION = `${'a'.repeat(56)}.onion`;
 test('a held page gives its address back, and only a web one', () => {
   for (const address of [`http://${ONION}/a?b=1#c`, 'https://example.com/?q=100%25&x=#held.html#', 'https://é.example/']) assert.equal(heldAddress(heldPage(address)), address);
   // Why it is held doesn't change the address.
-  for (const why of ['failed', 'https', 'onion']) assert.equal(heldAddress(heldPage('http://example.com/?a=1#b', why)), 'http://example.com/?a=1#b');
+  for (const why of ['failed', 'https', 'onion', 'plain']) assert.equal(heldAddress(heldPage('http://example.com/?a=1#b', why)), 'http://example.com/?a=1#b');
   assert.equal(heldAddress('/held.html?other#https%3A%2F%2Fa.com'), undefined);
   assert.equal(heldAddress('https://example.com/held.html#https%3A%2F%2Fa.com'), undefined);
   for (const bad of ['javascript:alert(1)', 'chrome://settings', 'data:text/html,x', '']) assert.equal(heldAddress(heldPage(bad)), undefined, bad);

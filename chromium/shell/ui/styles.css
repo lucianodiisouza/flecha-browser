@@ -610,16 +610,19 @@ body {
   -webkit-user-select: text;
 }
 
-#space-isolated {
+#space-isolated,
+#space-tailscale {
   display: grid;
   color: var(--text-3);
 }
 
-#space-isolated[hidden] {
+#space-isolated[hidden],
+#space-tailscale[hidden] {
   display: none;
 }
 
-#space-isolated svg {
+#space-isolated svg,
+#space-tailscale svg {
   width: 13px;
   height: 13px;
 }
@@ -910,7 +913,8 @@ body {
 /* Status marks on the right of a row; they make room for the close button on hover. */
 .split-badge,
 .device-badge,
-.boost-mark {
+.boost-mark,
+.tailscale-mark {
   display: grid;
   color: var(--text-3);
 }
@@ -925,7 +929,8 @@ body {
 
 .split-badge svg,
 .device-badge svg,
-.boost-mark svg {
+.boost-mark svg,
+.tailscale-mark svg {
   width: 13px;
   height: 13px;
 }
@@ -936,7 +941,8 @@ body {
 
 .row:hover .split-badge,
 .row:hover .device-badge,
-.row:hover .boost-mark {
+.row:hover .boost-mark,
+.row:hover .tailscale-mark {
   display: none;
 }
 
@@ -1093,6 +1099,8 @@ body {
 .row.drop-split-right .error-badge,
 .row.drop-split-left .boost-mark,
 .row.drop-split-right .boost-mark,
+.row.drop-split-left .tailscale-mark,
+.row.drop-split-right .tailscale-mark,
 .row.drop-split-left .device-badge,
 .row.drop-split-right .device-badge,
 .row.drop-split-left .audio-mark,

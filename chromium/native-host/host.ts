@@ -23,6 +23,7 @@ import { clearLeftovers } from './privateWindow';
 import { deleteSecret, readSecret, saveSecret } from './keychain';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 import { cleanProxy, secretName, type WindowOptions } from '../shared/connection';
+import { findTailscale, readTailscale } from './tailscale';
 import { findTor } from './tor';
 import { findWireproxy, wireguardConfig } from './wireproxy';
 
@@ -113,7 +114,13 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       url: /^https?:\/\//i.test(String(options?.url)) ? String(options.url) : undefined,
       preferences: options?.preferences,
     }),
-  findConnectionTools: () => ({ tor: findTor(), wireproxy: findWireproxy() }),
+  findConnectionTools: () => {
+    const { tailscale, own } = findTailscale();
+    return { tor: findTor(), wireproxy: findWireproxy(), tailscale: tailscale[0], tailscaled: own?.tailscaled };
+  },
+  readTailscale: () => readTailscale(),
+  signInTailscale: () => connection.tailscale.signIn(),
+  signOutTailscale: () => connection.tailscale.signOut(),
   setProxySecret: (id: string, secret?: string) => {
     if (!cleanProxy({ id: String(id), kind: 'wireguard' })) throw new Error('Not a proxy');
     if (!secret) return deleteSecret(secretName(id));
