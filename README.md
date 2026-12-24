@@ -71,6 +71,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Environments: group a project's origins (local, staging, production) in Settings; ⌥⌘E moves the page to the next one with the same path, and the address bar shows a LOCAL, STAGING or PROD badge
 - Chromium's DevTools (⌥⌘I), View source (⌥⌘U), zoom and Find in page
 - Coding agents (MCP): Settings, Coding agents turns on a local MCP server (127.0.0.1, token required) so Claude Code, Cursor and others can list tabs, read pages and console logs, take screenshots, click, type, run JavaScript, and list or install extensions from the Chrome Web Store (an extension that asks for broad permissions still waits for you to confirm it). It needs the native host (see Install)
+- Local AI: from the command bar, summarize, explain or translate the page (or what's selected on it), list what it asks you to do, or ask it questions. A model on your own computer answers, through [Ollama](https://ollama.com), so the page isn't sent anywhere; Flecha picks an installed model, or you choose one in the window
 
 **Privacy and the rest of the browser**
 
@@ -78,6 +79,8 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 
 - Built-in ad and tracker blocking (EasyList and EasyPrivacy as declarativeNetRequest rules, plus element hiding), toggled in Settings
 - Block third-party cookies, and clear browsing data by time range (Spaces with their own logins included)
+- Search by meaning, off until you turn it on (Settings › Privacy): the command bar also finds pages you've seen from what they're about, in other words than their title. A model on your computer reads them through [Ollama](https://ollama.com) (`embeddinggemma`, or `nomic-embed-text` for English); what is kept stays in your profile, can be erased, and leaves out incognito, pages with a password field, and most bank, mail and health sites. A Space with separate logins keeps its pages to itself
+- Search my history for…, at the bottom of the command bar: describe a page in any words, and the AI model you use gives the words its title may have, which Flecha looks for in your history. The model gets what you typed and nothing of your history
 - Flecha keeps its encryption key in its own Keychain item, "Flecha Safe Storage", rather than Chromium's shared one, so a Mac with Chromium or another fork isn't asked to let Flecha into that app's key. Profiles from 0.1.3 or earlier carry the old key over once: macOS asks one time after the update (Always Allow), and you stay signed in
 - Incognito windows get the same Flecha frame, with one in-memory Space that is forgotten when the last incognito window closes
 - Import bookmarks, history and cookies (so you stay signed in) from other browsers, and Arc's sidebar (needs the native host): Spaces keep their colour and icon, and Spaces from other Arc profiles get their own logins. Chromium browsers' cookies are decrypted with the key in your keychain, so macOS asks first

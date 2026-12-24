@@ -256,6 +256,30 @@
             <input type="checkbox" id="blockThirdPartyCookies" class="switch" />
           </label>
         </div>
+        <h2 class="section-title">Search by Meaning</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Find pages by what they're about</strong>
+              <small>
+                The command bar also finds pages you've seen when you describe them in other words. For each page you stay on for a
+                few seconds, Flecha keeps its title, its address, its first lines and a list of numbers for its meaning, in your
+                Flecha profile on this computer. A model on this computer makes the numbers, through Ollama; nothing is sent anywhere.
+              </small>
+            </div>
+            <input type="checkbox" id="pageSearch" class="switch" />
+          </label>
+          <div class="row" id="pageSearchKept" hidden>
+            <div class="row-text"><strong id="pageSearchCount"></strong><small id="pageSearchNote"></small></div>
+            <button id="pageSearchErase" class="button danger" type="button">Erase…</button>
+          </div>
+        </div>
+        <p class="footnote">
+          Never kept: incognito windows, and pages that ask for a password or a card. Most bank, mail and health sites are left out
+          too, by their address; the rule is simple and can miss one. A Space with separate cookies and logins only finds the pages
+          seen in it, no other Space does, and they are erased with it. Turning this on starts with the titles in your history, for
+          the Spaces that share their logins. Clearing the history erases those pages here.
+        </p>
         <h2 class="section-title">Clear Browsing Data</h2>
         <div class="card">
           <label class="row">

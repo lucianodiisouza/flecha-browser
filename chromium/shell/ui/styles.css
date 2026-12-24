@@ -1575,6 +1575,12 @@ footer > .icon-button {
   color: var(--text-3);
 }
 
+#palette-results .note {
+  padding: 8px 10px 6px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
 #palette-results .item {
   display: flex;
   align-items: center;

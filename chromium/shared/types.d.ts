@@ -221,6 +221,8 @@ export interface BrowserState {
   linkRules?: LinkRule[];
   /** Chromium's "block third-party cookies", applied through chrome.privacy. */
   blockThirdPartyCookies?: boolean;
+  /** Keeps what the pages you see are about, on this computer, to find them by meaning. Default off. */
+  pageSearch?: boolean;
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -367,6 +369,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  pageSearch: boolean;
   autoPictureInPicture: boolean;
 }
 
@@ -477,10 +480,35 @@ export interface SettingsApi {
   onArchive(cb: (archive: ArchivedTab[]) => void): void;
   /** Settings → Privacy: clears browsing data from the last `sinceHours` (0: all time), every Space included. */
   clearBrowsingData(request: { sinceHours: number; history: boolean; cookies: boolean; cache: boolean }): Promise<void>;
+  /** Settings → Privacy: the pages kept to find them by meaning. */
+  pageSearch(): Promise<PageSearchStatus>;
+  erasePageSearch(): Promise<PageSearchStatus>;
   /** Saves every Space, pinned tab and favorite to a file in Downloads. */
   exportSpaces(): Promise<void>;
   /** Replaces the Spaces with those in an exported file, after asking. */
   importSpaces(json: string): Promise<void>;
+}
+
+/** The pages kept to find them by meaning, and the local model that reads them. */
+export interface PageSearchStatus {
+  pages: number;
+  /** Those the model hasn't read yet. */
+  waiting: number;
+  /** Whether Ollama is running. */
+  ollama: boolean;
+  /** The installed model in use; none when Ollama has none that fits. */
+  model?: string;
+  /** Whether it works across languages, rather than mostly in English. */
+  multilingual?: boolean;
+}
+
+/** What "Search my history for…" found. */
+export interface FoundPages {
+  pages: HistoryEntry[];
+  /** The words the model gave, which were looked for. */
+  terms: string[];
+  /** The model's name. */
+  model: string;
 }
 
 export interface InstalledExtension {
@@ -516,6 +544,10 @@ export interface FlechaApi {
   onDownloads(cb: (items: DownloadInfo[], started?: DownloadInfo) => void): void;
   ready(): void;
   searchHistory(query: string): Promise<HistoryEntry[]>;
+  /** Pages you have seen whose meaning is near the query; none unless Settings → Privacy has that on. */
+  searchPages(query: string): Promise<HistoryEntry[]>;
+  /** Pages of the history that fit a description, with words from the chosen AI model; rejects with what to do when there's none. */
+  findInHistory(description: string, signal: AbortSignal): Promise<FoundPages>;
   /** Most visited sites, one per host. */
   topSites(): Promise<HistoryEntry[]>;
   /** An installed app's icon as a data URL, by its name in /Applications. */
@@ -591,6 +623,8 @@ export interface FlechaApi {
   toggleResponsive(): void;
   showConsole(tabId: string): void;
   editBoost(kind: 'script' | 'styles'): void;
+  /** The local AI window on the page in front (a model on this computer, through Ollama). */
+  openAi(task: 'summarize' | 'explain' | 'todos' | 'translate' | 'ask'): void;
   openBoostsFolder(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */

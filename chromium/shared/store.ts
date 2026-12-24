@@ -802,6 +802,11 @@ export class Store {
     this.changed();
   }
 
+  setPageSearch(on: boolean) {
+    this.state.pageSearch = !!on;
+    this.changed();
+  }
+
   /** The sidebar's "Running locally" section: shown, collapsed, and the ports it leaves out. */
   setLocalServers(prefs: { show?: boolean; collapsed?: boolean; ignoredPorts?: number[] }) {
     if (typeof prefs.show === 'boolean') this.state.showLocalServers = prefs.show;
