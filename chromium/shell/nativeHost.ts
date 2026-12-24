@@ -12,13 +12,15 @@
  */
 import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../shared/types';
 import type { Store } from '../shared/store';
-import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
+import type { AgentPeer, AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
+import { agentSessions } from './agentSessions';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
 import { agentKey } from './lib/agentKeys';
+import { NO_PEER } from './lib/agentSessions';
 import { resolveInput } from './lib/url';
 
 export interface NativeHostContext {
@@ -156,7 +158,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       if (message.error) console.error('Flecha shell: agent bridge failed:', message.error);
       changed();
     } else if (message.type === 'tool') {
-      void runTool(message.name as AgentToolName, message.args ?? {}).then((result) => {
+      void runTool(message.name as AgentToolName, message.args ?? {}, message.peer ?? NO_PEER).then((result) => {
         try {
           post({ type: 'toolResult', id: message.id, result });
         } catch {
@@ -261,7 +263,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
   // ---- the agent bridge ---------------------------------------------------------
 
   let endpoint: string | undefined;
-  let activity: { tabId?: string; action: string; at: number } | undefined;
+  let activity: { tabId?: string; action: string; at: number; sessionId?: string } | undefined;
+  /** The session whose tool started last: what a tool says it does comes before anything it waits for. */
+  let acting: string | undefined;
   let activityTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Starts, stops or re-keys the bridge whenever Settings change it. */
@@ -287,7 +291,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   syncAgent();
 
   function showActivity(tabId: string | undefined, action: string) {
-    activity = { tabId, action, at: Date.now() };
+    activity = { tabId, action, at: Date.now(), sessionId: acting };
     ctx.broadcastState();
     // Drop the "busy" highlight once the agent has been quiet for a moment.
     clearTimeout(activityTimer);
@@ -312,13 +316,22 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return tabs;
   }
 
-  async function runTool(name: AgentToolName, args: Record<string, any>): Promise<AgentResult> {
-    try {
-      return await tools[name](args);
-    } catch (err) {
-      return fail(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const sessions = agentSessions({
+    store,
+    broadcastState: () => ctx.broadcastState(),
+    closeTabs: (ids) => ids.forEach((id) => ctx.tabs.close(id)),
+    openTab: (url) => void ctx.tabs.open(url, false),
+  });
+
+  const runTool = (name: AgentToolName, args: Record<string, any>, peer: AgentPeer): Promise<AgentResult> =>
+    sessions.run(peer, name, args, store.activeTabOf(ctx.view())?.id, async () => {
+      try {
+        acting = peer.id;
+        return await tools[name](args);
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err));
+      }
+    });
 
   /** The tool's tab (the active one by default) with its Chromium tab, after telling the sidebar. */
   async function target(id: string | undefined, action: string) {
@@ -627,9 +640,13 @@ export function registerNativeHost(ctx: NativeHostContext) {
           busy: Date.now() - activity.at < 3_500,
           tabId: activity.tabId,
           action: activity.action,
+          name: sessions.name(activity.sessionId),
+          sessionId: activity.sessionId,
         }
       );
     },
+    /** Each agent session, its tabs and its history. */
+    sessions,
     /** The bridge's address while it runs, for Settings. */
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */
