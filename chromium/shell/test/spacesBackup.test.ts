@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, test, type TestContext } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { PICKER_SCRIPT, WRITER, chooseBackupFolder, defaultBackupFolder, saveBackup, whyNot, writeBackup } from '../../native-host/spacesBackup.ts';
@@ -259,7 +259,8 @@ test('what a backup cut short left behind goes with the next one', async (t) => 
 
 const isMac = process.platform === 'darwin';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flecha-test-'));
-after(() => fs.rmSync(dir, { recursive: true, force: true }));
+// Not after(): while the build below is awaited, Node can take the file's tests for done and run it.
+process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const outfile = path.join(dir, 'flecha-host.cjs');
 // The host's own file, as build.mjs makes it.
 await build({ entryPoints: [fileURLToPath(new URL('../../native-host/main.ts', import.meta.url))], bundle: true, platform: 'node', format: 'cjs', target: 'node22', outfile });
