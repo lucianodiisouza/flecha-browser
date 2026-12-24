@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 await build({
-  entryPoints: [path.join(here, 'host.ts')],
+  entryPoints: [path.join(here, 'main.ts')],
   outfile: path.join(here, 'dist/flecha-host.cjs'),
   bundle: true,
   platform: 'node',

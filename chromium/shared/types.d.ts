@@ -213,6 +213,16 @@ export interface BrowserState {
   adBlock?: boolean;
   /** The MCP bridge for coding agents: off unless turned on in Settings. */
   agent?: { enabled: boolean; token: string };
+  /** The daily backup of the Spaces: off unless turned on in Settings. It is this computer's own, so it stays out of exports. */
+  spacesBackup?: {
+    enabled: boolean;
+    /** Absolute path. */
+    folder?: string;
+    /** When the last backup into `folder` was made. */
+    lastAt?: number;
+    /** Why the last try failed; the next hour tries again. */
+    error?: BackupFailure;
+  };
   /** The welcome tour has been finished (or skipped). */
   onboarded?: boolean;
   /** Your own keyboard shortcuts by command id (Electron accelerators); null removes a shortcut. */
@@ -368,11 +378,21 @@ export interface SettingsView {
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
   autoPictureInPicture: boolean;
+  /** `folder` is for display only. */
+  spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
+}
+
+/** Why a backup of the Spaces failed, in words for Settings. */
+export interface BackupFailure {
+  message: string;
+  /** macOS refused, or may be asking the user: System Settings is where to allow it. */
+  privacy?: boolean;
 }
 
 /** The downloads folder is only changed through the folder picker, never set directly. */
-export type SettingsPatch = Partial<Omit<SettingsView, 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint'>> & {
+export type SettingsPatch = Partial<Omit<SettingsView, 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint' | 'spacesBackup'>> & {
   agentEnabled?: boolean;
+  spacesBackupEnabled?: boolean;
   /** An accelerator, null for no shortcut, or 'default' to go back to Flecha's. */
   shortcut?: { id: string; keys: string | null };
   resetShortcuts?: boolean;
@@ -481,6 +501,12 @@ export interface SettingsApi {
   exportSpaces(): Promise<void>;
   /** Replaces the Spaces with those in an exported file, after asking. */
   importSpaces(json: string): Promise<void>;
+  /** The system's folder picker, for the daily backup (macOS). */
+  chooseBackupFolder(): Promise<SettingsView>;
+  /** Backs the Spaces up now; the view says how it went. */
+  backUpNow(): Promise<SettingsView>;
+  /** Opens System Settings where macOS keeps which apps may use Documents and iCloud Drive. */
+  openPrivacySettings(): Promise<void>;
 }
 
 export interface InstalledExtension {
