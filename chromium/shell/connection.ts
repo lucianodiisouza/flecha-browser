@@ -20,6 +20,7 @@ import type { BrowserState, ConnectionView } from '../shared/types';
 import type { HostMethods } from '../native-host/protocol';
 import type { Verdict } from './lib/connectionCheck';
 import { heldAddress, heldPage, onionOffer } from './lib/held';
+import { allowPlainHttp, heldForHttps } from './features/privacy';
 import { broadcast, caller, flashIn, handle } from './hub';
 import { incognito } from './incognito';
 
@@ -744,6 +745,7 @@ chrome.webNavigation.onErrorOccurred.addListener(async ({ tabId, frameId, url, e
   await begun;
   const onion = isOnion(url);
   const from = asked.get(tabId) ?? url;
+  if (heldForHttps(from)) return holdForHttps(tabId, from);
   // Chromium tried https by itself, and goes on to the address as it was asked for.
   if (from !== url && from.replace(/^http:/i, 'https:') === url) return;
   const blocked = /BLOCKED_BY_CLIENT/.test(error);
@@ -763,6 +765,7 @@ chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
   else if (frameId === 0 && /^https?:/i.test(url)) onionTabs.delete(tabId);
   if (frameId !== 0) return;
   hasGone(tabId);
+  clearTimeout(httpsLate.get(tabId));
   freshTabs.delete(tabId);
   // Flecha's page took over: it waits by itself.
   if (heldAddress(url)) failed.delete(tabId);
@@ -777,6 +780,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   freshTabs.delete(tabId);
   onionTabs.delete(tabId);
   hasGone(tabId);
+  clearTimeout(httpsLate.get(tabId));
 });
 
 /** The address each tab was last sent to, before Chromium or a rule made https of it. */
@@ -784,7 +788,21 @@ const asked = new Map<number, string>();
 chrome.webNavigation.onBeforeNavigate.addListener(({ tabId, frameId, url }) => {
   if (frameId !== 0) return;
   asked.set(tabId, url);
+  watchHttps(tabId, url);
 });
+
+/** Many a site without https doesn't say no: it doesn't answer. */
+const HTTPS_ANSWERS = 6_000;
+const httpsLate = new Map<number, ReturnType<typeof setTimeout>>();
+function watchHttps(tabId: number, url: string) {
+  clearTimeout(httpsLate.get(tabId));
+  if (heldForHttps(url)) httpsLate.set(tabId, setTimeout(() => holdForHttps(tabId, url), HTTPS_ANSWERS * (isRelayed() ? 4 : 1)));
+}
+/** HTTPS Only, and this site has none: asks first. */
+function holdForHttps(tabId: number, address: string) {
+  clearTimeout(httpsLate.get(tabId));
+  void chrome.tabs.update(tabId, { url: heldPage(address, 'https') }).catch(() => undefined);
+}
 
 // ---- the relay's password ----------------------------------------------------------------------------
 
@@ -941,6 +959,7 @@ export function registerConnection(context: ConnectionContext) {
     },
     /** The held page's own button: its tab isn't on the site. */
     'connection:circuitFor': (address: string) => askRelay(`/circuit?host=${encodeURIComponent(new URL(String(address)).hostname)}`).then(() => undefined),
+    'connection:plainHttp': (address: string) => allowPlainHttp(String(address)),
     retryConnection: () => (own ? poll() : incognito ? undefined : leaving ? saveSettings({}) : replan()),
     'connection:explain': (address: string) => explain(String(address)),
     checkConnection: async () => {
@@ -1033,6 +1052,8 @@ export function connectionView(address: string | undefined, chromeId: number | u
 
 /** Whether this Flecha is a private window's own. */
 export const inPrivateFlecha = () => !!own;
+/** The same, and through Tor. */
+export const inTorWindow = () => !!own?.tor;
 
 /** Whether pages take another way than direct: what leaves Flecha (Safari, say) wouldn't. */
 export const isRelayed = () => !!own || (!incognito && hops().length > 0);

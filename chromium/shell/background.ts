@@ -38,6 +38,7 @@ import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
+import { clearLastSession } from './features/privacy';
 // Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
 import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, registerConnection, windowPreferences } from './connection';
 
@@ -117,6 +118,7 @@ async function start() {
   const store = new Store(persistence);
   // A normal window opened in a private window's Flecha (⌘N) isn't a first start.
   if (inPrivateFlecha() && !incognito) store.setOnboarded(true);
+  await clearLastSession(store.state).catch((err) => console.error('Flecha shell: clearing the last session failed', err));
   for (const tab of await chrome.tabs.query({})) if (tab.id !== undefined) tabWindows.set(tab.id, tab.windowId);
 
   // ---- the windows --------------------------------------------------------------------

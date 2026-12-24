@@ -221,6 +221,25 @@ export interface BrowserState {
   linkRules?: LinkRule[];
   /** Chromium's "block third-party cookies", applied through chrome.privacy. */
   blockThirdPartyCookies?: boolean;
+  privacy?: PrivacySettings;
+}
+
+/** Privacy for every day (features/privacy.ts); each is off unless turned on, noPings aside. */
+export interface PrivacySettings {
+  /** Tells sites not to sell or share your data (Global Privacy Control). */
+  gpc?: boolean;
+  /** Other sites aren't told which page you come from. */
+  trimReferrer?: boolean;
+  /** Pages open without the tracking parameters in their address. */
+  cleanUrls?: boolean;
+  /** No report to a site when you click a link that asks for one (<a ping>). Default on. */
+  noPings?: boolean;
+  /** Tor windows run no scripts. */
+  torNoScripts?: boolean;
+  /** Cleared when Flecha starts again. */
+  clearHistory?: boolean;
+  clearCookies?: boolean;
+  clearCache?: boolean;
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -387,6 +406,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  privacy: PrivacySettings;
   autoPictureInPicture: boolean;
 }
 

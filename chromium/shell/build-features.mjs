@@ -15,6 +15,8 @@ export const featureEntries = {
   checkPage: path.join(here, 'checkPage.ts'),
   noWebrtc: path.join(here, 'features/noWebrtc.ts'),
   onionLinks: path.join(here, 'features/onionLinks.ts'),
+  gpcPage: path.join(here, 'features/gpcPage.ts'),
+  referrerPage: path.join(here, 'features/referrerPage.ts'),
 };
 
 export function copyFeatureStatic(out) {

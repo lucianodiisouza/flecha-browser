@@ -1,4 +1,4 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, PrivacySettings, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
@@ -800,6 +800,12 @@ export class Store {
 
   setBlockThirdPartyCookies(block: boolean) {
     this.state.blockThirdPartyCookies = !!block;
+    this.changed();
+  }
+
+  setPrivacy(patch: PrivacySettings) {
+    const on = Object.entries(patch ?? {}).filter(([, value]) => typeof value === 'boolean');
+    this.state.privacy = { ...this.state.privacy, ...Object.fromEntries(on) };
     this.changed();
   }
 

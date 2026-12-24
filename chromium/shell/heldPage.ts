@@ -50,6 +50,12 @@ const NOTHING_SENT = 'Nothing was sent to this site, and nothing goes out anothe
 
 async function refresh() {
   if (!address) return show('Nothing to open', '', []);
+  if (location.search === '?https') {
+    return show('This site has no secure version', 'Opened anyway, the last Tor relay on the way can read and change what the site sends.', [
+      ['Go Back', () => history.go(-1)],
+      ['Open Without Encryption', async () => (await invoke('connection:plainHttp', address), setTimeout(open, 200))],
+    ]);
+  }
   if (location.search === '?onion') {
     return show('This onion site opens in a Tor window', 'It has no https. An onion site doesn’t need it, but Chromium turns such sites down in normal windows.', [['Open in a Tor Window', () => invoke('newTorWindow', address)]]);
   }
