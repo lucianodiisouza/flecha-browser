@@ -9,6 +9,7 @@ import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
+import { copyStatus } from '../lib/siteCopyStatus';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
 declare global {
@@ -1323,6 +1324,8 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     run: () => state && api.resetSpaceTabs(state.activeSpaceId),
   },
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
+  { label: 'Save This Page', keywords: 'save page copy offline download archive html', icon: 'download', run: () => api.savePage() },
+  { label: 'Save This Site…', keywords: 'save site website copy clone offline download mirror', icon: 'download', run: () => api.saveSite() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
@@ -1544,6 +1547,7 @@ function formatBytes(n: number) {
 }
 
 function downloadStatus(d: DownloadInfo) {
+  if (d.copy) return copyStatus(d.copy, d.state === 'progressing', formatBytes);
   if (d.state === 'completed') return formatBytes(d.received);
   if (d.state === 'cancelled') return 'Cancelled';
   if (d.state === 'interrupted') return 'Failed';
@@ -1576,7 +1580,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
           'button',
           {
             class: 'icon-button',
-            title: d.state === 'progressing' ? 'Cancel' : 'Show in Finder',
+            title: d.state === 'progressing' ? (d.copy ? 'Stop, and keep what is saved' : 'Cancel') : 'Show in Finder',
             onclick: (e: Event) => {
               e.stopPropagation();
               if (d.state === 'progressing') api.cancelDownload(d.id);

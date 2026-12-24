@@ -175,6 +175,69 @@
   gap: 8px;
 }
 
+/* Save This Site… (siteCopyDialog.ts) */
+.copy-dialog {
+  width: 420px;
+}
+
+.copy-choices {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.copy-choice,
+.copy-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.copy-choice input {
+  margin: 2px 0 0;
+  accent-color: var(--selection);
+}
+
+.copy-choice > span,
+.copy-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.copy-choice small,
+.copy-row small {
+  display: block;
+  color: var(--text-2);
+}
+
+.copy-row {
+  align-items: center;
+  min-height: 28px;
+  margin-top: 8px;
+}
+
+.copy-row select {
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  /* Chromium draws the arrow against the border: this keeps it off the edge. */
+  border-right: 6px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 0 0 0.5px var(--surface-line), 0 1px 1.5px rgba(11, 37, 69, 0.08);
+  font: inherit;
+}
+
+.copy-row select:disabled {
+  opacity: 0.45;
+}
+
+.copy-dialog .shell-dialog-buttons {
+  margin-top: 18px;
+}
+
 /* ---- notes ------------------------------------------------------------------- */
 
 .shell-toast {
