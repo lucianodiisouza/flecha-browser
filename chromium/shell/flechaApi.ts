@@ -190,6 +190,8 @@ const api: FlechaApi = {
   toggleResponsive: cmd('toggleResponsive'),
   showConsole: cmd('showConsole'),
   editBoost: cmd('editBoost'),
+  openAi: cmd('openAi'),
+  openWriting: cmd('openWriting'),
   openBoostsFolder: cmd('openBoostsFolder'),
   splitWith: cmd('splitWith'),
   swapSplit: cmd('swapSplit'),
