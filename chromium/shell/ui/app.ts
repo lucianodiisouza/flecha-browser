@@ -1543,7 +1543,16 @@ function formatBytes(n: number) {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
+/** What a download in progress is waiting for, and the reason in full for the tooltip. */
+const WAITING = {
+  place: ['Choose where to save it', 'The window asks where to save each file, one after the other.'],
+  insecure: ['Not secure (http)', "This file didn't come over a secure connection all the way, so someone on the network could have changed it. Keep it only if you trust it."],
+  dangerous: ['Could harm your computer', 'Files of this kind can harm your computer. Keep it only if you trust where it comes from.'],
+  held: ['Held back by Chromium', 'Chromium is waiting for your answer before it keeps this file.'],
+} as const;
+
 function downloadStatus(d: DownloadInfo) {
+  if (d.waiting) return WAITING[d.waiting][0];
   if (d.state === 'completed') return formatBytes(d.received);
   if (d.state === 'cancelled') return 'Cancelled';
   if (d.state === 'interrupted') return 'Failed';
@@ -1559,18 +1568,28 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
 
   $('downloads-list').replaceChildren(
     ...items.map((d) => {
+      // A file held back needs a yes or a no; one that waits for its Save dialog has it there.
+      const held = !!d.waiting && d.waiting !== 'place';
       const progress = d.state === 'progressing' && d.total ? d.received / d.total : d.state === 'completed' ? 1 : 0;
       return h(
         'li',
         {
-          class: `download ${d.state}`,
-          title: d.state === 'completed' ? 'Open' : d.url,
+          class: `download ${d.state}${held ? ' held' : ''}`,
+          title: d.waiting ? `${WAITING[d.waiting][1]}\n${d.url}` : d.state === 'completed' ? 'Open' : d.url,
           onclick: () => api.openDownload(d.id),
         },
         h('span', { class: 'name' }, d.filename),
         h('span', { class: 'status' }, downloadStatus(d)),
-        d.state === 'progressing'
+        d.state === 'progressing' && !d.waiting
           ? h('span', { class: 'bar' }, h('span', { class: 'fill', style: `width: ${Math.round(progress * 100)}%` }))
+          : null,
+        held
+          ? h(
+              'span',
+              { class: 'choice' },
+              h('button', { class: 'text-button', onclick: () => api.keepDownload(d.id) }, 'Keep…'),
+              h('button', { class: 'text-button', onclick: () => api.deleteDownload(d.id) }, 'Delete'),
+            )
           : null,
         h(
           'button',

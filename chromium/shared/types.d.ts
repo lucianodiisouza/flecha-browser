@@ -117,6 +117,12 @@ export interface ImportResult {
   warnings: string[];
 }
 
+/**
+ * What a download in progress needs from you: where to save it, or a yes, because it came over
+ * http, is of a dangerous kind, or Chromium holds it back without saying why.
+ */
+export type DownloadWaiting = 'place' | 'insecure' | 'dangerous' | 'held';
+
 export interface DownloadInfo {
   id: string;
   filename: string;
@@ -125,6 +131,7 @@ export interface DownloadInfo {
   received: number;
   total: number;
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  waiting?: DownloadWaiting;
   startedAt: number;
 }
 
@@ -605,6 +612,10 @@ export interface FlechaApi {
   openDownload(id: string): void;
   revealDownload(id: string): void;
   cancelDownload(id: string): void;
+  /** A file held back: opens Chromium's own list of downloads, where a click keeps it. */
+  keepDownload(id: string): void;
+  /** A file held back: gone, and off the list. */
+  deleteDownload(id: string): void;
   clearDownloads(): void;
   promotePeek(): void;
   finishOnboarding(): void;
