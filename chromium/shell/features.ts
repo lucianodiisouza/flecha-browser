@@ -19,6 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import { setUnsafeSites } from './features/unsafeSites';
 
 export interface FeaturesContext {
   store: Store;
@@ -63,9 +64,14 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
+  // ---- the warning before dangerous sites: on unless turned off in Settings ----
+  const warnOn = () => store.state.warnUnsafeSites !== false;
+  setUnsafeSites(warnOn());
+
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
+    setUnsafeSites(warnOn());
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));
