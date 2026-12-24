@@ -1417,6 +1417,33 @@ footer > .icon-button {
   transition: width var(--medium) var(--ease);
 }
 
+/* Held back until you decide: the two answers take the place of the bar and of Cancel. */
+.download.held .status {
+  color: var(--red);
+}
+
+.download.held .icon-button {
+  display: none;
+}
+
+.download .choice {
+  grid-area: bar;
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.download .choice .text-button {
+  padding: 3px 9px;
+  background: var(--surface-line);
+  color: var(--text);
+}
+
+.download .choice .text-button:hover {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
 #downloads-list .empty {
   padding: 10px 8px 12px;
   color: var(--text-3);
