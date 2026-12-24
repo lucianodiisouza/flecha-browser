@@ -557,6 +557,9 @@ function render(view: SettingsView) {
   downloadsFolder.textContent = view.downloadsFolder;
   downloadsFolder.title = view.downloadsFolder;
   askWhereToSave.checked = view.askWhereToSave;
+  fastDownloadsCard.hidden = view.fastDownloads === undefined;
+  fastDownloads.checked = !!view.fastDownloads;
+  void showConnections();
   for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
     card.classList.toggle('selected', card.dataset.theme === view.theme);
     card.setAttribute('aria-checked', String(card.dataset.theme === view.theme));
@@ -623,6 +626,84 @@ document.getElementById('openBoosts')!.addEventListener('click', () => api.openB
 document.getElementById('showTour')!.addEventListener('click', () => api.showTour());
 document.getElementById('chooseFolder')!.addEventListener('click', async () => render(await api.chooseDownloadsFolder()));
 askWhereToSave.addEventListener('change', async () => render(await api.set({ askWhereToSave: askWhereToSave.checked })));
+
+// ---- Downloads: several connections at once -------------------------------------------------
+
+const fastDownloadsCard = document.getElementById('fastDownloadsCard')!;
+const fastDownloads = document.getElementById('fastDownloads') as HTMLInputElement;
+const fastDownloadsStatus = document.getElementById('fastDownloadsStatus')!;
+const fastDownloadsNote = document.getElementById('fastDownloadsNote')!;
+fastDownloads.addEventListener('change', async () => render(await api.set({ fastDownloads: fastDownloads.checked })));
+
+type Connections = Awaited<ReturnType<SettingsApi['connections']>>;
+
+function connectionRow(connection: Connections['connections'][number], on: boolean) {
+  const row = document.createElement('label');
+  row.className = 'row connection';
+  const text = document.createElement('div');
+  text.className = 'row-text';
+  const name = document.createElement('strong');
+  name.textContent = connection.name;
+  const detail = document.createElement('small');
+  detail.textContent = connection.metered
+    ? connection.active
+      ? 'Connected. Can use mobile data, which may cost money.'
+      : 'Not connected. Can use mobile data, which may cost money.'
+    : connection.active
+      ? 'Connected'
+      : 'Not connected';
+  text.append(name, detail);
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.className = 'switch';
+  check.checked = on;
+  check.addEventListener('change', async () => render(await api.set({ downloadConnection: { key: connection.key, on: check.checked } })));
+  row.append(text, check);
+  return row;
+}
+
+function connectionsStatus({ connections, on, inTheWay, folderClosed }: Connections) {
+  if (inTheWay === 'vpn') return 'A VPN is on, so downloads go through it as usual, and through nothing else.';
+  if (inTheWay) return 'A proxy is set, so downloads go through it as usual, and through nothing else.';
+  if (folderClosed) return 'macOS keeps Flecha’s helper out of your Downloads folder, so downloads go as usual. To allow it, switch on flecha-node in System Settings › Privacy & Security › Files & Folders.';
+  const ready = connections.filter((c) => c.active && on.includes(c.key)).map((c) => c.name);
+  if (ready.length < 2) return 'For now downloads go as usual: this takes two connections, both connected and switched on.';
+  return `Ready: ${ready.join(' + ')}`;
+}
+
+let connectionsShown = '';
+/** The rows below the switch. Drawn again only when something changed, or a switch would lose its focus. */
+async function showConnections() {
+  // Asking takes the native host, so only when someone looks.
+  if (fastDownloads.checked && !fastDownloadsCard.offsetParent) return;
+  let rows: HTMLElement[] = [];
+  let status = '';
+  let key = 'off';
+  if (fastDownloads.checked) {
+    try {
+      const found = await api.connections();
+      // Switched off meanwhile.
+      if (!fastDownloads.checked) return;
+      key = JSON.stringify(found);
+      // What is plugged in comes first.
+      rows = [...found.connections].sort((a, b) => Number(b.active) - Number(a.active)).map((c) => connectionRow(c, found.on.includes(c.key)));
+      status = connectionsStatus(found);
+    } catch {
+      key = 'failed';
+      status = 'The connections couldn’t be read, so downloads go as usual.';
+    }
+  }
+  if (key === connectionsShown) return;
+  connectionsShown = key;
+  for (const row of fastDownloadsCard.querySelectorAll('.connection')) row.remove();
+  fastDownloadsCard.append(...rows);
+  fastDownloadsStatus.textContent = status;
+  fastDownloadsStatus.hidden = !status;
+  fastDownloadsNote.hidden = !rows.length;
+}
+// Something may be plugged in while the pane is there to see it.
+setInterval(() => fastDownloads.checked && document.visibilityState === 'visible' && void showConnections(), 3000);
+document.querySelector('.nav-item[data-pane="downloads"]')!.addEventListener('click', () => void showConnections());
 
 searchEngine.addEventListener('change', async () =>
   render(await api.set({ searchEngine: searchEngine.value as SettingsView['searchEngine'] })),

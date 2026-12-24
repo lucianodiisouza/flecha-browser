@@ -1366,7 +1366,7 @@ footer > .icon-button {
 .download {
   display: grid;
   grid-template-columns: 1fr auto;
-  grid-template-areas: 'name action' 'status action' 'bar bar';
+  grid-template-areas: 'name action' 'status action' 'via action' 'bar bar';
   column-gap: 6px;
   padding: 7px 4px 7px 8px;
   border-radius: var(--radius-md);
@@ -1387,6 +1387,13 @@ footer > .icon-button {
 .download .status {
   grid-area: status;
   font: var(--text-xs) var(--mono);
+  color: var(--text-2);
+}
+
+.download .via {
+  grid-area: via;
+  margin-top: 2px;
+  font-size: var(--text-xs);
   color: var(--text-2);
 }
 

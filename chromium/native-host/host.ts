@@ -5,6 +5,7 @@
  * - Importing from other browsers (browserImport.ts), or from a bookmarks file one exported:
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
+ * - Downloads through several of the computer's connections at once (fastDownload.ts).
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -13,10 +14,13 @@
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
+import { readNetwork } from './connections';
+import { FastDownload } from './fastDownload';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -72,7 +76,21 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)));
+process.stdin.on('end', () => {
+  stopDownloads();
+  void bridge.stop().finally(() => process.exit(0));
+});
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
+process.on('exit', () => stopDownloads());
+
+// ---- downloads through several connections ----------------------------------------
+
+const downloads = new Map<string, FastDownload>();
+/** Chromium kills a host two seconds after closing it: first of all no process and no partial file stays. */
+function stopDownloads() {
+  for (const download of downloads.values()) download.stopNow();
+  downloads.clear();
+}
 
 // ---- what the shell asks for --------------------------------------------------
 
@@ -86,6 +104,26 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (page.protocol !== 'https:' && page.protocol !== 'http:') return reject(new Error('Only web pages open in Safari'));
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
+    }),
+  readNetwork: () => readNetwork(),
+  mayUseDownloads: () =>
+    fs.promises.opendir(path.join(os.homedir(), 'Downloads')).then(
+      (folder) => folder.close().then(() => true),
+      (err: NodeJS.ErrnoException) => err.code !== 'EPERM' && err.code !== 'EACCES',
+    ),
+  startFastDownload: (job) => {
+    if (downloads.has(job.id)) throw new Error('Already begun');
+    const download = new FastDownload(job, (update) => send({ type: 'fastDownload', id: job.id, update }));
+    downloads.set(job.id, download);
+    void download.run().finally(() => downloads.delete(job.id));
+  },
+  adoptFastDownload: (id) => downloads.get(id)?.adopt(),
+  stopFastDownload: (id) => downloads.get(id)?.stopNow(),
+  chooseConnections: (choices) => downloads.forEach((d) => d.choose(choices)),
+  openFile: (file, reveal) =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin' || !path.isAbsolute(file)) return reject(new Error('Not a file on this Mac'));
+      execFile('open', reveal ? ['-R', file] : [file], (err) => (err ? reject(err) : resolve()));
     }),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');

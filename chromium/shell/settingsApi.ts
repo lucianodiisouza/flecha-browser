@@ -67,6 +67,7 @@ const api: SettingsApi = {
   get: () => invoke<SettingsView>('settings:get'),
   set: (patch) => invoke<SettingsView>('settings:set', patch),
   chooseDownloadsFolder: () => invoke<SettingsView>('settings:choose-downloads-folder').then(tellNotYet),
+  connections: () => invoke('settings:connections'),
   makeDefaultBrowser: () => invoke<SettingsView>('settings:make-default-browser').then(tellNotYet),
   newAgentToken: () => invoke<SettingsView>('settings:new-agent-token'),
   // Extension pages may write the clipboard themselves (the clipboardWrite permission).

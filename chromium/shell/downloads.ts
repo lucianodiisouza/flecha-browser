@@ -8,10 +8,13 @@
  * background going to sleep). Clearing erases finished downloads from Chromium's list; the
  * files stay on disk, as in Electron.
  *
+ * A big file may come through several connections at once instead (fastDownloads.ts).
+ *
  * TODO(chromium): Settings' download folder and "ask where to save" are Chromium prefs
  * (download.default_directory, download.prompt_for_download), which an extension can't set.
  */
 import type { DownloadInfo } from '../shared/types';
+import { cancelFastDownload, clearFastDownloads, openFastDownload, watchDownloads, withFastDownloads } from './fastDownloads';
 import { broadcast, handle, onConnect } from './hub';
 import { sessionKey } from './incognito';
 
@@ -45,7 +48,7 @@ function toInfo(item: chrome.downloads.DownloadItem): DownloadInfo {
 
 async function items(): Promise<DownloadInfo[]> {
   const found = await chrome.downloads.search({ startedAfter: await since, orderBy: ['-startTime'] });
-  return found.map(toInfo);
+  return withFastDownloads(found.map(toInfo));
 }
 
 let progressTimer: ReturnType<typeof setInterval> | undefined;
@@ -68,15 +71,20 @@ export function registerDownloads() {
   chrome.downloads.onCreated.addListener((item) => void emit(item));
   chrome.downloads.onChanged.addListener(() => void emit());
   chrome.downloads.onErased.addListener(() => void emit());
+  watchDownloads(() => void emit());
   onConnect(() => void emit());
 
   const id = (value: string) => Number(value);
   handle({
     // Opening needs a click, so pages open downloads themselves (flechaApi); this is the fallback.
-    openDownload: (value: string) => chrome.downloads.open(id(value)),
-    revealDownload: (value: string) => chrome.downloads.show(id(value)),
-    cancelDownload: (value: string) => chrome.downloads.cancel(id(value)),
+    openDownload: (value: string) => openFastDownload(value, false) || chrome.downloads.open(id(value)),
+    revealDownload: (value: string) => openFastDownload(value, true) || chrome.downloads.show(id(value)),
+    cancelDownload: async (value: string) => {
+      await cancelFastDownload(value);
+      await chrome.downloads.cancel(id(value));
+    },
     clearDownloads: async () => {
+      await clearFastDownloads();
       for (const d of await items()) if (d.state !== 'progressing') await chrome.downloads.erase({ id: id(d.id) });
       void emit();
     },

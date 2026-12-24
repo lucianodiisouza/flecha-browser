@@ -1547,7 +1547,8 @@ function downloadStatus(d: DownloadInfo) {
   if (d.state === 'completed') return formatBytes(d.received);
   if (d.state === 'cancelled') return 'Cancelled';
   if (d.state === 'interrupted') return 'Failed';
-  return d.total ? `${formatBytes(d.received)} of ${formatBytes(d.total)}` : formatBytes(d.received);
+  const done = d.total ? `${formatBytes(d.received)} of ${formatBytes(d.total)}` : formatBytes(d.received);
+  return d.speed === undefined ? done : `${done}, ${formatBytes(d.speed)}/s`;
 }
 
 function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
@@ -1569,6 +1570,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
         },
         h('span', { class: 'name' }, d.filename),
         h('span', { class: 'status' }, downloadStatus(d)),
+        d.connections ? h('span', { class: 'via' }, `Through ${d.connections.join(' + ')}`) : null,
         d.state === 'progressing'
           ? h('span', { class: 'bar' }, h('span', { class: 'fill', style: `width: ${Math.round(progress * 100)}%` }))
           : null,
