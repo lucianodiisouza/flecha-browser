@@ -132,7 +132,7 @@ function fakeQbittorrent({ password = 'secret', since52 = true, banned = false, 
     if (path === 'app/version') return new Response('v5.2.0');
     if (path === 'app/defaultSavePath') return new Response('/Users/me/Downloads');
     if (path === 'torrents/add') return since52 ? Response.json({ success_count: 1, pending_count: 0, failure_count: 0, added_torrent_ids: [HASH] }) : new Response('Ok.');
-    if (path.startsWith('torrents/info')) return Response.json([{ dlspeed: 9681262, eta: 87, hash: HASH, name: 'debian-8.1.0-amd64-CD-1.iso', progress: 0.16108787059783936, size: 657457152, state: 'downloading' }]);
+    if (path.startsWith('torrents/info')) return Response.json([{ dlspeed: 9681262, upspeed: 512, num_seeds: 12, num_complete: 85, num_leechs: 3, num_incomplete: -1, eta: 87, hash: HASH, name: 'debian-8.1.0-amd64-CD-1.iso', progress: 0.16108787059783936, size: 657457152, state: 'downloading' }]);
     if (path === 'torrents/stop') return new Response(null, { status: since52 ? 200 : 404 });
     return new Response('');
   });
@@ -147,7 +147,7 @@ test('qBittorrent: one login serves every request, whatever its version', async 
     assert.ok(calls.every((c) => c.init.redirect === 'manual' && c.init.credentials === 'include'));
     assert.equal(await app.add({ magnet: `magnet:?xt=urn:btih:${HASH}` }, '/Volumes/Big'), since52 ? HASH : undefined);
     assert.equal(calls.at(-1)?.body, JSON.stringify([['urls', `magnet:?xt=urn:btih:${HASH}`], ['savepath', '/Volumes/Big']]));
-    assert.deepEqual(await app.list([HASH]), [{ hash: HASH, name: 'debian-8.1.0-amd64-CD-1.iso', state: 'downloading', progress: 0.16108787059783936, size: 657457152, speed: 9681262 }]);
+    assert.deepEqual(await app.list([HASH]), [{ hash: HASH, name: 'debian-8.1.0-amd64-CD-1.iso', state: 'downloading', progress: 0.16108787059783936, size: 657457152, speed: 9681262, up: 512, seeders: { connected: 12, all: 85 }, leechers: { connected: 3, all: undefined }, left: 87 }]);
     // Named pause before 5.0.
     await app.pause(HASH);
     assert.equal(calls.at(-1)?.url.split('/').at(-1), since52 ? 'stop' : 'pause');
@@ -199,7 +199,7 @@ function fakeTransmission({ password = 'secret', auth = true, old = false } = {}
     assert.equal(jsonrpc, '2.0');
     if (method === 'session_get') return Response.json({ jsonrpc, id, result: { download_dir: '/dl' } });
     if (method === 'torrent_add') return Response.json({ jsonrpc, id, result: { torrent_added: { hash_string: HASH, id: 1, name: 'a' } } });
-    if (method === 'torrent_get') return Response.json({ jsonrpc, id, result: { torrents: [{ hash_string: params.ids[0], name: 'a', status: 4, percent_done: 0.5, size_when_done: 10, rate_download: 3, left_until_done: 5, metadata_percent_complete: 1, error: 0 }] } });
+    if (method === 'torrent_get') return Response.json({ jsonrpc, id, result: { torrents: [{ hash_string: params.ids[0], name: 'a', status: 4, percent_done: 0.5, size_when_done: 10, rate_download: 3, rate_upload: 2, eta: -1, tracker_stats: [{ seeder_count: -1, leecher_count: 4 }, { seeder_count: 7, leecher_count: 1 }], left_until_done: 5, metadata_percent_complete: 1, error: 0 }] } });
     if (method === 'torrent_stop') return Response.json({ jsonrpc, id, error: { code: 7, message: 'HTTP error from backend service', data: { error_string: 'No such torrent' } } });
     return Response.json({ jsonrpc, id, result: {} });
   });
@@ -213,7 +213,7 @@ test('Transmission: the session id and the login are given when asked for', asyn
   assert.equal(calls.length, 3);
   assert.equal(await app.add({ file: bytes('d4:infodee') }, '/Volumes/Big'), HASH);
   assert.deepEqual(JSON.parse(calls.at(-1)!.body).params, { metainfo: btoa('d4:infodee'), download_dir: '/Volumes/Big' });
-  assert.deepEqual(await app.list([HASH]), [{ hash: HASH, name: 'a', state: 'downloading', progress: 0.5, size: 10, speed: 3 }]);
+  assert.deepEqual(await app.list([HASH]), [{ hash: HASH, name: 'a', state: 'downloading', progress: 0.5, size: 10, speed: 3, up: 2, seeders: { all: 7 }, leechers: { all: 4 }, left: undefined }]);
   assert.equal(calls.length, 5);
   await app.remove(HASH, true);
   assert.deepEqual(JSON.parse(calls.at(-1)!.body).params, { ids: [HASH], delete_local_data: true });

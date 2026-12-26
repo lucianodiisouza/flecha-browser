@@ -121,7 +121,25 @@ export interface TorrentStatus {
   size: number;
   /** Bytes per second. */
   speed: number;
+  /** The same, of what it shares. */
+  up?: number;
+  /** Those who have all of it, and those who don't yet. */
+  seeders?: Peers;
+  leechers?: Peers;
+  /** Seconds until it is all there, as the app reckons. */
+  left?: number;
 }
+
+export interface Peers {
+  /** How many the app is connected to, where it says. */
+  connected?: number;
+  /** How many there are, as far as the tracker knows. */
+  all?: number;
+}
+/** Apps say -1 for what they don't know. */
+const count = (value: unknown) => (typeof value === 'number' && value >= 0 ? value : undefined);
+/** qBittorrent's "never" is 100 days. */
+const seconds = (value: unknown) => (typeof value === 'number' && value > 0 && value < 8_640_000 ? value : undefined);
 
 const isDone = (t: TorrentStatus) => t.state === 'done' || t.state === 'seeding';
 
@@ -287,6 +305,10 @@ export function qbittorrent(login: TorrentLogin, fetch: Fetch): TorrentApp {
         progress: share(t.progress),
         size: number(t.size),
         speed: number(t.dlspeed),
+        up: number(t.upspeed),
+        seeders: { connected: count(t.num_seeds), all: count(t.num_complete) },
+        leechers: { connected: count(t.num_leechs), all: count(t.num_incomplete) },
+        left: seconds(t.eta),
       }));
     },
     pause: (hash) => act('stop', { hashes: hash }, 'pause'),
@@ -297,7 +319,11 @@ export function qbittorrent(login: TorrentLogin, fetch: Fetch): TorrentApp {
 
 // ---- Transmission -----------------------------------------------------------------
 
-const FIELDS = ['hash_string', 'name', 'status', 'percent_done', 'size_when_done', 'rate_download', 'left_until_done', 'metadata_percent_complete', 'error', 'error_string'];
+const FIELDS = ['hash_string', 'name', 'status', 'percent_done', 'size_when_done', 'rate_download', 'left_until_done', 'metadata_percent_complete', 'error', 'error_string', 'rate_upload', 'eta', 'tracker_stats'];
+
+/** Of several trackers, the one that knows the most: they count the same people. */
+const most = (trackers: unknown, key: string) =>
+  (Array.isArray(trackers) ? trackers : []).reduce<number | undefined>((best, one) => { const n = count(one?.[key]); return n === undefined ? best : Math.max(best ?? 0, n); }, undefined);
 
 const kebab = (key: string) => key.replace(/_/g, '-');
 const camel = (key: string) => key.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
@@ -396,6 +422,11 @@ export function transmission(login: TorrentLogin, fetch: Fetch): TorrentApp {
         progress: share(t.percent_done),
         size: number(t.size_when_done),
         speed: number(t.rate_download),
+        up: number(t.rate_upload),
+        // It doesn't say which of those it is connected to have all of it.
+        seeders: { all: most(t.tracker_stats, 'seeder_count') },
+        leechers: { all: most(t.tracker_stats, 'leecher_count') },
+        left: seconds(t.eta),
       }));
     },
     pause: async (hash) => void (await rpc('torrent_stop', { ids: [hash] })),
