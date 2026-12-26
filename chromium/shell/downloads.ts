@@ -17,6 +17,7 @@ import type { DownloadInfo } from '../shared/types';
 import { cancelFastDownload, clearFastDownloads, openFastDownload, watchDownloads, withFastDownloads } from './fastDownloads';
 import { broadcast, handle, onConnect } from './hub';
 import { sessionKey } from './incognito';
+import { DownloadSpeeds } from './lib/downloadSpeed';
 
 // Each copy of the shell (regular, incognito) keeps its own.
 const SINCE_KEY = sessionKey('downloadsSince');
@@ -46,9 +47,22 @@ function toInfo(item: chrome.downloads.DownloadItem): DownloadInfo {
   };
 }
 
+const speeds = new DownloadSpeeds();
+
+/** With how fast those in progress go. */
+function withSpeeds(found: chrome.downloads.DownloadItem[]): DownloadInfo[] {
+  const now = Date.now();
+  const list = found.map((item) => {
+    const info = toInfo(item);
+    return { info, moves: info.state === 'progressing' && !item.paused };
+  });
+  speeds.keep(new Set(list.filter(({ moves }) => moves).map(({ info }) => info.id)));
+  return list.map(({ info, moves }) => (moves ? { ...info, speed: speeds.of(info.id, info.received, now) } : info));
+}
+
 async function items(): Promise<DownloadInfo[]> {
   const found = await chrome.downloads.search({ startedAfter: await since, orderBy: ['-startTime'] });
-  return withFastDownloads(found.map(toInfo));
+  return withFastDownloads(withSpeeds(found));
 }
 
 let progressTimer: ReturnType<typeof setInterval> | undefined;

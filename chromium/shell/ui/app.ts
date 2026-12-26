@@ -8,6 +8,7 @@ import { SpaceSwipe } from './spaceSwipe.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { timeLeft } from '../lib/timeLeft';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
@@ -1548,7 +1549,9 @@ function downloadStatus(d: DownloadInfo) {
   if (d.state === 'cancelled') return 'Cancelled';
   if (d.state === 'interrupted') return 'Failed';
   const done = d.total ? `${formatBytes(d.received)} of ${formatBytes(d.total)}` : formatBytes(d.received);
-  return d.speed === undefined ? done : `${done}, ${formatBytes(d.speed)}/s`;
+  if (d.speed === undefined) return done;
+  const left = d.total && d.speed ? timeLeft((d.total - d.received) / d.speed) : undefined;
+  return `${done}, ${formatBytes(Math.round(d.speed))}/s${left ? ` · ${left.text.replace('{n}', String(left.n))}` : ''}`;
 }
 
 function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {

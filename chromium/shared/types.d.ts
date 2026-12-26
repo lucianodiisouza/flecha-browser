@@ -126,8 +126,9 @@ export interface DownloadInfo {
   total: number;
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
   startedAt: number;
-  /** While it comes through several connections at once: bytes a second, and their names. */
+  /** Bytes a second, while it comes. */
   speed?: number;
+  /** The names of the connections it comes through, when there are several at once. */
   connections?: string[];
 }
 
