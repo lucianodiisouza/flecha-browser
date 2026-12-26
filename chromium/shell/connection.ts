@@ -879,6 +879,23 @@ async function begin() {
 }
 
 /**
+ * A blank tab in place of the one a private window was started on, before the rest of the shell
+ * sees either. Not that same tab made blank: Chromium warns over it, and over no other, of the
+ * switches that keep the window's traffic on its way (`--host-resolver-rules`, `--gaia-url`), and
+ * the warning stays until the tab closes.
+ */
+async function leaveStart(tabId: number, windowId: number, start: string) {
+  try {
+    await chrome.tabs.create({ windowId, active: true });
+    await chrome.tabs.remove(tabId);
+  } catch {
+    // With its warning, then.
+    await chrome.tabs.update(tabId, { url: 'chrome://newtab/' }).catch(() => undefined);
+  }
+  for (let i = 0; i < 20 && (await chrome.tabs.get(tabId).catch(() => undefined))?.url?.startsWith(start); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+/**
  * A private window's own Flecha asks the relay for its password. What it was started on says
  * which window it is, and isn't a secret: the relay looks at which program asks.
  */
@@ -896,9 +913,7 @@ async function claim() {
         claimed = answer?.ok ? ((await answer.json().catch(() => undefined)) as WindowClaim | undefined) : undefined;
       }
       if (claimed) await chrome.storage.session.set({ [CLAIM_KEY]: claimed });
-      // A blank tab from here on, before the rest of the shell sees it.
-      await chrome.tabs.update(tab.id, { url: 'chrome://newtab/' }).catch(() => undefined);
-      for (let j = 0; j < 20 && (await chrome.tabs.get(tab.id).catch(() => undefined))?.url?.startsWith(start); j++) await new Promise((resolve) => setTimeout(resolve, 50));
+      await leaveStart(tab.id, tab.windowId, start);
       if (claimed) break;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
