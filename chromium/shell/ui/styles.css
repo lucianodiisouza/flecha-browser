@@ -519,6 +519,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
 }
 
 #space-title[contenteditable='true'],
@@ -793,6 +794,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
 }
 
 .row.active .title {
@@ -1185,6 +1187,8 @@ body {
 .media-open #media-title {
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+  text-align: left;
   white-space: nowrap;
 }
 
@@ -1381,6 +1385,8 @@ footer > .icon-button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+  text-align: left;
   font-weight: 500;
 }
 
@@ -1459,6 +1465,8 @@ footer > .icon-button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+  text-align: left;
   color: var(--text-2);
   font-weight: 500;
 }
@@ -1616,6 +1624,8 @@ footer > .icon-button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+  text-align: left;
 }
 
 .item .sub {
@@ -2059,6 +2069,7 @@ svg.space-icon {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
   white-space: nowrap;
   font-size: var(--text-sm);
   color: var(--text-2);
