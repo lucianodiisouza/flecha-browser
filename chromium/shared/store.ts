@@ -198,6 +198,7 @@ export class Store {
     const index = space.today.indexOf(tabId);
     space.today.splice(index, 1);
     this.archive(tab);
+    this.letGo(tab, space, index);
     delete this.state.tabs[tabId];
     // The windows that showed it go on to the tab that took its place in Today.
     if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
@@ -548,8 +549,9 @@ export class Store {
   clearToday(view: WindowView): string[] {
     const space = this.activeSpaceOf(view);
     const ids = space.today.splice(0);
-    for (const id of ids) {
+    for (const [index, id] of ids.entries()) {
       this.archive(this.state.tabs[id]);
+      this.letGo(this.state.tabs[id], space, index);
       delete this.state.tabs[id];
     }
     // The windows that showed one of them show nothing (settleViews).
@@ -565,10 +567,11 @@ export class Store {
     const cutoff = Date.now() - hours * 60 * 60 * 1000;
     const removed: string[] = [];
     for (const space of this.state.spaces) {
-      space.today = space.today.filter((id) => {
+      space.today = space.today.filter((id, index) => {
         const tab = this.state.tabs[id];
         if (!tab || id === space.activeTabId || this.views.some((v) => v.activeTabs[space.id] === id) || tab.lastActive >= cutoff) return true;
         this.archive(tab);
+        this.letGo(tab, space, index);
         delete this.state.tabs[id];
         removed.push(id);
         return false;
@@ -1148,6 +1151,31 @@ export class Store {
       this.mergeNodes(children, n.children, known);
       if (children.length) target.push({ kind: 'folder', id: randomUUID(), name: n.name, open: false, children });
     }
+  }
+
+  /** Tabs of Today that just went, by id: their page may still say no (comeBack). Never saved. */
+  private gone = new Map<string, { tab: TabInfo; space: string; index: number }>();
+  private letGo(tab: TabInfo, space: Space, index: number) {
+    this.gone.set(tab.id, { tab, space: space.id, index });
+    if (this.gone.size > 50) this.gone.delete(this.gone.keys().next().value!);
+  }
+
+  /**
+   * A closed tab whose page is still there: it asked "Leave site?" and was let stay. Back where it
+   * was, and out of the archive. False when there is nothing to put back.
+   */
+  comeBack(tabId: string): boolean {
+    if (this.state.tabs[tabId]) return true;
+    const was = this.gone.get(tabId);
+    const space = this.state.spaces.find((s) => s.id === was?.space) ?? this.state.spaces.find((s) => s.id === this.state.activeSpaceId);
+    if (!was || !space) return false;
+    this.gone.delete(tabId);
+    this.state.tabs[tabId] = was.tab;
+    space.today.splice(Math.min(was.index, space.today.length), 0, tabId);
+    const kept = this.state.archive.findIndex((a) => a.url === was.tab.url);
+    if (kept >= 0) this.state.archive.splice(kept, 1);
+    this.changed();
+    return true;
   }
 
   private archive(tab: TabInfo | undefined) {
