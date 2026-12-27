@@ -27,6 +27,9 @@ export const fail = (message: string): AgentResult => ({ content: [{ type: 'text
 const tabId = z.string().optional().describe('Flecha tab id from list_tabs; defaults to the active tab');
 
 /** Every tool a coding agent gets, by name. */
+/** The default is filled in, so the host waits that much longer for the shell too. */
+const ANSWER_TIMEOUT = z.number().default(120000).describe('How long to wait for the person’s answer (default 120000, at most 300000)');
+
 export const AGENT_TOOLS = {
   list_tabs: { description: 'List open tabs in Flecha with their ids, titles, URLs, Space and whether they are active.' },
   open_tab: {
@@ -67,16 +70,17 @@ export const AGENT_TOOLS = {
   },
   save_boost: {
     description:
-      "Create or replace a Boost: CSS or TypeScript that Flecha applies to one site and its subdomains. Styles apply at once; a script reloads the site's open tabs. Replaces the whole file.",
+      "Create or replace a Boost: CSS or TypeScript that Flecha applies to one site and its subdomains. Styles apply at once; a script reloads the site's open tabs. Replaces the whole file. The person confirms each save in Flecha's own dialog.",
     inputSchema: {
       name: z.string().describe('The site and kind, like github.com.css or github.com.ts'),
       code: z.string(),
+      timeoutMs: ANSWER_TIMEOUT,
     },
   },
   delete_boost: {
     description:
-      "Delete a site's Boost for good. Styles come off at once; a script keeps running on the site's open tabs until they reload.",
-    inputSchema: { name: z.string().describe('The site and kind, like github.com.css or github.com.ts') },
+      "Delete a site's Boost for good. Styles come off at once; a script keeps running on the site's open tabs until they reload. The person confirms it in Flecha's own dialog.",
+    inputSchema: { name: z.string().describe('The site and kind, like github.com.css or github.com.ts'), timeoutMs: ANSWER_TIMEOUT },
   },
   list_extensions: { description: 'List the extensions installed in Flecha: id, name, version and whether each is enabled.' },
   install_extension: {

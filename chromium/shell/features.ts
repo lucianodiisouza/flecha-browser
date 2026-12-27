@@ -38,8 +38,8 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
-  /** Whether there was one to delete. */
-  deleteBoost(name: string): Promise<boolean>;
+  getBoost(name: string): Promise<boosts.BoostFile | undefined>;
+  deleteBoost(name: string): Promise<void>;
   saveBoost(name: string, code: string, build?: CompiledBoost): Promise<boosts.BoostFile | undefined>;
 }
 
@@ -53,12 +53,14 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     ctx.broadcastState();
   };
   void boosts.ready().then(ctx.broadcastState);
+  const getBoost = async (name: string) => {
+    await boosts.ready();
+    return boosts.get(name);
+  };
   const deleteBoost = async (name: string) => {
     await boosts.ready();
-    if (!boosts.get(name)) return false;
     await boosts.remove(name);
     boostsChanged();
-    return true;
   };
   const saveBoost: Features['saveBoost'] = async (name, code, build) => {
     await boosts.ready();
@@ -142,6 +144,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    getBoost,
     saveBoost,
     deleteBoost,
   };
