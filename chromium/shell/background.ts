@@ -1738,6 +1738,7 @@ async function start() {
     // The agent works in the window in front.
     view: () => focused().view,
     broadcastState: sendState,
+    saveBoost: async (...args) => features?.saveBoost(...args),
     tabs: {
       open: (url, background) => openTab(url, !background, focused().view).id,
       chromeTab: async (id) => {

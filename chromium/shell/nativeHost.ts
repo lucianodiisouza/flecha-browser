@@ -15,6 +15,9 @@ import type { Store } from '../shared/store';
 import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
+import { siteBoostName } from './lib/boostFiles';
+import type { BoostFile } from './features/boosts';
+import type { CompiledBoost } from '../shared/compileBoost';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
@@ -27,6 +30,8 @@ export interface NativeHostContext {
   view(): import('../shared/types').WindowView;
   /** Sends every page the new state (the sidebar shows what an agent is doing). */
   broadcastState(): void;
+  /** Saves a boost and applies it, as the Boosts page does. */
+  saveBoost(name: string, code: string, build?: CompiledBoost): Promise<BoostFile | undefined>;
   tabs: {
     /** Opens an address in a new Flecha tab, as the command bar does; returns its id. */
     open(url: string, background: boolean): string;
@@ -443,6 +448,15 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const t = await target(tabId, 'running JavaScript');
       const result = await evaluate(t.chromeId, String(expression));
       return text(result === undefined ? 'undefined' : result);
+    },
+    // The host has already compiled a script (`build`).
+    save_boost: async ({ name, code, build }) => {
+      const file = siteBoostName(String(name));
+      if (!file) return fail('Name one site, like github.com.css or github.com.ts');
+      if (file.endsWith('.ts') && !(build as CompiledBoost | undefined)?.code) return fail('The script came uncompiled; restart Flecha and try again');
+      showActivity(undefined, `saving the boost ${file}`);
+      const saved = await ctx.saveBoost(file, String(code), build as CompiledBoost | undefined);
+      return saved ? text({ name: saved.name, kind: saved.kind }) : fail(`Couldn’t save ${file}`);
     },
     list_extensions: async () => {
       showActivity(undefined, 'listing extensions');

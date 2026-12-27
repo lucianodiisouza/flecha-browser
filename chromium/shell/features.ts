@@ -19,6 +19,7 @@ import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
+import type { CompiledBoost } from '../shared/compileBoost';
 
 export interface FeaturesContext {
   store: Store;
@@ -37,6 +38,7 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  saveBoost(name: string, code: string, build?: CompiledBoost): Promise<boosts.BoostFile | undefined>;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -49,6 +51,12 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     ctx.broadcastState();
   };
   void boosts.ready().then(ctx.broadcastState);
+  const saveBoost: Features['saveBoost'] = async (name, code, build) => {
+    await boosts.ready();
+    const saved = await boosts.save(name, code, { build });
+    if (saved) boostsChanged();
+    return saved;
+  };
 
   // ---- local dev servers ----
   const servers = watchLocalServers(() => ctx.broadcastState());
@@ -88,11 +96,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       if (name) boostsChanged();
       return name;
     },
-    'boosts:save': async (name: string, code: string, build?: boosts.CompiledBoost) => {
-      const saved = await boosts.save(String(name), String(code), { build: build && typeof build === 'object' ? build : undefined });
-      if (saved) boostsChanged();
-      return saved;
-    },
+    'boosts:save': (name: string, code: string, build?: CompiledBoost) =>
+      saveBoost(String(name), String(code), build && typeof build === 'object' ? build : undefined),
     'boosts:delete': async (name: string) => {
       await boosts.remove(String(name));
       boostsChanged();
@@ -129,5 +134,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    saveBoost,
   };
 }

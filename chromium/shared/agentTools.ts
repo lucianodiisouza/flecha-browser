@@ -65,6 +65,14 @@ export const AGENT_TOOLS = {
     description: 'Wait until an element matching a selector exists (or the page finishes loading when no selector is given).',
     inputSchema: { tabId, selector: z.string().optional(), timeoutMs: z.number().optional() },
   },
+  save_boost: {
+    description:
+      "Create or replace a Boost: CSS or TypeScript that Flecha applies to one site and its subdomains. Styles apply at once; a script reloads the site's open tabs. Replaces the whole file.",
+    inputSchema: {
+      name: z.string().describe('The site and kind, like github.com.css or github.com.ts'),
+      code: z.string(),
+    },
+  },
   list_extensions: { description: 'List the extensions installed in Flecha: id, name, version and whether each is enabled.' },
   install_extension: {
     description:
