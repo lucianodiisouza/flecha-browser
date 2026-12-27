@@ -1739,6 +1739,7 @@ async function start() {
     view: () => focused().view,
     broadcastState: sendState,
     saveBoost: async (...args) => features?.saveBoost(...args),
+    deleteBoost: async (name) => features?.deleteBoost(name) ?? false,
     tabs: {
       open: (url, background) => openTab(url, !background, focused().view).id,
       chromeTab: async (id) => {

@@ -16,7 +16,7 @@ export function parseBoostName(filename: string): { host: string; kind: BoostKin
   return { host: match[1], kind: match[2] === 'ts' ? 'script' : 'styles' };
 }
 
-/** The name of a boost an agent may save: one site's, never `all` or a whole ending like `com`. */
+/** The name of a boost an agent may save or delete: one site's, never `all` or a whole ending like `com`. */
 export function siteBoostName(filename: string) {
   const name = filename.trim().toLowerCase();
   const host = parseBoostName(name)?.host;

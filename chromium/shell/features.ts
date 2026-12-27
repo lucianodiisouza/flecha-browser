@@ -38,6 +38,8 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  /** Whether there was one to delete. */
+  deleteBoost(name: string): Promise<boolean>;
   saveBoost(name: string, code: string, build?: CompiledBoost): Promise<boosts.BoostFile | undefined>;
 }
 
@@ -51,6 +53,13 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     ctx.broadcastState();
   };
   void boosts.ready().then(ctx.broadcastState);
+  const deleteBoost = async (name: string) => {
+    await boosts.ready();
+    if (!boosts.get(name)) return false;
+    await boosts.remove(name);
+    boostsChanged();
+    return true;
+  };
   const saveBoost: Features['saveBoost'] = async (name, code, build) => {
     await boosts.ready();
     const saved = await boosts.save(name, code, { build });
@@ -99,8 +108,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     'boosts:save': (name: string, code: string, build?: CompiledBoost) =>
       saveBoost(String(name), String(code), build && typeof build === 'object' ? build : undefined),
     'boosts:delete': async (name: string) => {
-      await boosts.remove(String(name));
-      boostsChanged();
+      await deleteBoost(String(name));
     },
 
     // ⌥⌘E: the same page on the project's next environment.
@@ -135,5 +143,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
     saveBoost,
+    deleteBoost,
   };
 }

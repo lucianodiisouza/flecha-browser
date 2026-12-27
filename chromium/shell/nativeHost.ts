@@ -32,6 +32,8 @@ export interface NativeHostContext {
   broadcastState(): void;
   /** Saves a boost and applies it, as the Boosts page does. */
   saveBoost(name: string, code: string, build?: CompiledBoost): Promise<BoostFile | undefined>;
+  /** Deletes a boost; false if there is none by that name. */
+  deleteBoost(name: string): Promise<boolean>;
   tabs: {
     /** Opens an address in a new Flecha tab, as the command bar does; returns its id. */
     open(url: string, background: boolean): string;
@@ -457,6 +459,12 @@ export function registerNativeHost(ctx: NativeHostContext) {
       showActivity(undefined, `saving the boost ${file}`);
       const saved = await ctx.saveBoost(file, String(code), build as CompiledBoost | undefined);
       return saved ? text({ name: saved.name, kind: saved.kind }) : fail(`Couldn’t save ${file}`);
+    },
+    delete_boost: async ({ name }) => {
+      const file = siteBoostName(String(name));
+      if (!file) return fail('Name one site, like github.com.css or github.com.ts');
+      showActivity(undefined, `deleting the boost ${file}`);
+      return (await ctx.deleteBoost(file)) ? text({ deleted: file }) : fail(`There’s no boost named ${file}`);
     },
     list_extensions: async () => {
       showActivity(undefined, 'listing extensions');

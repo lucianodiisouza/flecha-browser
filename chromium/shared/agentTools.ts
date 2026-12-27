@@ -73,6 +73,11 @@ export const AGENT_TOOLS = {
       code: z.string(),
     },
   },
+  delete_boost: {
+    description:
+      "Delete a site's Boost for good. Styles come off at once; a script keeps running on the site's open tabs until they reload.",
+    inputSchema: { name: z.string().describe('The site and kind, like github.com.css or github.com.ts') },
+  },
   list_extensions: { description: 'List the extensions installed in Flecha: id, name, version and whether each is enabled.' },
   install_extension: {
     description:
