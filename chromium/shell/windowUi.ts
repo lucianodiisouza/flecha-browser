@@ -100,7 +100,11 @@ let agentQuestion: { id: number; over: AbortController } | undefined;
 on('agent:ask', async (id: number, options: AskOptions) => {
   const over = new AbortController();
   agentQuestion = { id, over };
-  cmd('agent:answer')(id, await overWindow('agent-dialog', () => askDialog(options, over.signal)));
+  // Clicking an answer moves the keyboard here; it goes back to the page the person was typing in.
+  const wasHere = document.hasFocus();
+  const response = await overWindow('agent-dialog', () => askDialog(options, over.signal));
+  cmd('agent:answer')(id, response);
+  if (!wasHere && windowId) await chrome.flechaPrivate.focus('page', await windowId);
 });
 on('agent:ask-over', (id: number) => {
   if (agentQuestion?.id === id) agentQuestion.over.abort();
