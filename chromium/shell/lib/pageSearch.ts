@@ -89,9 +89,10 @@ export function mayKeep(address: string): boolean {
     return false;
   }
   if (!/^https?:$/.test(url.protocol) || url.username || url.password) return false;
-  const host = url.hostname.toLowerCase();
-  // This computer and the local network: dev servers, routers.
-  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.startsWith('[') || /\.(local|localhost|test|internal|lan|home|arpa)$/.test(host)) return false;
+  // "site.onion." is site.onion.
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  // Onion sites, which are to leave no trace; this computer and the local network: dev servers, routers.
+  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.startsWith('[') || /\.(onion|local|localhost|test|internal|lan|home|arpa)$/.test(host)) return false;
   if (PRIVATE_WORD.test(host) || PRIVATE_END.test(host) || PRIVATE_PATH.test(url.pathname)) return false;
   if (host.split('.').some((part) => PRIVATE_PART.test(part))) return false;
   // A search's results are only a way to a page.

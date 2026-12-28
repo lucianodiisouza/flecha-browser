@@ -28,6 +28,10 @@ test('nor the local network, other schemes, passwords in the address and lists o
     assert.ok(!mayKeep(url), url);
 });
 
+test('nor onion sites, however the address ends', () => {
+  for (const url of ['http://abcdef.onion/', 'https://www.abcdef.onion/x', 'http://abcdef.onion./', 'http://ABCDEF.ONION:8080/', 'http://nas.local./']) assert.ok(!mayKeep(url), url);
+});
+
 test('a place in a page is the same page, a # route is not', () => {
   assert.equal(pageKey('https://a.example/x?y=1#part'), 'https://a.example/x?y=1');
   assert.equal(pageKey('https://a.example/#/one'), 'https://a.example/#/one');
