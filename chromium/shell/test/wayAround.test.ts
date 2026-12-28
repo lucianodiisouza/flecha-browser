@@ -80,3 +80,12 @@ test('a subtitles model isn’t downloaded around the connection: the native hos
     assert.match(said.detail, /not through Tor/);
   }
 });
+
+test('a torrent app downloads by its own connection: the question says so', async () => {
+  for (const [connection, around] of [[direct, undefined], [tor, 'Tor']] as const) {
+    const { shell, said } = await start(connection);
+    shell.registerTorrents({ store: store({ torrents: { app: 'system' } }), host: {}, window: () => 1, flash() {} });
+    shell.call('torrents:magnet', `magnet:?xt=urn:btih:${'a'.repeat(40)}&dn=Something`);
+    assert.equal(said('torrents:ask')[0].around, around);
+  }
+});
