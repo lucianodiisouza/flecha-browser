@@ -13,6 +13,11 @@ test('an agent never saves a boost for every site', () => {
     assert.equal(siteBoostName(name), undefined, name);
 });
 
+test('an ending that many sites share is no site', () => {
+  for (const host of ['co.uk', 'com.br', 'org.au', 'github.io', 'vercel.app', 'blogspot.com']) assert.equal(siteBoostName(`${host}.css`), undefined, host);
+  for (const host of ['bbc.co.uk', 'me.github.io', 't.co', 'x.com', 'web.de']) assert.equal(siteBoostName(`${host}.ts`), `${host}.ts`);
+});
+
 test('code to approve hides nothing', () => {
   assert.equal(visibleCode('a {\r\n\tcolor: red;\n}'), 'a {\n\tcolor: red;\n}');
   assert.equal(visibleCode('a\u202eb\u200bc\rd'), 'a‹U+202E›b‹U+200B›c‹U+000D›d');
