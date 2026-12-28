@@ -112,11 +112,21 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return p;
   }
 
+  /** Work that lasts longer than its messages (a site being saved, waiting for its server). */
+  let kept = 0;
+  function keep() {
+    kept++;
+    return () => {
+      kept--;
+      touch();
+    };
+  }
+
   /** Closes the port after a quiet minute, unless the agent bridge needs it. */
   function touch() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!store.state.agent?.enabled && !calls.size) {
+      if (!store.state.agent?.enabled && !calls.size && !kept) {
         port?.disconnect();
         port = undefined;
       }
@@ -657,6 +667,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */
     hostError: () => hostError,
+    call,
+    /** Keeps the host running until the function it returns is called. */
+    keep,
   };
 }
 

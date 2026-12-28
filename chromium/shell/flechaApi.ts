@@ -8,6 +8,7 @@ import { reducedTransparency, shownTint } from './ui/glass';
 import { cmd, invoke, on } from './client';
 import { askSnooze, confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
 import { findInHistory } from './findPages';
+import { saveSiteDialog } from './siteCopyDialog';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
 import { isShared, ownDownloads } from './lib/ownDownloads';
@@ -214,7 +215,7 @@ const api: FlechaApi = {
   closePeek: cmd('closePeek'),
   // Chromium opens a download only in answer to a click, which a message to the background loses.
   openDownload: (id) => {
-    if (typeof chrome.downloads?.open !== 'function') return cmd('openDownload')(id);
+    if (typeof chrome.downloads?.open !== 'function' || id.startsWith('copy:')) return cmd('openDownload')(id);
     void chrome.downloads.search({ limit: 0 }).then((all) => {
       const item = ownDownloads(all, incognito).find((one) => one.id === Number(id));
       if (item?.state !== 'complete') return;
@@ -254,6 +255,8 @@ const api: FlechaApi = {
   getSpaceNote: (id) => invoke<string | undefined>('getSpaceNote', id).then((note) => note ?? ''),
   editSpaceNote: (id, base, text, from) => invoke<string | undefined>('editSpaceNote', id, base, text, from),
   addPageToNotes: cmd('addPageToNotes'),
+  savePage: () => cmd('saveSite')({ scope: 'page' }),
+  saveSite: () => void saveSiteDialog(),
 };
 
 window.flecha = api;

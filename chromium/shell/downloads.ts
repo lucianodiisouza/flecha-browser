@@ -61,9 +61,26 @@ function toInfo(item: chrome.downloads.DownloadItem): DownloadInfo {
   };
 }
 
+/** What the panel shows beside Chromium's downloads: the sites being saved (siteCopy.ts). */
+export interface DownloadSource {
+  items(): DownloadInfo[];
+  open(id: string): unknown;
+  reveal(id: string): unknown;
+  cancel(id: string): unknown;
+  clear(): void;
+}
+let copies: DownloadSource | undefined;
+export const addDownloadSource = (source: DownloadSource) => void (copies = source);
+const isCopy = (id: string) => id.startsWith('copy:');
+/** Shows a change in them; `started` opens the panel. */
+export async function downloadsChanged(started?: DownloadInfo) {
+  await emit();
+  if (started) broadcast('downloads', await items(), started);
+}
+
 async function items(): Promise<DownloadInfo[]> {
   const found = ownDownloads(await chrome.downloads.search({ startedAfter: await since, limit: 0 }), incognito);
-  return found.map(toInfo).sort((a, b) => b.startedAt - a.startedAt);
+  return [...found.map(toInfo), ...(copies?.items() ?? [])].sort((a, b) => b.startedAt - a.startedAt);
 }
 
 /** One of this copy's downloads by its number, and whether another one has that number too. */
@@ -139,17 +156,19 @@ export function registerDownloads() {
   const id = (value: string) => Number(value);
   handle({
     // Opening needs a click, so pages open downloads themselves (flechaApi); this is the fallback.
-    openDownload: (value: string) => chrome.downloads.open(id(value)),
+    openDownload: (value: string) => (isCopy(value) ? copies?.open(value) : chrome.downloads.open(id(value))),
     revealDownload: async (value: string) => {
+      if (isCopy(value)) return copies?.reveal(value);
       const from = caller();
       if ((await find(id(value))).shared) return flashIn(windowOf(from), 'Open it from the folder you saved it in');
       await chrome.downloads.show(id(value));
     },
-    cancelDownload: async (value: string) => ((await find(id(value))).shared ? remove(id(value)) : chrome.downloads.cancel(id(value))),
+    cancelDownload: async (value: string) => (isCopy(value) ? copies?.cancel(value) : (await find(id(value))).shared ? remove(id(value)) : chrome.downloads.cancel(id(value))),
     keepDownload: (value: string) => keep(id(value)),
     deleteDownload: (value: string) => remove(id(value)),
     clearDownloads: async () => {
-      for (const d of await items()) if (d.state !== 'progressing') await remove(id(d.id));
+      copies?.clear();
+      for (const d of await items()) if (d.state !== 'progressing' && !isCopy(d.id)) await remove(id(d.id));
       void emit();
     },
   });

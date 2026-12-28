@@ -7,6 +7,7 @@ import path from 'node:path';
 import { featureEntries, wrappedEntries, copyFeatureStatic } from './build-features.mjs';
 import { buildAdblock } from './build-adblock.mjs';
 import { fileURLToPath } from 'node:url';
+import { licensesIn } from '../licenses.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
@@ -77,7 +78,17 @@ const options = {
   target: 'chrome140',
   outdir: out,
   logLevel: 'warning',
-  plugins: [{ name: 'static', setup: (b) => b.onEnd(copyStatic) }],
+  metafile: true,
+  plugins: [
+    {
+      name: 'static',
+      setup: (b) =>
+        b.onEnd(({ metafile }) => {
+          copyStatic();
+          if (metafile) fs.writeFileSync(path.join(out, 'licenses.txt'), `${licensesIn(metafile)}\n`);
+        }),
+    },
+  ],
 };
 
 // A content script's stylesheet travels in its bundle (features/reader.ts).
