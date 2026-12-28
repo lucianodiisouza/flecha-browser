@@ -74,8 +74,10 @@ export const pageKey = (url: string) => url.replace(/#(?![/!]).*$/, '');
 // Sites whose pages say too much about someone, by a word anywhere in the host, or by one of its
 // parts for the short ones. A simple rule: it misses some sites and leaves out harmless ones.
 const PRIVATE_WORD =
-  /bank|banqu|banca|banco|sparkasse|raiffeisen|postfinance|paypal|revolut|creditagricole|creditmutuel|bnpparibas|societegenerale|caisse-?epargne|boursorama|swissquote|americanexpress|coinbase|binance|mail|outlook|whatsapp|messenger|telegram|health|sante|medic|clini[cq]|klinik|hopita|hospital|spital|pharma|patient|doctolib|onedoc|krankenkasse|groupemutuel|helsana|assura/;
-const PRIVATE_PART = /^(ubs|bcv|bcge|bcf|bcvs|bcn|bcj|zkb|twint|n26|yuh|wise|lcl|hsbc|chase|viseca|gmx|discord|slack|teams|messages|ameli|nhs|swica|css|accounts?|login|signin|auth|sso|checkout|ebanking)$/;
+  /bank|banqu|banca|banco|sparkasse|raiffeisen|postfinance|paypal|revolut|creditagricole|creditmutuel|bnpparibas|societegenerale|caisse-?epargne|boursorama|swissquote|bradesco|santander|sicoob|sicredi|btgpactual|mercadopago|pagseguro|picpay|serasa|wellsfargo|capitalone|fidelity|vanguard|navyfederal|robinhood|creditkarma|americanexpress|coinbase|binance|mail|outlook|whatsapp|messenger|telegram|health|sante|medic|clini[cq]|klinik|hopita|hospital|spital|pharma|patient|doctolib|onedoc|krankenkasse|groupemutuel|helsana|assura|saude|laborator|unimed|hapvida|sulamerica|unitedhealth|kaiserpermanente|bluecross|blueshield/;
+const PRIVATE_PART = /^(ubs|bcv|bcge|bcf|bcvs|bcn|bcj|zkb|twint|n26|yuh|wise|lcl|hsbc|chase|viseca|gmx|discord|slack|teams|messages|ameli|nhs|swica|css|accounts?|login|signin|auth|sso|checkout|ebanking|itau[a-z]*|nuinvest|inter|xpi|c6|citi|schwab|ally|usaa|truist|pnc|discover|venmo|irs|ssa|amil|aetna|cigna|humana|anthem|uhc|bcbs)$/;
+/** Brazil's public services: taxes, benefits, health records and the state bank, all signed in to elsewhere. */
+const PRIVATE_END = /(^|\.)gov\.br$/;
 const PRIVATE_PATH = /\/(log-?in|sign-?in|connexion|auth|oauth2?|sso|password|account|my-?account|compte|mon-compte|checkout|payment|paiement|billing|cart|panier|inbox|messages|mail)(\/|\.|$)/i;
 
 /** Whether a page may be kept, from its address alone. The page itself has a say too (a password field). */
@@ -90,7 +92,7 @@ export function mayKeep(address: string): boolean {
   const host = url.hostname.toLowerCase();
   // This computer and the local network: dev servers, routers.
   if (!host.includes('.') || /^[\d.]+$/.test(host) || host.startsWith('[') || /\.(local|localhost|test|internal|lan|home|arpa)$/.test(host)) return false;
-  if (PRIVATE_WORD.test(host) || PRIVATE_PATH.test(url.pathname)) return false;
+  if (PRIVATE_WORD.test(host) || PRIVATE_END.test(host) || PRIVATE_PATH.test(url.pathname)) return false;
   if (host.split('.').some((part) => PRIVATE_PART.test(part))) return false;
   // A search's results are only a way to a page.
   return !(url.searchParams.has('q') && /^\/(search|web)?\/?$/.test(url.pathname));

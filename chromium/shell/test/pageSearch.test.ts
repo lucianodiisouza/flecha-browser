@@ -6,7 +6,7 @@ import { floorFor, idOf, mayKeep, pack, pageKey, pageText, pickEmbedder, rank, t
 const page = (n: number, extra: Partial<KeptPage> = {}): KeptPage => ({ space: '', url: `https://site${n}.example/`, title: `Page ${n}`, extract: '', at: n, ...extra });
 
 test('ordinary pages may be kept', () => {
-  for (const url of ['https://www.rts.ch/info/article-123.html', 'https://en.wikipedia.org/wiki/Mortgage', 'https://github.com/x/y/issues?q=bug', 'http://blog.example.fr/recettes', 'https://css-tricks.com/grid'])
+  for (const url of ['https://www.rts.ch/info/article-123.html', 'https://en.wikipedia.org/wiki/Mortgage', 'https://github.com/x/y/issues?q=bug', 'http://blog.example.fr/recettes', 'https://css-tricks.com/grid', 'https://www.capitaux.example/', 'https://www.governo.example/gov.br', 'https://international.example/'])
     assert.ok(mayKeep(url), url);
 });
 
@@ -16,6 +16,9 @@ test('banks, mail, health, sign-in and payment pages may not', () => {
     'https://mail.google.com/mail/u/0/', 'https://outlook.live.com/mail/0/', 'https://web.whatsapp.com/', 'https://www.icloud.com/mail/',
     'https://www.doctolib.fr/medecin/geneve', 'https://www.nhs.uk/conditions/', 'https://www.ameli.fr/assure', 'https://www.healthline.com/x',
     'https://accounts.google.com/', 'https://shop.example/checkout/step-2', 'https://shop.example/fr/mon-compte', 'https://site.example/login.php',
+    'https://www.itau.com.br/', 'https://internet.itaucard.com.br/x', 'https://banco.bradesco/html', 'https://www.santander.com.br/', 'https://app.nubank.com.br/', 'https://internetbanking.caixa.gov.br/',
+    'https://www.gov.br/pt-br', 'https://meu.inss.gov.br/', 'https://www.unimed.coop.br/', 'https://www.amil.com.br/', 'https://www.sulamerica.com.br/',
+    'https://www.wellsfargo.com/', 'https://myaccounts.capitalone.com/x', 'https://digital.fidelity.com/x', 'https://client.schwab.com/', 'https://online.citi.com/', 'https://www.irs.gov/', 'https://www.aetna.com/', 'https://member.uhc.com/',
   ])
     assert.ok(!mayKeep(url), url);
 });
