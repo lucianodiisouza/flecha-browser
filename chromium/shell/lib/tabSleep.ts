@@ -5,8 +5,8 @@
  * of this for an extension that discards a tab.
  */
 
-/** Hours without being looked at before a tab sleeps, unless Settings say otherwise. Past a meeting or lunch, short of a day's tabs. */
-export const SLEEP_AFTER_HOURS = 3;
+/** Hours without being looked at before a tab sleeps, unless Settings say otherwise. 0, never: a page can hold work nobody can see from outside, so sleep is a choice. */
+export const SLEEP_AFTER_HOURS = 0;
 
 /** What the shell knows of an open tab by itself. */
 export interface TabUse {

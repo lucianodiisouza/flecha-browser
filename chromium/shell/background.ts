@@ -1035,7 +1035,7 @@ async function start() {
   }
 
   async function sleepIdle() {
-    if (store.state.sleepAfterHours === 0) return;
+    if (!(store.state.sleepAfterHours ?? SLEEP_AFTER_HOURS)) return;
     const held = await heldTabs();
     for (const id of [...live.keys()]) await sleepTab(id, held).catch((err) => console.warn('Flecha shell: putting a tab to sleep failed', err));
   }

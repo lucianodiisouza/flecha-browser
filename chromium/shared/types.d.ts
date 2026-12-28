@@ -212,7 +212,7 @@ export interface BrowserState {
   autoPictureInPicture?: boolean;
   /** Today tabs untouched this long are archived; 0 keeps them forever. Default 12. */
   archiveAfterHours?: number;
-  /** Tabs not looked at for this many hours free their memory until picked; 0 never. Default 3 (lib/tabSleep.ts). */
+  /** Tabs not looked at for this many hours free their memory until picked; 0 never. Default 0 (lib/tabSleep.ts). */
   sleepAfterHours?: number;
   /** Sites whose tabs never sleep by themselves, by host without `www.`. */
   neverSleepSites?: string[];

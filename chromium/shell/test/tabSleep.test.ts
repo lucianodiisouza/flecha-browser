@@ -19,7 +19,9 @@ test('a tab nobody has looked at for the time set may sleep', () => {
   assert.equal(tab({}, { after: 12 }), 'recent');
   assert.equal(tab({ lastUsed: 0 }, { after: 0 }), 'off');
   assert.equal(page({}), undefined);
-  assert.ok(SLEEP_AFTER_HOURS > 0);
+  // Off until you choose a time.
+  assert.equal(SLEEP_AFTER_HOURS, 0);
+  assert.equal(tab({ lastUsed: 0 }, { after: SLEEP_AFTER_HOURS }), 'off');
 });
 
 test('one on screen, making sound or held by DevTools or an agent never does, even when asked', () => {
