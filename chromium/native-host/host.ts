@@ -7,6 +7,7 @@
  * - The Electron spike's own saved state, for "import from Flecha".
  * - The daily backup of the Spaces (spacesBackup.ts), in a folder of the user's.
  * - Restarting Flecha (restart.ts), which an extension can't ask for.
+ * - Websites saved in Downloads (siteCopy.ts): the shell reads and fetches, the host writes.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -22,6 +23,7 @@ import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
+import { SiteCopies } from './siteCopy';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -76,7 +78,7 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)));
+process.stdin.on('end', () => void Promise.allSettled([bridge.stop(), copies.endAll()]).then(() => process.exit(0)));
 
 // ---- what the shell asks for --------------------------------------------------
 
@@ -87,6 +89,7 @@ function torrentFile(file: unknown) {
   if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.torrent$/i.test(file)) throw new Error('Not a .torrent file');
   return file;
 }
+const copies = new SiteCopies();
 
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
@@ -131,6 +134,16 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
   },
   // One at a time: asked again while Flecha is quitting, it's the same restart.
   restartFlecha: () => (restarting ??= restartFlecha(appSupport('Flecha Browser')).finally(() => (restarting = undefined))),
+  copyStart: (options) => copies.start(options),
+  copyPage: (id, input) => copies.page(id, input),
+  copyAlias: (id, address, page) => copies.alias(id, address, page),
+  copyFileStart: (id, file) => copies.fileStart(id, file),
+  copyFileChunk: (id, file, base64) => copies.fileChunk(id, file, base64),
+  copyFileEnd: (id, file, ok) => copies.fileEnd(id, file, ok),
+  copyJoin: (id, url, tracks) => copies.join(id, url, tracks),
+  copyWritePage: (id, key, last, leftOut) => copies.writePage(id, key, last, leftOut),
+  copyFinish: (id, end) => copies.finish(id, end),
+  copyShow: (folder, open) => copies.show(folder, open),
 };
 let restarting: Promise<'held'> | undefined;
 

@@ -18,6 +18,7 @@ import { linkToCopy } from '../lib/cleanLink';
 import { darkFor } from '../lib/darkMode';
 import { momentLabel, snoozeChoices } from '../lib/snooze';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
+import { copyStatus } from '../lib/siteCopyStatus';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
 declare global {
@@ -1411,6 +1412,8 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
   { label: 'Reader Mode', keywords: 'reader reading mode article text read view', icon: 'reader', run: () => api.toggleReader() },
   { label: 'Dark Mode for This Site', keywords: 'dark mode night invert black site page', icon: 'moon', run: () => api.toggleDarkSite() },
+  { label: 'Save This Page', keywords: 'save page copy offline download archive html', icon: 'download', run: () => api.savePage() },
+  { label: 'Save This Site…', keywords: 'save site website copy clone offline download mirror', icon: 'download', run: () => api.saveSite() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
   { label: 'View Snoozed Tabs', keywords: 'snooze snoozed later tabs list', icon: 'clock', run: () => api.openSettings('archive') },
@@ -1714,6 +1717,7 @@ const WAITING = {
 
 function downloadStatus(d: DownloadInfo) {
   if (d.waiting) return WAITING[d.waiting][0];
+  if (d.copy) return copyStatus(d.copy, d.state === 'progressing', formatBytes);
   if (d.state === 'completed') return formatBytes(d.received);
   if (d.state === 'cancelled') return 'Cancelled';
   if (d.state === 'interrupted') return 'Failed';
@@ -1756,7 +1760,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
           'button',
           {
             class: 'icon-button',
-            title: d.state === 'progressing' ? 'Cancel' : 'Show in Finder',
+            title: d.state === 'progressing' ? (d.copy ? 'Stop, and keep what is saved' : 'Cancel') : 'Show in Finder',
             onclick: (e: Event) => {
               e.stopPropagation();
               if (d.state === 'progressing') api.cancelDownload(d.id);

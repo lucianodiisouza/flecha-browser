@@ -29,6 +29,7 @@ import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // On the first turn too, for the magnet link or the finished .torrent file that woke the background.
 import { registerTorrents } from './torrents';
+import { registerSiteCopy } from './siteCopy';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
@@ -60,6 +61,8 @@ const VIEWS_KEY = 'views';
 const WINDOWS_KEY = 'windows';
 /** Set once this session's first background run has looked at the last session's windows. */
 const BEGUN_KEY = 'sessionBegun';
+/** Tabs that work for Flecha and aren't anyone's: a site being saved is read in one (siteCopy.ts). */
+const WORK_KEY = 'workTabs';
 /** How long Flecha must outlive a closed window before it is forgotten: quitting closes them all first. */
 const FORGET_CLOSED_MS = 3000;
 const ARCHIVE_ALARM = 'archive-stale';
@@ -74,6 +77,9 @@ const live = new Map<string, number>();
 const flechaIdFor = (chromeId: number) => [...live].find(([, c]) => c === chromeId)?.[0];
 /** Chromium tabs we're closing ourselves, so their events aren't taken as the user's. */
 const ours = new Set<number>();
+/** The tabs under WORK_KEY: no Space has them and the sidebar doesn't show them. */
+const workTabs = new Set<number>();
+const rememberWork = () => chrome.storage.session.set({ [sessionKey(WORK_KEY)]: [...workTabs] });
 /** Tabs we're creating right now: Chromium may announce them before create() returns their id. */
 let creating = 0;
 
@@ -452,6 +458,11 @@ async function start() {
       if ((await chrome.windows.getAll()).length) return;
       await chrome.storage.session.remove([sessionKey(STATE_KEY), sessionKey(LIVE_KEY)]);
     });
+  }
+  // What an earlier run of the background was working in stopped with it.
+  for (const id of ((await chrome.storage.session.get(sessionKey(WORK_KEY)))[sessionKey(WORK_KEY)] as number[] | undefined) ?? []) {
+    ours.add(id);
+    await chrome.tabs.remove(id).catch(() => ours.delete(id));
   }
   // Tabs Chromium opened before we were running: its start page shows the active Flecha tab
   // (closing it would close the window), anything else becomes a Flecha tab.
@@ -1226,7 +1237,7 @@ async function start() {
   }
 
   async function onCreated(tab: chrome.tabs.Tab) {
-    const known = () => creating || flechaIdFor(tab.id!) || isPlaceholder(tab.id) || isShellPage(tab);
+    const known = () => creating || workTabs.has(tab.id!) || flechaIdFor(tab.id!) || isPlaceholder(tab.id) || isShellPage(tab);
     if (known()) return;
     // A Flechinha's page isn't one of Flecha's tabs. Asked of the browser: a new Flechinha's
     // first tab arrives before openFlechinha() has told us its window.
@@ -1306,6 +1317,7 @@ async function start() {
     asleep.delete(chromeId);
     waking.delete(chromeId);
     if (ours.delete(chromeId)) return;
+    if (workTabs.delete(chromeId)) return void rememberWork();
     for (const win of wins.values()) if (win.placeholder === chromeId) win.placeholder = undefined;
     const id = flechaIdFor(chromeId);
     // One of Flecha's windows closed with the tab in it: no view shows its tabs any more. The
@@ -2198,6 +2210,35 @@ async function start() {
 
   if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
   if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });
+  registerSiteCopy({
+    host: () => nativeHost,
+    page: () => {
+      const win = here();
+      const tab = store.activeTabOf(win.view);
+      const chromeId = activeChromeId(win);
+      return tab && chromeId !== undefined ? { chromeId, url: tab.url, title: tab.title } : undefined;
+    },
+    openTab: async (beside) => {
+      const { windowId } = await chrome.tabs.get(beside);
+      const partition = canIsolate ? await chrome.flechaPrivate.getTabPartition(beside) : '';
+      creating++;
+      try {
+        const options = { windowId, url: 'about:blank', active: false };
+        const id = partition ? await chrome.flechaPrivate.createTab({ ...options, partition }) : (await chrome.tabs.create(options)).id!;
+        workTabs.add(id);
+        await rememberWork();
+        return { id, separate: !!partition };
+      } finally {
+        creating--;
+      }
+    },
+    closeTab: (id) => {
+      if (!workTabs.delete(id)) return;
+      void rememberWork();
+      ours.add(id);
+      void chrome.tabs.remove(id).catch(() => ours.delete(id));
+    },
+  });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.

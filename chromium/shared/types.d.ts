@@ -148,6 +148,8 @@ export interface DownloadInfo {
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
   waiting?: DownloadWaiting;
   startedAt: number;
+  /** A website being saved: `received` and `total` count pages, and this says the rest. */
+  copy?: { pages: number; expected: number; bytes: number; leftOut: number; stopped?: string };
 }
 
 /** Settings › Downloads, Torrents: the app magnet links and .torrent files go to. */
@@ -817,4 +819,7 @@ export interface FlechaApi {
   editSpaceNote(spaceId: string, base: string, text: string, from: string): Promise<string | undefined>;
   /** The active page's title and address, and the text selected on it, at the end of the active Space's note. */
   addPageToNotes(): void;
+  /** The page in front as a folder in Downloads that opens offline, and the window that asks how much of its site. */
+  savePage(): void;
+  saveSite(): void;
 }
