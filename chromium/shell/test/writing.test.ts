@@ -137,4 +137,11 @@ test('passwords, cards and codes are never read', () => {
   assert.ok(isPrivateField({ ...field, masked: true }));
   for (const autocomplete of ['cc-number', 'one-time-code', 'section-a current-password', 'new-password']) assert.ok(isPrivateField({ ...field, autocomplete }), autocomplete);
   for (const hint of ['cardNumber', 'card_number', 'Mot de passe', 'Numéro de carte', 'user[password]', 'cvc', 'otp-1', 'Verification code', 'Code de sécurité']) assert.ok(isPrivateField({ ...field, hints: [hint] }), hint);
+  for (const hint of [
+    'Senha', 'Digite sua senha', 'CPF', 'Cartão', 'Número do cartão', 'numeroCartao', 'Cartão de crédito', 'Código de segurança', 'Código de verificação', 'Chave privada',
+    'Contraseña', 'nuevaContrasena', 'Tarjeta', 'Número de la tarjeta', 'Tarjeta de débito', 'Código de seguridad', 'Clave', 'Clave de acceso', 'DNI', 'Frase de recuperación',
+    'Numero della carta', 'Carta di credito', 'Codice di sicurezza', 'Codice fiscale', 'Parola d’ordine',
+  ]) assert.ok(isPrivateField({ ...field, hints: [hint] }), hint);
+  for (const hint of ['Mensagem do cartão', 'Mensaje para la tarjeta', 'Palabras clave', 'Assunto', 'Descrição', 'La tua lettera', 'Carta de apresentação', 'Commento'])
+    assert.ok(!isPrivateField({ ...field, hints: [hint] }), hint);
 });
