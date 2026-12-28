@@ -111,22 +111,8 @@ const TOGETHER = [
 ];
 /** Next to Latin letters, these pass for punctuation or for one of them. */
 const LIKE_LATIN_IN_CJK = /[一丨丶丿乙亅工口卜ノソゾンーへヘトロニエ二三十]/;
-/** The Latin letters European and Vietnamese names use, without those that pass for another: ı, ĸ, ſ, þ, ð. */
-const LATIN = /^[a-z0-9ß-ïñ-öø-ýÿāăąćĉċčďđēĕėęěĝğġģĥħĩīĭįĵķĺļľłńņňōŏőŕŗřśŝşšţťŧũūŭůűųŵŷźżžơưșțạ-ỹ-]+$/;
 /** Whole words can be made of these that read as Latin ones: "сасао" is all Cyrillic. */
 const LIKE_LATIN = /^[0-9\-аысԁеԍһіюјкӏорԗԛѕԝхуъьҽпгѵѡαικνρυωηοτγεσςχագզէլհյոսւօցქიოყძხჽჿሀሁሠሰስበተነከዐዕጠፐทนบพรเแดลปฟม]+$/;
-/** Names worth an imitation with an accent: "paypál" keeps its encoded form. */
-const IMITATED = new Set(
-  (
-    'adobe airbnb aliexpress alibaba amazon ameli americanexpress apple barclays binance bing bitwarden blockchain bnpparibas booking cloudflare coinbase ' +
-    'creditagricole credit-agricole dhl discord docusign dropbox ebay epicgames etsy facebook fedex figma github gitlab gmail godaddy google hotmail hsbc icloud ' +
-    'impots instagram kraken laposte labanquepostale ledger linkedin mastercard messenger metamask microsoft mozilla namecheap netflix nintendo notion office ' +
-    'office365 openai orange outlook paypal pinterest playstation postfinance proton protonmail raiffeisen reddit revolut roblox samsung santander shopify signal ' +
-    'skype slack snapchat societegenerale spotify steam steamcommunity steampowered stripe swisscom telegram temu tiktok trezor twint twitch twitter ubs ups usps ' +
-    'visa walmart wechat wellsfargo whatsapp wikipedia wise wordpress yahoo youtube zoom'
-  ).split(' '),
-);
-
 /** Whether a site's name can be shown in its own letters without passing for another site's. */
 function safeLabel(label: string, domain: string): boolean {
   if (/^[a-z0-9-]*$/.test(label)) return true;
@@ -136,7 +122,9 @@ function safeLabel(label: string, domain: string): boolean {
   const used = [...scripts] as string[];
   if (used.length > 1 && !TOGETHER.some((set) => used.every((script) => set.includes(script)))) return false;
   if (used.length > 1 && scripts.has('Latin')) return /^[^\u0080-\u024f\u1e00-\u1eff]+$/.test(label) && !LIKE_LATIN_IN_CJK.test(label);
-  if (scripts.has('Latin')) return LATIN.test(label) && ![label, ...label.split('-')].some((word) => /[^a-z0-9-]/.test(word) && IMITATED.has(fold(word)));
+  // An accent is all that tells "chasẹ.com" from the bank's site. Chromium compares such a name with
+  // those of thousands of known sites, a list the shell doesn't have, so they all stay encoded.
+  if (scripts.has('Latin')) return false;
   // Under a domain of the same kind of letters, nobody expects Latin ones.
   return IDN_DOMAINS.has(domain) || !LIKE_LATIN.test(label);
 }
@@ -145,7 +133,7 @@ const shownHosts = new Map<string, string>();
 
 /**
  * A host in the letters it was registered in. It stays in its encoded form where it could pass for
- * another site: mixed scripts, letters that look Latin, a well-known name with an accent.
+ * another site: mixed scripts, letters that look Latin, Latin letters with an accent.
  */
 export function readableHost(host: string): string {
   if (!host.includes('xn--')) return host;

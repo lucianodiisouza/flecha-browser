@@ -70,14 +70,14 @@ test('a search minds neither accents, capitals nor the way letters are stored', 
   assert.equal(fold('Plain ASCII^'), 'plain ascii^');
   // An address matches as it reads and as it is.
   assert.ok(found('économie', 'https://fr.wikipedia.org/wiki/%C3%89conomie'));
-  assert.ok(found('münchen', 'https://xn--mnchen-3ya.de/'));
+  assert.ok(found('пример', 'https://xn--e1afmkfd.xn--p1ai/'));
   assert.ok(found('xn--mnchen', 'https://xn--mnchen-3ya.de/'));
 });
 
 test('hosts show in the letters they were registered in', () => {
   for (const host of [
-    'münchen.de', 'café.com', 'españa.es', 'żółw.pl', 'việtnam.vn', 'пример.рф', 'россия.рф', 'президент.рф', 'παράδειγμα.ελ', '例え.jp', '東京タワー.jp', 'スーパー.みんな',
-    '中国政府.政务.cn', '삼성.한국', 'مثال.السعودية', 'דוגמה.קום', 'उदाहरण.भारत', 'ตัวอย่าง.ไทย', 'jr東日本.jp', 'www.bücher.example.com',
+    'пример.рф', 'россия.рф', 'президент.рф', 'παράδειγμα.ελ', '例え.jp', '東京タワー.jp', 'スーパー.みんな',
+    '中国政府.政务.cn', '삼성.한국', 'مثال.السعودية', 'דוגמה.קום', 'उदाहरण.भारत', 'ตัวอย่าง.ไทย', 'jr東日本.jp', 'www.пример.example.com',
   ]) {
     const encoded = domainToASCII(host);
     assert.ok(encoded.includes('xn--'), host);
@@ -93,6 +93,8 @@ test('a host that could pass for another stays encoded', () => {
     'аррӏе.com', // Cyrillic from end to end
     'сасао.com', 'раураӏ.com',
     'googlé.com', 'pаypal.com', 'páypal.com', 'mícrosoft-login.com', 'www.fácebook.com',
+    'chasẹ.com', 'bankofamerịca.com', 'microsoftonlịne.com', 'paypálsecure.com',
+    'münchen.de', 'việtnam.vn', 'www.bücher.example.com', 'пример.vermögensberater', // Latin with an accent, whoever it belongs to
     'gοοgle.com', // Greek omicrons
     'ıcloud.com', 'faĸtly.com',
     'exampleー.com', 'ノgithub.com', // look like "-" and "/"
@@ -121,7 +123,8 @@ test('addresses read in letters and still open the same page', () => {
   const cases: Record<string, string> = {
     'https://fr.wikipedia.org/wiki/%C3%89conomie?q=%C3%A9t%C3%A9#Gen%C3%A8ve': 'https://fr.wikipedia.org/wiki/Économie?q=été#Genève',
     'https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC': 'https://ja.wikipedia.org/wiki/東京',
-    'https://xn--mnchen-3ya.de/caf%c3%a9': 'https://münchen.de/café',
+    'https://xn--mnchen-3ya.de/caf%c3%a9': 'https://xn--mnchen-3ya.de/café',
+    'https://xn--e1afmkfd.xn--p1ai/caf%c3%a9': 'https://пример.рф/café',
     'https://a.com/%F0%9F%8E%AC': 'https://a.com/🎬',
     'file:///Users/me/%C3%89cole/a%20b.html': 'file:///Users/me/École/a%20b.html',
   };
