@@ -21,6 +21,19 @@ test('the lightest general model is picked, a translator translates, and a choic
   assert.equal(pickModel(models.slice(4), 'ask'), 'gemma4:31b');
 });
 
+test('a cloud model is never used, picked or chosen: it runs on other computers', () => {
+  const cloud = [
+    { name: 'gpt-oss:120b', size: 384, remote_host: 'https://ollama.com:443' },
+    { name: 'glm-5', size: 300, remote_model: 'glm-5' },
+    { name: 'gpt-oss:120b-cloud', size: 384 },
+    { name: 'kimi-k2:cloud', size: 350 },
+  ];
+  for (const { name } of cloud) assert.equal(pickModel(cloud, 'ask', name), undefined);
+  // The lightest of all, but the only local one is too large to be a first pick.
+  assert.equal(pickModel([...cloud, models[4]], 'summarize', 'kimi-k2:cloud'), 'gemma4:31b');
+  assert.equal(pickModel([{ name: 'cloudy:7b', size: 4 * GB }], 'ask'), 'cloudy:7b');
+});
+
 test('long text is cut at a word and blank runs go', () => {
   assert.deepEqual(trimText('a   b \n\n\n\n c'), { text: 'a b\n\nc', cut: false });
   const { text, cut } = trimText('word '.repeat(100), 52);

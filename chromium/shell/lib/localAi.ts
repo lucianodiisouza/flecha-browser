@@ -13,6 +13,9 @@ export interface AiModel {
   name: string;
   /** On disk, in bytes. */
   size: number;
+  /** Set by Ollama when another computer runs it. */
+  remote_host?: string;
+  remote_model?: string;
 }
 
 export interface AiPage {
@@ -33,8 +36,10 @@ export const CONTEXT = 8192;
 /** About 6000 tokens of a European language, which leaves room for the answer. */
 export const MAX_TEXT = 20_000;
 
-/** Models that only turn text into numbers can't answer. */
-export const canChat = (model: AiModel) => !/embed|\bbge\b|minilm/i.test(model.name);
+/** Ollama lists its cloud models among the installed ones, but sends what they are asked to its servers. */
+export const isCloud = (model: AiModel) => !!(model.remote_host || model.remote_model) || /[:-]cloud$/i.test(model.name);
+/** Models that only turn text into numbers can't answer, and cloud ones would take the page off this computer. */
+export const canChat = (model: AiModel) => !isCloud(model) && !/embed|\bbge\b|minilm/i.test(model.name);
 /** Made for one job (translating, code, medicine…): fine if chosen, but not Flecha's own first pick. */
 const isSpecial = (name: string) => /translat|code|med|expert|guard|ocr|math|vision/i.test(name);
 /** Under this a model is quick but often wrong; over the other it's slow to load on most Macs. */
