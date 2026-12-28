@@ -188,8 +188,11 @@ export function popupMenu<T>(items: MenuEntry<T>[]): Promise<Picked<T> | undefin
   });
 }
 
-/** Asks with buttons, like Electron's message box; resolves with the index of the button chosen. */
-export function askDialog(options: AskOptions): Promise<number> {
+/**
+ * Asks with buttons, like Electron's message box; resolves with the index of the button chosen.
+ * A `field` to fill in goes above them, and Enter in it is the default button.
+ */
+export function askDialog(options: AskOptions, field?: HTMLInputElement): Promise<number> {
   window.dispatchEvent(new CustomEvent('shell-menu-open'));
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
@@ -215,10 +218,12 @@ export function askDialog(options: AskOptions): Promise<number> {
       window.dispatchEvent(new CustomEvent('shell-menu-close'));
       resolve(answer);
     });
-    dialog.append(message, detail, buttons);
+    dialog.append(message, detail, ...(field ? [field] : []), buttons);
     document.body.append(dialog);
     dialog.showModal();
-    (buttons.children[options.defaultId] as HTMLButtonElement | undefined)?.focus();
+    const main = buttons.children[options.defaultId] as HTMLButtonElement | undefined;
+    if (field) field.onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), main?.click());
+    (field ?? main)?.focus();
   });
 }
 

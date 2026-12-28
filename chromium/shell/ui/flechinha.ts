@@ -1,6 +1,9 @@
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
+import { wearGlass } from './glass';
 import { IS_WINDOWS, displayKeys, primaryModifier, showKeys } from '../lib/shortcuts';
+import { readableHost, readableUrl } from '../../shared/unicode.ts';
+import { addressField } from './addressField.js';
 
 declare global {
   interface Window {
@@ -29,8 +32,7 @@ document.documentElement.classList.toggle('windows', IS_WINDOWS);
 
 let state: FlechinhaState | undefined;
 let editing = false;
-/** What the address field held when it opened, to tell whether anything was typed since. */
-let opened = '';
+const typed = addressField(input);
 
 function icon(name: IconName) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -47,7 +49,7 @@ for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.repl
 function siteOf(url: string) {
   try {
     const u = new URL(url);
-    if (u.protocol === 'http:' || u.protocol === 'https:') return u.host.replace(/^www\./, '');
+    if (u.protocol === 'http:' || u.protocol === 'https:') return readableHost(u.host.replace(/^www\./, ''));
     if (u.protocol === 'file:') return decodeURIComponent(u.pathname.split('/').pop() || 'File');
     return u.protocol.replace(/:$/, '');
   } catch {
@@ -71,6 +73,7 @@ function render(s: FlechinhaState) {
   const moved = state?.url !== s.url;
   state = s;
   document.documentElement.style.setProperty('--tint', s.tint);
+  wearGlass(s, s.tint);
   const empty = !s.url;
   document.body.classList.toggle('is-empty', empty);
   $('empty').hidden = !empty;
@@ -90,13 +93,13 @@ function render(s: FlechinhaState) {
   $('host').textContent = siteOf(s.url);
   const title = s.title && s.title !== s.url ? s.title : '';
   $('page-title').textContent = title;
-  show.title = `${s.url}\nEdit address  ${displayKeys('CmdOrCtrl+L')}`;
+  show.title = `${readableUrl(s.url)}\nEdit address  ${displayKeys('CmdOrCtrl+L')}`;
   siteIcon(s);
 
   if (empty && !editing) startEditing();
   // The page went somewhere on its own (a link clicked in it, a site picked on the empty
   // page): the open field gives way to the new address, unless something was typed in it.
-  else if (!empty && moved && editing && input.value === opened) stopEditing();
+  else if (!empty && moved && editing && typed.untouched()) stopEditing();
   document.title = title || siteOf(s.url) || 'Flechinha';
 }
 
@@ -106,7 +109,7 @@ function startEditing() {
   address.classList.add('editing');
   show.hidden = true;
   form.hidden = false;
-  input.value = opened = state?.url ?? '';
+  typed.show(state?.url ?? '');
   input.focus();
   input.select();
 }
@@ -134,7 +137,7 @@ input.addEventListener('blur', stopEditing);
 window.addEventListener('blur', stopEditing);
 form.addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = input.value.trim();
+  const text = typed.value();
   if (!text) return;
   api.navigate(text);
   editing = false;

@@ -6,21 +6,35 @@
  * The feature modules add their Chromium listeners as they are imported, in the background's
  * first turn, so an event that wakes the background (a page loading, a console error) isn't lost.
  */
-import type { WindowView } from '../shared/types';
+import type { SubtitlesView, WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
+import type { AiTask } from './lib/localAi';
+import type { WritingTask } from './lib/writing';
 import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
+import { MAX_PAGES, MIN_PAGES } from './lib/aiCompare';
+import { compareTabs, openAi } from './features/localAi';
+import { peekIn } from './native';
+import './features/aiMenu';
+import { registerTidyTabs } from './features/tidyTabs';
+import { openWriting } from './features/writing';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
+import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
 import { followPrivacy } from './features/privacy';
 import { inTorWindow } from './connection';
+import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
+import { toggleReader } from './features/readerMode';
+import { setDark, syncDarkMode } from './features/darkSites';
+import { darkFor, darkSiteOf } from './lib/darkMode';
+import { registerSubtitles } from './features/subtitles';
 
 export interface FeaturesContext {
   store: Store;
@@ -32,6 +46,10 @@ export interface FeaturesContext {
   liveTabId(flechaTabId: string): number | undefined;
   /** The Chromium tab of the active Flecha tab. */
   activeChromeTabId(): number | undefined;
+  /** The Flecha tabs selected in the calling window's sidebar. */
+  selectedTabIds(): string[];
+  /** The Chromium tab showing a Flecha tab, opened in the background if it wasn't. */
+  loadTab(flechaTabId: string): Promise<number | undefined>;
 }
 
 /** What the background's uiState() reads from the features. */
@@ -39,6 +57,10 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  cookieBannersLeft(): string[];
+  /** Whether Tidy Tabs can be undone in a Space. */
+  canUndoTidy(spaceId: string): boolean;
+  subtitling(): SubtitlesView | undefined;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -58,8 +80,17 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
 
+  // ---- finding seen pages by meaning ----
+  registerPageSearch(store, ctx.view);
+
+  // ---- automatic subtitles ----
+  const subtitles = registerSubtitles(ctx);
+
   // ---- responsive view ----
   const phone = responsive(ctx);
+
+  // ---- Tidy Tabs ----
+  const tidy = registerTidyTabs(ctx);
 
   // ---- ad blocker: follows state.adBlock, whoever changes it (Settings, the tour) ----
   const adBlockOn = () => store.state.adBlock !== false;
@@ -67,11 +98,19 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- privacy for every day: follows state.privacy ----
   void followPrivacy(store.state.privacy, inTorWindow);
+  // ---- cookie banners: follows state.refuseCookieBanners and the sites left out ----
+  refuseCookies(() => ({ on: !!store.state.refuseCookieBanners, exceptions: store.state.cookieBannerExceptions ?? [] }), ctx.broadcastState);
+  void setRefuseCookies(!!store.state.refuseCookieBanners);
+
+  // ---- Dark Mode for sites that have none ----
+  syncDarkMode(store.state);
 
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
     void followPrivacy(store.state.privacy, inTorWindow);
+    void setRefuseCookies(!!store.state.refuseCookieBanners);
+    syncDarkMode(store.state);
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));
@@ -85,6 +124,25 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       // No site (a blank tab): the list, as Electron opened the folder.
       await boosts.openPage(name);
     },
+    // `flechinhaTab`: the page of the Flechinha that asks, which no main window has.
+    openAi: async (task: AiTask, flechinhaTab?: number) => {
+      const windowId = windowOf(caller());
+      const tab = flechinhaTab ?? ctx.activeChromeTabId();
+      // A Peek is in front of the active tab.
+      await openAi(task, (await peekIn(windowId)) ? { peek: windowId } : { tab });
+    },
+    compareTabs: async (ids?: string[]) => {
+      const from = caller();
+      const space = store.activeSpaceOf(ctx.view());
+      const selected = ctx.selectedTabIds();
+      // A phone-sized mirror is the same page twice.
+      const split = space.splitMode === 'responsive' ? [] : (space.split ?? []);
+      const chosen = Array.isArray(ids) ? ids.map(String).filter((id) => store.state.tabs[id]) : selected.length > 1 ? selected : split;
+      if (chosen.length < MIN_PAGES || chosen.length > MAX_PAGES) return flashIn(windowOf(from), `Select ${MIN_PAGES} to ${MAX_PAGES} tabs to compare, or put two in split view`);
+      const tabs = await Promise.all(chosen.map((id) => callAs(from, () => ctx.loadTab(id))));
+      await compareTabs(tabs.filter((id) => id !== undefined));
+    },
+    openWriting: (task: WritingTask) => openWriting(task, ctx.activeChromeTabId()),
     openBoostsFolder: () => boosts.openPage(),
     'settings:open-boosts': () => boosts.openPage(),
     'boosts:list': () => boosts.list(),
@@ -115,6 +173,29 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
     toggleResponsive: () => phone.toggle(),
 
+    toggleDarkSite: async () => {
+      const win = windowOf(caller());
+      const url = store.activeTabOf(ctx.view())?.url;
+      const site = darkSiteOf(url);
+      const chromeId = ctx.activeChromeTabId();
+      if (!site || chromeId === undefined) return flashIn(win, 'Dark Mode isn’t available on this page');
+      const on = !darkFor(store.state, url);
+      store.setDarkSite(site, on);
+      const state = await setDark(chromeId, on);
+      const messages = { on: `Dark Mode on for ${site}`, off: `Dark Mode off for ${site}`, already: `${site} is already dark`, light: `${site} will be dark when Flecha is` };
+      flashIn(win, state ? messages[state] : 'Dark Mode isn’t available on this page');
+    },
+
+    toggleReader: async () => {
+      const win = windowOf(caller());
+      const chromeId = ctx.activeChromeTabId();
+      const result = chromeId === undefined ? undefined : await toggleReader(chromeId);
+      if (result === undefined) return flashIn(win, 'Reader Mode isn’t available on this page');
+      if (result === 'none') return flashIn(win, 'No article found on this page');
+      // The keys go to the page: Esc leaves the reader, the arrows scroll it.
+      if (win !== undefined) await chrome.flechaPrivate?.focus?.('page', win);
+    },
+
     // The sidebar's error badge: that tab, with DevTools open.
     showConsole: async (tabId: string) => {
       if (!store.state.tabs[tabId]) return;
@@ -135,5 +216,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    cookieBannersLeft: () => Object.values(store.state.tabs).flatMap(({ id, url }) => (leftAlone(ctx.liveTabId(id), url) ? [id] : [])),
+    canUndoTidy: tidy.canUndo,
+    subtitling: () => subtitles.view(),
   };
 }
