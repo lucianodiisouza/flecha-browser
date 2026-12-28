@@ -8,6 +8,7 @@ import { SpaceSwipe } from './spaceSwipe.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { linkToCopy } from '../lib/cleanLink';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
@@ -1010,11 +1011,11 @@ $('btn-more-extensions').onclick = () => toggleSitePanel();
 $('btn-site').onclick = () => toggleSitePanel();
 $('btn-copy-link').onclick = () => {
   const tab = activeTab();
-  if (tab) api.copyText(tab.url);
+  if (tab) api.copyText(linkToCopy(tab.url, state?.cleanLinks));
 };
 $('site-copy').onclick = () => {
   const tab = activeTab();
-  if (tab) api.copyText(tab.url);
+  if (tab) api.copyText(linkToCopy(tab.url, state?.cleanLinks));
   toggleSitePanel(false);
 };
 $('site-shot').onclick = () => {

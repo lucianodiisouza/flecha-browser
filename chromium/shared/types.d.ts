@@ -231,6 +231,8 @@ export interface BrowserState {
   linkRules?: LinkRule[];
   /** Chromium's "block third-party cookies", applied through chrome.privacy. */
   blockThirdPartyCookies?: boolean;
+  /** A copied link loses its tracking parameters (utm_*, fbclid…). On unless turned off. */
+  cleanLinks?: boolean;
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -377,6 +379,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  cleanLinks: boolean;
   autoPictureInPicture: boolean;
   /** `folder` is for display only. */
   spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
