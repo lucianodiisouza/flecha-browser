@@ -376,14 +376,14 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return { tabId, chromeId };
   }
 
-  /**
-   * Makes a page take keys and clicks as if it were in front, also in a tab that isn't on screen:
-   * an agent at work leaves you the tab you are in.
-   */
-  async function wake(chromeId: number): Promise<{ onScreen: boolean }> {
-    const tab = await chrome.tabs.get(chromeId);
+  /** Runs `fn` with a page drawing as if it were in front, also in a tab that isn't on screen, and only for that long. */
+  async function awake<T>(chromeId: number, fn: () => Promise<T>): Promise<T> {
     await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
-    return { onScreen: tab.active };
+    try {
+      return await fn();
+    } finally {
+      await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+    }
   }
 
   const research = researchTools({
@@ -490,9 +490,10 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     screenshot: async ({ tabId }) => {
       const t = await target(tabId, 'taking a screenshot');
-      await wake(t.chromeId);
-      await wait(300);
-      const shot = (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
+      const shot = await awake(t.chromeId, async () => {
+        await wait(300);
+        return (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
+      });
       return { content: [{ type: 'image', data: await shrink(shot.data, 1280), mimeType: 'image/png' }] };
     },
     console_logs: async ({ tabId, level, limit = 50 }) => {
