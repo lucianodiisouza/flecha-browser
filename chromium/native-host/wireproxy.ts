@@ -56,6 +56,20 @@ export function wireguardConfig(file: string): string {
   return out.join('\n');
 }
 
+/** What startWireproxy names its files, and nothing else is named. */
+const CONFIG = /^wireguard-[0-9a-f]{16}\.conf$/;
+
+/** Files with a VPN's private key, left by a host that was killed while wireproxy was starting. */
+export function clearConfigs(dir: string) {
+  if (!fs.existsSync(dir)) return;
+  for (const name of fs.readdirSync(dir)) {
+    if (!CONFIG.test(name)) continue;
+    const file = path.join(dir, name);
+    // Another Flecha's may be starting now, which takes 10 seconds at most.
+    if (Date.now() - (fs.lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) > 60_000) fs.rmSync(file, { force: true });
+  }
+}
+
 export const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const probe = net.createServer().on('error', reject);

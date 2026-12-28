@@ -11,7 +11,7 @@ import net from 'node:net';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import tls from 'node:tls';
-import { isOnionHost, needsRelay, routeName, ROUTES, routeState, secretName, type ConnectionPlan, type ConnectionStatus, type Hops, type RouteName, type SavedProxy, type WindowOptions } from '../shared/connection';
+import { isLoopback, isOnionHost, needsRelay, routeName, ROUTES, routeState, secretName, type ConnectionPlan, type ConnectionStatus, type Hops, type RouteName, type SavedProxy, type WindowOptions } from '../shared/connection';
 import { madeBy, startWindow, type PrivateWindow } from './privateWindow';
 import { Relay } from './relay';
 import { httpConnect, ProxyError, socksConnect, socksDoor, socksGreet, type Login, type Target } from './socks';
@@ -282,6 +282,8 @@ export class Connection {
       if (session !== 'normal' || hops.includes('tor')) throw new Error('Tailscale is only for normal windows that don’t go through Tor');
       return this.tailscale.open(target);
     }
+    // Only a private window sends these here (privateWindow.ts), and a proxy would take them for its own computer's.
+    if (isLoopback(`http://${target.host.replace(/\.$/, '')}/`)) throw new Error('This computer’s own addresses don’t open in a private window');
     // Never direct from here: a route with nothing on it wasn't meant to come this way.
     if (!hops.length) throw new Error('These windows aren’t set to go through Flecha’s relay');
     return this.through(hops, target, isolation);
