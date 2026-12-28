@@ -22,7 +22,7 @@ import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './br
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 import { voiceDetector } from './speech';
-import { Subtitles } from './subtitles';
+import { Subtitles, sweepRecordings } from './subtitles';
 import { chooseModelFile, modelFolders } from './whisper';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -135,6 +135,7 @@ const subtitles = new Subtitles({
   detector: () => voiceDetector(fvadWasm),
   folders: modelFolders(path.join(appSupport('Flecha Browser'), 'Subtitle Models'), appSupport),
 });
+sweepRecordings();
 
 // ---- the agent bridge -----------------------------------------------------------
 

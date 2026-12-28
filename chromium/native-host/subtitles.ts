@@ -302,9 +302,19 @@ class Recording {
     this.wake?.();
   }
 
+  /** The file goes here and now: the host may exit right after this, before run() gets to its end. */
   stop() {
     this.over.abort();
     this.wake?.();
+    this.discard();
+  }
+
+  private discard() {
+    try {
+      if (this.folder) fs.rmSync(this.folder, { recursive: true, force: true });
+    } catch {
+      // Windows keeps a file that is open: run() tries again once it's closed, and the next host after that.
+    }
   }
 
   /** The parts as they come, asking for the next one when one is used. */
@@ -333,8 +343,8 @@ class Recording {
     let file = this.ask.path ?? '';
     if (this.ask.from === 'bytes') {
       // Its index is often at the end, so FFmpeg needs all of the file before it starts.
-      sweep();
-      this.folder = fs.mkdtempSync(path.join(os.tmpdir(), TEMP));
+      if (this.over.signal.aborted) return;
+      this.folder = fs.mkdtempSync(path.join(os.tmpdir(), `${TEMP}${process.pid}-`));
       file = path.join(this.folder, 'recording');
       const out = await fs.promises.open(file, 'w', 0o600);
       try {
@@ -382,21 +392,42 @@ class Recording {
     } catch (err) {
       if (!signal.aborted) throw err;
     } finally {
-      if (this.folder) fs.rmSync(this.folder, { recursive: true, force: true });
+      this.discard();
     }
   }
 }
 
-/** Recordings of a host that was killed before it could delete them. */
-function sweep() {
-  for (const name of fs.readdirSync(os.tmpdir())) {
-    if (!name.startsWith(TEMP)) continue;
-    const folder = path.join(os.tmpdir(), name);
+/**
+ * Deletes the recordings of hosts that were killed before they could. Only folders named as Flecha
+ * names them, of this user, and whose host is gone: another profile's may be reading its own.
+ */
+export function sweepRecordings(temp = os.tmpdir()) {
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(temp);
+  } catch {
+    // Nothing to see, nothing to delete.
+  }
+  for (const name of names) {
+    const pid = name.startsWith(TEMP) && /^(\d+)-\w{6}$/.exec(name.slice(TEMP.length))?.[1];
+    if (!pid || isRunning(Number(pid))) continue;
+    const folder = path.join(temp, name);
     try {
-      if (Date.now() - fs.statSync(folder).mtimeMs > 24 * 3_600_000) fs.rmSync(folder, { recursive: true, force: true });
+      const { uid } = fs.lstatSync(folder);
+      if (!process.getuid || uid === process.getuid()) fs.rmSync(folder, { recursive: true, force: true });
     } catch {
-      // Gone already, or somebody else's.
+      // Gone already.
     }
+  }
+}
+
+function isRunning(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // Not ours to signal, but there.
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
 

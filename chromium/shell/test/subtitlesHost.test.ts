@@ -1,5 +1,6 @@
 /** The host's side of subtitles: cutting speech, finding programs and models, downloading one. Run with `npm test`. */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -310,6 +311,49 @@ test('a recording: the times are the recording’s, and it says when it is done'
     all.stop();
   }
 });
+
+/** Recordings go to a folder of the test's own, with a program that is called FFmpeg but never runs. */
+async function withTemp(run: (recordings: () => string[], temp: string) => Promise<void>) {
+  const temp = fs.mkdtempSync(path.join(dir, 'temp-'));
+  const before = { TMPDIR: process.env.TMPDIR, PATH: process.env.PATH };
+  fs.writeFileSync(path.join(temp, 'ffmpeg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  Object.assign(process.env, { TMPDIR: temp, PATH: `${temp}${path.delimiter}${before.PATH}` });
+  try {
+    await run(() => fs.readdirSync(temp).filter((name) => name.startsWith('flecha-subtitles-')), temp);
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+test('a recording is off the disk the moment the host stops', { skip: process.platform === 'win32' }, () =>
+  withTemp(async (recordings) => {
+    const { all, until } = subtitles();
+    const run = all.take({ op: 'file', id: 3, options: { model: bigModel }, from: 'bytes' });
+    await all.take({ op: 'part', id: 3, data: base64(buzz(1)), last: false });
+    await until((m) => m.op === 'next');
+    assert.equal(recordings().length, 1);
+    all.stop();
+    // Nothing awaited in between: the host exits right after.
+    assert.deepEqual(recordings(), []);
+    await run;
+  }));
+
+test('only recordings of hosts that are gone are swept', { skip: process.platform === 'win32' }, () =>
+  withTemp(async (_, temp) => {
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    const kept = [`flecha-subtitles-${process.pid}-abcdef`, 'flecha-subtitles-mine', `other-${pid}-abcdef`, 'elsewhere'];
+    for (const name of [...kept, `flecha-subtitles-${pid}-abcdef`]) {
+      fs.mkdirSync(path.join(temp, name));
+      fs.writeFileSync(path.join(temp, name, 'recording'), '');
+    }
+    fs.symlinkSync(path.join(temp, 'elsewhere'), path.join(temp, `flecha-subtitles-${pid}-ghijkl`));
+    host.sweepRecordings(temp);
+    assert.deepEqual(fs.readdirSync(temp).sort(), [...kept, 'ffmpeg'].sort());
+    assert.ok(fs.existsSync(path.join(temp, 'elsewhere', 'recording')));
+  }));
 
 test('what is missing is said', async () => {
   const { all, said } = subtitles('');
