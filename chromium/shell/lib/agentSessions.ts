@@ -48,6 +48,10 @@ export function stepDetail(tool: AgentToolName, args: Record<string, unknown>): 
       return keptUrl(String(args.url ?? ''));
     case 'navigate':
       return args.url ? keptUrl(String(args.url)) : cut(args.action, 20) || undefined;
+    case 'read_pages':
+      return String(Array.isArray(args.urls) ? args.urls.length : 0);
+    case 'web_search':
+      return cut(Array.isArray(args.queries) ? args.queries.join(' · ') : '', 300);
     case 'read_page':
       return args.format && args.format !== 'text' ? cut(args.format, 20) : undefined;
     case 'click':
@@ -85,6 +89,10 @@ export function stepText({ tool, detail }: Pick<AgentStep, 'tool' | 'detail'>): 
       return detail === 'back' ? 'Went back' : detail === 'forward' ? 'Went forward' : detail === 'reload' ? 'Reloaded the page' : `Went to ${detail}`;
     case 'read_page':
       return detail === 'html' ? 'Read the page’s HTML' : detail === 'links' ? 'Read the page’s links' : 'Read the page';
+    case 'read_pages':
+      return `Read ${detail} pages at once`;
+    case 'web_search':
+      return `Searched for ${detail}`;
     case 'screenshot':
       return 'Took a screenshot';
     case 'console_logs':
@@ -146,10 +154,14 @@ export function addStep(session: AgentSession, step: AgentStep, opened = false) 
   session.last = step.at;
   session.steps.push(step);
   if (session.steps.length > MAX_STEPS) session.steps.splice(0, session.steps.length - MAX_STEPS);
-  if (!step.tabId) return;
-  const known = session.tabs.find((t) => t.id === step.tabId);
-  if (known) Object.assign(known, { url: step.url || known.url, title: step.title || known.title, at: step.at });
-  else session.tabs.push({ id: step.tabId, url: step.url ?? '', title: step.title ?? '', opened, at: step.at });
+  if (step.tabId) addTab(session, { ...step, tabId: step.tabId }, opened);
+}
+
+/** Adds a tab to those a session used, or what is new about it. */
+export function addTab(session: AgentSession, { tabId, url, title, at }: { tabId: string; url?: string; title?: string; at: number }, opened: boolean) {
+  const known = session.tabs.find((t) => t.id === tabId);
+  if (known) Object.assign(known, { url: url || known.url, title: title || known.title, at });
+  else session.tabs.push({ id: tabId, url: url ?? '', title: title ?? '', opened, at });
   if (session.tabs.length > MAX_TABS) session.tabs.splice(0, session.tabs.length - MAX_TABS);
 }
 
