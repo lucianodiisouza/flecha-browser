@@ -109,3 +109,14 @@ test('tabs that sleep stay asleep when the way changes: they have no connection 
   await shell.call('connection:set', { normal: 'tor' });
   assert.deepEqual([...new Set(chromium.moved.map(({ tab }) => tab))], [1]);
 });
+
+test('icons that wait their turn aren’t fetched any more once pages go through Tor', async () => {
+  const { chromium, shell } = await start(direct);
+  let may = true;
+  const icons = new shell.SiteIcons(() => {}, () => may);
+  chromium.asked.length = 0;
+  await icons.want(Array.from({ length: 12 }, (_, i) => `site${i}.example`));
+  may = false;
+  await wait(30);
+  assert.deepEqual([...new Set(chromium.asked.map(({ url }) => new URL(url).host))], ['site0.example', 'site1.example', 'site2.example', 'site3.example']);
+});

@@ -515,7 +515,7 @@ async function start() {
   }
 
   // Icons fetched from the sites themselves, for those Chromium has none of yet.
-  const siteIcons = new SiteIcons((icons) => broadcast('site-icons', icons));
+  const siteIcons = new SiteIcons((icons) => broadcast('site-icons', icons), mayFetchIcon);
   // Graphics acceleration that Chromium turned off stays off until Flecha is started again: the
   // sidebar says so, once. A few seconds after a page came up, so as not to slow it down.
   chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
@@ -539,7 +539,7 @@ async function start() {
   }
   const favicons = new Favicons(
     () => sendStateSoon(),
-    (hosts) => void siteIcons.want(hosts.filter(mayFetchIcon)),
+    (hosts) => void siteIcons.want(hosts),
   );
   /** Chromium tabs that are asleep: open, their page discarded. */
   const asleep = new Set(chromeTabs.flatMap((t) => (t.discarded && t.id !== undefined ? [t.id] : [])));
