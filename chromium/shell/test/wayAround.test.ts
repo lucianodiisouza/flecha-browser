@@ -120,3 +120,9 @@ test('icons that wait their turn aren’t fetched any more once pages go through
   await wait(30);
   assert.deepEqual([...new Set(chromium.asked.map(({ url }) => new URL(url).host))], ['site0.example', 'site1.example', 'site2.example', 'site3.example']);
 });
+
+test('a private window can’t reach the models on this computer, and says that rather than that they aren’t running', async () => {
+  const { shell } = await start(direct, { incognito: true, before: (c) => (c.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid', '<-loopback>'] } }) });
+  await assert.rejects(shell.listModels(), /private window/);
+  await assert.rejects((await start(direct)).shell.listModels(), /isn’t running/);
+});
