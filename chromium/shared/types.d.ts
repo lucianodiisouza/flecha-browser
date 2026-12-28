@@ -35,6 +35,8 @@ export type PinnedNode =
   /** `emoji` replaces the folder icon, as in Arc. */
   | { kind: 'folder'; id: string; name: string; open: boolean; children: PinnedNode[]; emoji?: string };
 
+export type GlassStrength = 'subtle' | 'normal' | 'strong';
+
 export interface Space {
   id: string;
   name: string;
@@ -139,6 +141,20 @@ export interface DownloadInfo {
   startedAt: number;
 }
 
+/** Settings › Downloads, Torrents: the app magnet links and .torrent files go to. */
+export interface TorrentSettings {
+  /** `system`: whatever macOS opens magnet links with, which says nothing back. */
+  app: 'qbittorrent' | 'transmission' | 'system';
+  /** The Web UI's address, or the RPC's; the login below goes nowhere else. */
+  address: string;
+  username: string;
+  password: string;
+  /** The app refused this login: it isn't tried again until it changes, or Test is pressed. */
+  refused?: boolean;
+  /** The torrents added from Flecha, newest first, by the hashes each may go by. */
+  added?: Array<{ hashes: string[]; name: string; done?: boolean }>;
+}
+
 export interface EnvironmentTarget {
   label: string;
   origin: string;
@@ -194,6 +210,10 @@ export interface BrowserState {
   monochromeIcons?: boolean;
   /** Favorites as small tiles, so the row takes less of the sidebar. */
   compactFavorites?: boolean;
+  /** Frosted panes over a ground cut from the Space's colour (ui/glass.css). */
+  glass?: boolean;
+  /** How strong the glass is drawn. Normal when unset. */
+  glassStrength?: GlassStrength;
   /** The sidebar's Pinned and Today titles. Off, a line parts them and the Space's name folds the pinned tabs, as in Arc. Default on. */
   sectionTitles?: boolean;
   /** The Space's name goes above the favorites instead of below them. */
@@ -217,11 +237,17 @@ export interface BrowserState {
   /** Where downloads go; the system Downloads folder when unset. */
   downloadsFolder?: string;
   askWhereToSave?: boolean;
+  /** Off unless an app is chosen. Its password stays in the background and out of exported files. */
+  torrents?: TorrentSettings;
   environments?: Environment[];
   /** Host patterns (`*.local`) whose tabs get no console error badge in the sidebar. */
   consoleBadgeHiddenHosts?: string[];
   /** Built-in ad and tracker blocking; on unless turned off. */
   adBlock?: boolean;
+  /** Cookie banners are answered for you, with a refusal or with the necessary cookies only. Default off. */
+  refuseCookieBanners?: boolean;
+  /** Hosts (and their subdomains) whose cookie banners are left to you. */
+  cookieBannerExceptions?: string[];
   /** The MCP bridge for coding agents: off unless turned on in Settings. */
   agent?: { enabled: boolean; token: string };
   /** The daily backup of the Spaces: off unless turned on in Settings. It is this computer's own, so it stays out of exports. */
@@ -244,6 +270,10 @@ export interface BrowserState {
   blockThirdPartyCookies?: boolean;
   /** A copied link loses its tracking parameters (utm_*, fbclid…). On unless turned off. */
   cleanLinks?: boolean;
+  /** Streaming sites that need Widevine open in Safari by themselves (features/drmSites.ts). */
+  openDrmInSafari?: boolean;
+  /** Those sites, when the list was changed in Settings; Flecha's own (lib/drm.ts) otherwise. */
+  drmHosts?: string[];
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -314,6 +344,8 @@ export interface UiState extends BrowserState {
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
+  /** Tabs whose site forgets that its cookie banner was refused, so it isn't answered any more. */
+  cookieBannersLeft: string[];
   /** Hosts whose icon is cached and served as `favicon://<host>`. */
   faviconHosts: string[];
   /**
@@ -370,6 +402,8 @@ export interface FlechinhaState {
   loading: boolean;
   /** The active Space's colour, darkened in dark mode; the toolbar wears it. */
   tint: string;
+  glass?: boolean;
+  glassStrength?: GlassStrength;
   /** Where "Open in Flecha" puts the page. */
   space: { name: string; emoji?: string };
   searchEngineName: string;
@@ -419,6 +453,8 @@ export interface SettingsView {
   peekShiftClick: boolean;
   monochromeIcons: boolean;
   compactFavorites: boolean;
+  glass: boolean;
+  glassStrength: GlassStrength;
   sectionTitles: boolean;
   spaceNameFirst: boolean;
   favoritesPerSpace: boolean;
@@ -434,6 +470,10 @@ export interface SettingsView {
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
   cleanLinks: boolean;
+  refuseCookieBanners: boolean;
+  openDrmInSafari: boolean;
+  /** One host per line. */
+  drmHosts: string;
   autoPictureInPicture: boolean;
   /** `folder` is for display only. */
   spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
@@ -641,6 +681,10 @@ export interface FlechaApi {
   onDrmSite(cb: (info: { site: string; url: string }) => void): void;
   /** Opens a page in Safari, or copies its link where Flecha can't. */
   openInSafari(url: string): void;
+  /** Chromium turned graphics acceleration off until Flecha is started again, or that didn't help (`still`) (lib/graphics.ts). */
+  onGraphicsOff(cb: (info: { still: boolean; canRestart: boolean; windowsReopen: boolean }) => void): void;
+  /** Quits Flecha and opens it again. Answers only if it is still open: a page or a download held it, or it couldn't be asked. */
+  restartFlecha(): Promise<'held' | 'failed'>;
   /** Tabs ⌘- or ⇧-clicked in the sidebar, in sidebar order; ⌘⇧C and ⌥⌘C copy all of them. */
   setTabSelection(tabIds: string[]): void;
   /** A folder at the end of the active Space's pinned tabs. */
@@ -681,6 +725,8 @@ export interface FlechaApi {
   capturePage(): void;
   clearSiteData(origin: string): void;
   setSitePermission(origin: string, permission: string, decision: 'allow' | 'block' | 'ask'): void;
+  /** Leaves a site's cookie banners to you, or goes back to refusing them. */
+  leaveCookieBanners(url: string, leave: boolean): void;
   zoom(step: 1 | -1 | 0): void;
   openDevTools(): void;
   /** A short confirmation shown in the address bar ("Link copied"). */

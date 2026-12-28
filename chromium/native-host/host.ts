@@ -6,6 +6,7 @@
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
  * - The daily backup of the Spaces (spacesBackup.ts), in a folder of the user's.
+ * - Restarting Flecha (restart.ts), which an extension can't ask for.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -20,6 +21,7 @@ import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './br
 import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
+import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -79,6 +81,14 @@ process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)))
 
 // ---- what the shell asks for --------------------------------------------------
 
+/** Far above any real .torrent file. */
+const MAX_TORRENT_FILE = 20 * 1024 * 1024;
+/** The path of a .torrent file, and of nothing else on the disk. */
+function torrentFile(file: unknown) {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.torrent$/i.test(file)) throw new Error('Not a .torrent file');
+  return file;
+}
+
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
   readBrowser: (id: string, cookiesOnly?: boolean) => readBrowser(String(id), !!cookiesOnly),
@@ -94,6 +104,24 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
   chooseBackupFolder: () => chooseBackupFolder(),
   defaultBackupFolder: () => defaultBackupFolder(),
   openPrivacySettings: () => openPrivacySettings(),
+  readTorrentFile: (file: string) => {
+    const torrent = torrentFile(file);
+    if (fs.statSync(torrent).size > MAX_TORRENT_FILE) throw new Error('Too big for a .torrent file');
+    return fs.readFileSync(torrent).toString('base64');
+  },
+  openTorrent: (magnetOrFile: string) =>
+    new Promise<void>((resolve, reject) => {
+      const target = /^magnet:\?\S+$/i.test(String(magnetOrFile)) ? String(magnetOrFile) : torrentFile(magnetOrFile);
+      if (process.platform !== 'darwin') return reject(new Error('Only on macOS'));
+      execFile('open', [target], (err) => (err ? reject(err) : resolve()));
+    }),
+  isAppOpen: (app: string) =>
+    new Promise<boolean>((resolve, reject) => {
+      const name = ({ qbittorrent: 'qbittorrent', transmission: '^transmission' } as Record<string, string>)[String(app)];
+      if (!name || process.platform === 'win32') return reject(new Error('Can’t tell'));
+      // pgrep ends with 1 when nothing matches, and higher when it couldn't look.
+      execFile('pgrep', ['-i', name], (err) => (!err ? resolve(true) : err.code === 1 ? resolve(false) : reject(err)));
+    }),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {
@@ -102,7 +130,10 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  // One at a time: asked again while Flecha is quitting, it's the same restart.
+  restartFlecha: () => (restarting ??= restartFlecha(appSupport('Flecha Browser')).finally(() => (restarting = undefined))),
 };
+let restarting: Promise<'held'> | undefined;
 
 async function receive(message: ToHost) {
   if (message.type === 'call') {

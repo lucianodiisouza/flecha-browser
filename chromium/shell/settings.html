@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="settings.css" />
     <link rel="stylesheet" href="settings-shell.css" />
     <link rel="stylesheet" href="shell.css" />
+    <link rel="stylesheet" href="glass.css" />
   </head>
   <body>
     <nav id="nav">
@@ -110,6 +111,30 @@
         <div class="card">
           <label class="row">
             <div class="row-text">
+              <strong>Glass</strong>
+              <small>Draws the sidebar, tabs, menus and command bar as frosted glass in the Space's colour. Follows the system setting to reduce transparency.</small>
+            </div>
+            <input type="checkbox" id="glass" class="switch" />
+          </label>
+          <div class="row glass-strength" id="glassStrengthRow" hidden>
+            <strong>Glass strength</strong>
+            <div class="glass-cards" role="radiogroup" aria-label="Glass strength">
+              <button type="button" class="glass-card" data-strength="subtle" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Subtle</span>
+              </button>
+              <button type="button" class="glass-card" data-strength="normal" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Normal</span>
+              </button>
+              <button type="button" class="glass-card" data-strength="strong" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Strong</span>
+              </button>
+            </div>
+          </div>
+          <label class="row">
+            <div class="row-text">
               <strong>Monochrome Space icons</strong>
               <small>Draws each Space's icon as a line icon in the text colour instead of a colourful emoji.</small>
             </div>
@@ -204,6 +229,26 @@
             <button type="button" id="showIgnoredPorts" class="button">Show Again</button>
           </div>
         </div>
+        <div id="drmSection" hidden>
+          <h2 class="section-title">Streaming Sites</h2>
+          <p class="lead">Netflix, Disney+ and others play only with Widevine DRM, which Flecha doesn't include. Safari has its own.</p>
+          <div class="card host-list-card">
+            <label class="row">
+              <div class="row-text">
+                <strong>Open these sites in Safari</strong>
+                <small>A link to one goes straight to Safari, and its tab here closes. Sign in there once. Not from incognito windows.</small>
+              </div>
+              <input type="checkbox" id="openDrmInSafari" class="switch" />
+            </label>
+            <div class="row">
+              <div class="row-text">
+                <strong>Sites</strong>
+                <small>One per line; each covers its subdomains. Empty the list to get Flecha's own back.</small>
+              </div>
+            </div>
+            <textarea id="drmHosts" class="env-targets" rows="6" spellcheck="false" aria-label="Streaming sites"></textarea>
+          </div>
+        </div>
         <h2 class="section-title">Air Traffic Control</h2>
         <p class="lead">Links from other apps that match a rule open in its Space, instead of a Flechinha or the Space you're in. A site covers its subdomains; add a path to narrow it, like <span class="mono">github.com/anthropics</span>.</p>
         <div class="card">
@@ -294,6 +339,13 @@
             </div>
             <input type="checkbox" id="cleanLinks" class="switch" />
           </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Refuse cookie banners</strong>
+              <small>Flecha clicks “Reject all” for you, or “Only necessary” where that's all there is, and never accepts more: a banner that can't be refused stays on screen. To answer a site's banner yourself, open the site menu in the address bar.</small>
+            </div>
+            <input type="checkbox" id="refuseCookieBanners" class="switch" />
+          </label>
         </div>
         <h2 class="section-title">Clear Browsing Data</h2>
         <div class="card">
@@ -361,6 +413,38 @@
             </div>
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
+        </div>
+        <h2 class="section-title">Torrents</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Send torrents to</strong>
+              <small>Flecha asks, then hands the magnet links you click and the .torrent files you download to this app. It downloads no torrent itself.</small>
+            </div>
+            <select id="torrentApp" class="select">
+              <option value="off">No app</option>
+              <option value="qbittorrent">qBittorrent</option>
+              <option value="transmission">Transmission</option>
+              <option value="system">This Mac's torrent app</option>
+            </select>
+          </label>
+          <div class="row" data-torrent="system"><small>Magnet links open in the app macOS has for them. It says nothing back, so the downloads panel doesn't show them.</small></div>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Address</strong><small id="torrentAddressHint"></small></div>
+            <input id="torrentAddress" class="text-field mono" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>User name</strong></div>
+            <input id="torrentUsername" class="text-field" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Password</strong><small>Only sent to the address above. Another address forgets it.</small></div>
+            <input id="torrentPassword" class="text-field" type="password" autocomplete="new-password" />
+          </label>
+          <div class="row" data-torrent="login">
+            <div class="row-text"><small id="torrentStatus" role="status"></small></div>
+            <button id="torrentTest" class="button" type="button">Test</button>
+          </div>
         </div>
       </section>
 

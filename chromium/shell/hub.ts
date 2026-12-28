@@ -142,6 +142,15 @@ export function onConnect(fn: (page: Page) => void) {
   connectListeners.push(fn);
 }
 
+/** Calls fn whenever a page's port closes: the page did, or its process went. */
+const disconnectListeners: Array<(page: Page) => void> = [];
+export function onDisconnect(fn: (page: Page) => void) {
+  disconnectListeners.push(fn);
+}
+
+/** The windows whose frame page is connected. */
+export const connectedWindows = () => new Set([...ports.values()].flatMap((page) => page.windowId ?? []));
+
 /** Starts taking connections; messages wait until `ready` (handlers registered) resolves. */
 export function listen(ready: Promise<unknown>) {
   chrome.runtime.onConnect.addListener(async (port) => {
@@ -154,6 +163,7 @@ export function listen(ready: Promise<unknown>) {
     port.onDisconnect.addListener(() => {
       gone = true;
       ports.delete(port);
+      for (const fn of disconnectListeners) fn(pageOf(port));
     });
     await ready;
     port.onMessage.removeListener(buffer);
