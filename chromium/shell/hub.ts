@@ -151,10 +151,20 @@ export function onDisconnect(fn: (page: Page) => void) {
 /** The windows whose frame page is connected. */
 export const connectedWindows = () => new Set([...ports.values()].flatMap((page) => page.windowId ?? []));
 
+/**
+ * Whether a port is from one of Flecha's own pages. A content script may connect as well, from
+ * whatever site it runs in, and a site that broke out of its page would speak as one.
+ */
+function isOwnPage({ sender }: chrome.runtime.Port) {
+  const home = chrome.runtime.getURL('');
+  return sender?.id === chrome.runtime.id && !!(sender.url?.startsWith(home) || (sender.origin && `${sender.origin}/` === home));
+}
+
 /** Starts taking connections; messages wait until `ready` (handlers registered) resolves. */
 export function listen(ready: Promise<unknown>) {
   chrome.runtime.onConnect.addListener(async (port) => {
     if (port.name !== 'flecha') return;
+    if (!isOwnPage(port)) return port.disconnect();
     // Buffer what arrives while the background is still loading.
     const early: Message[] = [];
     const buffer = (m: Message) => void early.push(m);

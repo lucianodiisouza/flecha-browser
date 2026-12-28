@@ -670,6 +670,7 @@ function render(view: SettingsView) {
   openLinksInFlechinha.checked = view.openLinksInFlechinha;
   favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
+  for (const box of privacySwitches) box.checked = !!view.privacy[box.dataset.privacy as keyof SettingsView['privacy']];
   cleanLinks.checked = view.cleanLinks;
   refuseCookieBanners.checked = view.refuseCookieBanners;
   pageSearch.checked = view.pageSearch;
@@ -739,6 +740,9 @@ const cleanLinks = document.getElementById('cleanLinks') as HTMLInputElement;
 cleanLinks.addEventListener('change', async () => render(await api.set({ cleanLinks: cleanLinks.checked })));
 const refuseCookieBanners = document.getElementById('refuseCookieBanners') as HTMLInputElement;
 refuseCookieBanners.addEventListener('change', async () => render(await api.set({ refuseCookieBanners: refuseCookieBanners.checked })));
+
+const privacySwitches = [...document.querySelectorAll<HTMLInputElement>('[data-privacy]')];
+for (const box of privacySwitches) box.addEventListener('change', async () => render(await api.set({ privacy: { [box.dataset.privacy!]: box.checked } })));
 
 const clearChecks = ['clearHistory', 'clearCookies', 'clearCache'].map((id) => document.getElementById(id) as HTMLInputElement);
 const clearButton = document.getElementById('clearData') as HTMLButtonElement;

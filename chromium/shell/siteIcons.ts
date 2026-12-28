@@ -23,7 +23,11 @@ export class SiteIcons {
   private saveTimer?: ReturnType<typeof setTimeout>;
 
   /** onFound gets the icons found since the last call, by host, as data URLs. */
-  constructor(private onFound: (icons: Record<string, string>) => void) {
+  constructor(
+    private onFound: (icons: Record<string, string>) => void,
+    /** Asked again as each one's turn comes: the way pages take may have changed. */
+    private may: (host: string) => boolean = () => true,
+  ) {
     this.loaded = chrome.storage.local.get(STORAGE_KEY).then((saved) => {
       this.entries = (saved[STORAGE_KEY] as Record<string, Entry> | undefined) ?? {};
     });
@@ -41,7 +45,7 @@ export class SiteIcons {
     for (const host of hosts) {
       const entry = this.entries[host];
       if (entry && ('url' in entry || Date.now() - entry.missedAt < RETRY_MISSES_AFTER)) continue;
-      if (!this.queue.includes(host)) this.queue.push(host);
+      if (this.may(host) && !this.queue.includes(host)) this.queue.push(host);
     }
     this.pump();
   }
@@ -49,6 +53,7 @@ export class SiteIcons {
   private pump() {
     while (this.active < CONCURRENCY && this.queue.length) {
       const host = this.queue.shift()!;
+      if (!this.may(host)) continue;
       this.active++;
       resolveIcon(host)
         .then((url) => {

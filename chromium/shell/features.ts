@@ -31,6 +31,8 @@ import { setAdBlocking } from './features/adblock';
 import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
 import { showPasswordMenu } from './features/passwordMenu';
 import type { CompiledBoost } from '../shared/compileBoost';
+import { followPrivacy } from './features/privacy';
+import { inPrivateFlecha, inTorWindow } from './connection';
 import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
 import { toggleReader } from './features/readerMode';
 import { setDark, syncDarkMode } from './features/darkSites';
@@ -97,7 +99,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   };
 
   // ---- local dev servers ----
-  const servers = watchLocalServers(() => ctx.broadcastState());
+  // Not from a private window: they don't open there (native-host/privateWindow.ts).
+  const servers = inPrivateFlecha() ? { servers: () => [] } : watchLocalServers(() => ctx.broadcastState());
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
@@ -124,6 +127,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
+  // ---- privacy for every day: follows state.privacy ----
+  void followPrivacy(store.state.privacy, inTorWindow);
   // ---- cookie banners: follows state.refuseCookieBanners and the sites left out ----
   refuseCookies(() => ({ on: !!store.state.refuseCookieBanners, exceptions: store.state.cookieBannerExceptions ?? [] }), ctx.broadcastState);
   void setRefuseCookies(!!store.state.refuseCookieBanners);
@@ -134,6 +139,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
+    void followPrivacy(store.state.privacy, inTorWindow);
     void setRefuseCookies(!!store.state.refuseCookieBanners);
     syncDarkMode(store.state);
   });

@@ -194,7 +194,7 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
   });
 
   /** Names the torrent and where it goes; resolves with whether it was added. */
-  function ask({ id, name, size, app: to }: TorrentQuestion): Promise<boolean> {
+  function ask({ id, name, size, app: to, around }: TorrentQuestion): Promise<boolean> {
     return new Promise((resolve) => {
       let added = false;
       /** The app's own folder, sent back only when it was changed. */
@@ -207,6 +207,7 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
         {},
         h('strong', {}, to ? `Add this torrent to ${to}?` : 'Open this torrent in your torrent app?'),
         h('p', { class: 'torrent-name' }, name || 'Unnamed torrent', size ? h('small', {}, formatBytes(size)) : null),
+        around ? h('p', {}, `It downloads by its own connection, not through ${around}: the others in the torrent see your address, unless you set a proxy there too.`) : null,
         to ? h('label', { class: 'torrent-folder' }, 'Save to', folder) : null,
         problem,
         h('div', { class: 'shell-dialog-buttons' }, h('button', { class: 'button', type: 'button', onclick: () => dialog.close() }, 'Cancel'), add),

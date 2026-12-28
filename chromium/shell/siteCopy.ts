@@ -7,6 +7,7 @@
  */
 import type { DownloadInfo } from '../shared/types';
 import type { CopyScope } from '../shared/siteCopy';
+import { addressFor } from './connection';
 import { addDownloadSource, downloadsChanged } from './downloads';
 import { caller, flashIn, handle, windowOf } from './hub';
 import { incognito } from './incognito';
@@ -37,6 +38,9 @@ export interface SiteLook {
 const PAGES = { least: 1, most: 5000 };
 const NOT_HERE = 'Not available in incognito';
 const STOPPED = 'you stopped it';
+const NO_WAY = 'The connection isn’t ready, so nothing can be saved yet';
+/** Whether an address can open now, by the way pages take (connection.ts). */
+const opens = (address: string) => addressFor(address) === address;
 
 /**
  * Every file a copy asks for itself goes through here, and through the browser: its proxy or Tor,
@@ -46,6 +50,7 @@ const STOPPED = 'you stopped it';
  */
 function fetchFile(address: string, init: RequestInit): Promise<Response> {
   if (incognito) throw new Error(NOT_HERE);
+  if (!opens(address)) throw new Error(NO_WAY);
   return fetch(address, { ...init, referrerPolicy: 'no-referrer' });
 }
 
@@ -142,6 +147,8 @@ export function registerSiteCopy(ctx: SiteCopyContext) {
     const page = ctx.page();
     if (incognito) return void flashIn(windowId, NOT_HERE);
     if (!page || !/^https?:/.test(page.url)) return void flashIn(windowId, 'Open a web page to save it');
+    // Flecha's own page waits in its place.
+    if (!opens(page.url)) return void flashIn(windowId, NO_WAY);
     return page;
   };
 
