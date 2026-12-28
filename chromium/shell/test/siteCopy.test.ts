@@ -3,6 +3,7 @@
  * and a whole copy of a small site served here. Run with `npm test`.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -67,7 +68,6 @@ describe('stylesheets', () => {
     assert.match(out, /type\("image\/avif"\)/);
   });
 
-  test('of a font only the woff2 is fetched; #ids, data: and namespaces are left alone', () => {
   test('nothing leads to the disk or to another machine', () => {
     const { refs, out } = css(
       '@charset "file:x";a{background:url(file://evil/a.png);mask:url("FILE:///etc/b")}b{background:u\\72l(file://evil/c)}@\\69mport "file://evil/d.css";:root{--x:"//evil/e.png";--y:"f\\69le:f"}c{content:"//";background:url(//cdn.org/g.png)}d{background:url(file://evil/h',
@@ -80,6 +80,7 @@ describe('stylesheets', () => {
     assert.match(out, /url\(https:\/\/cdn\.org\/g\.png\)/);
   });
 
+  test('of a font only the woff2 is fetched; #ids, data: and namespaces are left alone', () => {
     const { refs, out } = css(`@namespace svg url(http://www.w3.org/2000/svg);@font-face{src:url(f.eot);src:url(f.woff2) format("woff2"),url(f.ttf)}a{fill:url(#g);background:url(data:image/png;base64,AA)}`);
     assert.deepEqual(refs, ['font https://site.org/css/f.woff2']);
     assert.match(out, /svg url\(http:\/\/www\.w3\.org\/2000\/svg\)/);
@@ -115,7 +116,6 @@ describe('pages', () => {
     assert.doesNotMatch(out, /secret|onload|javascript:|refresh|preconnect|<script|<base|noscript/);
   });
 
-  test('links: the page’s own parts, others in full, and what says a link does something', () => {
   test('no address leads to the disk or to another machine, on any element', () => {
     const { out, refs } = written(
       `<body background="file://evil/a"><img src="file://evil/b"><img srcset="file://evil/c 1x"><picture><source srcset="//evil/d.png"><img alt="x"></picture><video poster="file://evil/e"><source src="file://evil/f.mp4"></video><link rel="stylesheet" href="file://evil/g.css"><a href="file://evil/h">h</a><button formaction="//evil.org/i"></button><p style="background:url('file://evil/j')"></p><svg><image xlink:href="k.png" href="file://evil/k"></image><rect fill="url(file://evil/l#a)" filter="url(#own)"></rect><image><set attributeName="href" to="file://evil/m"></set><animate attributeName="x" from="0" to="5"></animate></image></svg><style>i{background:url(\\\\\\\\evil\\\\n)}</style>`,
@@ -139,6 +139,7 @@ describe('pages', () => {
     assert.equal(new m.Names().file('https://site.org/a.svg', 'document', 'image/svg+xml'), undefined);
   });
 
+  test('links: the page’s own parts, others in full, and what says a link does something', () => {
     const { body, links } = written('<a href="#a">1</a><a href="intro.html#b">2</a><a href="next.html?a=1&amp;b=2#c">3</a><a href="/x" data-method="delete">4</a><a href="mailto:a@b.c">5</a>');
     assert.match(body, /href="#a">1.*href="#b">2.*href="https:\/\/site\.org\/docs\/next\.html\?a=1&amp;b=2#c">3.*href="mailto:a@b\.c"/);
     assert.deepEqual(links, [{ url: 'https://site.org/docs/next.html?a=1&b=2#c', text: '3' }, { url: 'https://site.org/x', text: '4', acts: true }]);
@@ -179,7 +180,6 @@ describe('pages', () => {
     assert.ok(refs.includes('image https://site.org/docs/in.png'));
     assert.match(body, /<img src="in\.png">/);
   });
-});
 
   test('a drawing from another file brings only what draws', () => {
     const file = '<svg><symbol id="dot" onload="go()"><script>go()</script><foreignObject><meta http-equiv="refresh" content="0;url=https://evil.org"><iframe src="x"></iframe></foreignObject><image href="file://evil/a"></image><title><b>t</b></title><path d="M0 0" fill="url(#own)" style="fill:url(//evil/b)" onclick="go()"></path></symbol><foreignObject id="bad"></foreignObject></svg>';
@@ -188,6 +188,7 @@ describe('pages', () => {
     assert.match(body, /<use href="https:\/\/site\.org\/i\.svg#bad">/);
     assert.doesNotMatch(body, /script|foreignObject|meta|iframe|evil|onload|onclick|<b>/i);
   });
+});
 
 describe('names', () => {
   test('no address leads outside the folder or to a name a system refuses', () => {
@@ -380,6 +381,7 @@ describe('a whole copy', () => {
   let server: http.Server;
   let origin = '';
   let slow = 0;
+  const asked: string[][] = [];
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const site: Record<string, [string, string | Buffer]> = {
     '/': ['text/html', '<link rel=stylesheet href=/a.css><img src=/p.png><a href=/one>1</a><a href=/two#x>2</a><a href=/logout>bye</a><a href=/private/x>p</a><a href=/caf%C3%A9/..%2Fup>c</a><a href=/doc.pdf>d</a><a href=/members.pdf>s</a><a href=/gone>g</a><a href=/cal?m=1>m</a><a href=https://else.invalid/>e</a><video src=/film.mp4></video><iframe src=https://www.youtube.com/embed/x></iframe>'],
@@ -390,6 +392,7 @@ describe('a whole copy', () => {
     '/a.css': ['text/css', '@import "b.css";body{background:url(p.png)}'],
     '/b.css': ['text/css', '@import "a.css";p{background:url(/missing.png)}'],
     '/p.png': ['image/png', png],
+    '/moved': ['text/html', '<img src=/moved.png>'],
     '/doc.pdf': ['application/pdf', '%PDF-1.4'],
     '/members.pdf': ['text/html', '<title>Sign in</title>'],
     '/film.mp4': ['video/mp4', Buffer.alloc(1_300_000, 7)],
@@ -404,6 +407,7 @@ describe('a whole copy', () => {
         return res.writeHead(200, { 'content-type': 'text/html' }).end(`<a href="/cal?m=${month + 1}">next</a>`);
       }
       if (req.url === '/busy' && slow++ < 1) return res.writeHead(429, { 'retry-after': '1' }).end();
+      if (req.url === '/moved.png') return res.writeHead(302, { location: '/p.png' }).end();
       const page = site[req.url!];
       if (!page) return res.writeHead(404, { 'content-type': 'text/html' }).end('no');
       res.writeHead(200, { 'content-type': page[0] }).end(page[1]);
@@ -424,7 +428,6 @@ describe('a whole copy', () => {
       const answer = await fetch(address);
       const signs = { asked: address, landed: answer.url, status: answer.status, headers: Object.fromEntries(answer.headers), title: '', text: 900, password: false, captcha: false };
       return { kind: 'page' as const, signs, page: { url: answer.url, base: answer.url, title: '', html: await answer.text(), frames: {}, streams: [] } };
-  const asked: string[][] = [];
     };
     const result = await m.runCopy(
       { url: `${origin}/`, scope: 'site', maxPages: 12, big: true, maxFileMB: 100, maxTotalMB: 1024, ...options },
@@ -435,7 +438,6 @@ describe('a whole copy', () => {
   }
 
   test('pages, files and links between them; nothing that signs out, is private or has no end', { timeout: 60_000 }, async () => {
-    '/moved': ['text/html', '<img src=/moved.png>'],
     const { result, read } = await copy({}, 'whole');
     assert.equal(result.stopped, undefined);
     assert.equal(result.pages, 12);
@@ -450,7 +452,6 @@ describe('a whole copy', () => {
     assert.match(read('pages/one.html'), /href="\.\.\/index\.html".*href="two\.html"/s);
     assert.match(read('pages/two.html'), /href="busy\.html"/);
     assert.match(read('files/styles/a.css'), /@import "b\.css";body\{background:url\(\.\.\/images\/p\.png\)\}/);
-      if (req.url === '/moved.png') return res.writeHead(302, { location: '/p.png' }).end();
     assert.equal(fs.statSync(path.join(result.path, 'files/media/film.mp4')).size, 1_300_000);
     const about = read('about.txt');
     assert.match(about, /The copy is finished\.\n12 pages/);
@@ -478,6 +479,26 @@ describe('a whole copy', () => {
     assert.equal(again.result.path, `${result.path} 2`);
     assert.equal(again.result.pages, 1);
     assert.match(again.read('index.html'), /Video left on 127\.0\.0\.1:\d+: videos were turned off/);
+  });
+
+  test('a redirect is followed without cookies', async () => {
+    asked.length = 0;
+    const { result, read } = await copy({ url: `${origin}/moved`, scope: 'page' }, 'moved');
+    assert.deepEqual(asked, [['/moved.png', 'include', 'manual'], ['/moved.png', 'omit', 'follow']]);
+    assert.equal(result.files, 1);
+    assert.match(read('index.html'), /src="files\/images\/moved\.png"/);
+  });
+
+  test('a copy stops at its size limit, and opens', async () => {
+    const { result, read } = await copy({ scope: 'page', maxTotalMB: 1 }, 'full');
+    assert.match(result.stopped!, /the most a copy may take/);
+    assert.match(read('index.html'), /<img src="files\/images\/p\.png">/);
+    assert.ok(!fs.existsSync(path.join(result.path, 'files/media/film.mp4')));
+  });
+
+  test('documents are marked as downloaded', { skip: process.platform !== 'darwin' }, async () => {
+    const { result } = await copy({ scope: 'page', big: false }, 'marked');
+    assert.match(execFileSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', path.join(result.path, 'files/documents/doc.pdf')], { encoding: 'utf8' }), /^0081;[0-9a-f]+;Flecha;/);
   });
 
   test('a folder that can’t be written to is said in words', { skip: process.platform === 'win32' }, async () => {
