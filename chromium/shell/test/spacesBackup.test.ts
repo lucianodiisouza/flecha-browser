@@ -274,7 +274,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flecha-test-'));
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const outfile = path.join(dir, 'flecha-host.cjs');
 // The host's own file, as build.mjs makes it.
-await build({ entryPoints: [fileURLToPath(new URL('../../native-host/main.ts', import.meta.url))], bundle: true, platform: 'node', format: 'cjs', target: 'node22', outfile });
+await build({ entryPoints: [fileURLToPath(new URL('../../native-host/main.ts', import.meta.url))], bundle: true, platform: 'node', format: 'cjs', target: 'node22', loader: { '.wasm': 'binary' }, outfile });
 const writer = [outfile, WRITER];
 
 test('the host’s own file writes the backup, in a process of its own', async (t) => {

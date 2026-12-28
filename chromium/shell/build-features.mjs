@@ -16,6 +16,8 @@ export const featureEntries = {
   tidyPage: path.join(here, 'tidyPage.ts'),
   writingPage: path.join(here, 'writingPage.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
+  subtitlesPage: path.join(here, 'features/subtitlesPage.ts'),
+  subtitlesOffscreen: path.join(here, 'features/subtitlesOffscreen.ts'),
 };
 
 // Scripts that keep something in a page. They share one global scope there, where a plain
@@ -31,4 +33,6 @@ export const wrappedEntries = {
 export function copyFeatureStatic(out) {
   for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'tidy.html', 'tidy.css', 'writing.html', 'writing.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   fs.copyFileSync(path.join(here, 'features/darkMode.css'), path.join(out, 'darkMode.css'));
+  // The page nobody sees that listens to a tab for its subtitles.
+  fs.writeFileSync(path.join(out, 'subtitlesOffscreen.html'), '<!doctype html>\n<meta charset="utf-8" />\n<script type="module" src="subtitlesOffscreen.js"></script>\n');
 }

@@ -48,6 +48,12 @@ export interface HostMethods {
   copyWritePage(id: string, key: string, last: boolean, leftOut: Array<{ url: string; why: import('../shared/siteCopy').LeftOut }>): import('../shared/siteCopy').CopyTotals;
   copyFinish(id: string, end: import('../shared/siteCopy').CopyEnd): import('../shared/siteCopy').CopyTotals & { path: string };
   copyShow(path: string, open: boolean): void;
+  /** What automatic subtitles have to work with on this computer: whisper.cpp, FFmpeg, models. */
+  subtitlesStatus(prefs: import('../shared/subtitles').SubtitlePrefs): import('../shared/subtitles').SubtitlesStatus;
+  /** Deletes a model Flecha downloaded. */
+  removeSubtitlesModel(path: string): void;
+  /** macOS's file picker, for a model that is somewhere else; nothing when it is cancelled. */
+  chooseSubtitlesModel(prompt: string): string | undefined;
 }
 
 export type ToShell =
@@ -56,6 +62,7 @@ export type ToShell =
   | { type: 'agent'; endpoint?: string; error?: string }
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */
   | { type: 'tool'; id: number; name: string; args: Record<string, unknown> }
+  | { type: 'subtitles'; say: import('../shared/subtitles').SubtitlesSay }
   /** One part of a message too big to send at once; the parts, joined, are its JSON. */
   | { type: 'chunk'; id: number; index: number; total: number; data: string };
 
@@ -63,4 +70,5 @@ export type ToHost =
   | { type: 'call'; id: number; method: keyof HostMethods; params: unknown[] }
   /** Starts or stops the agent bridge; the token is checked on every request. */
   | { type: 'agent'; enabled: boolean; token: string }
-  | { type: 'toolResult'; id: number; result: import('../shared/agentTools').AgentResult };
+  | { type: 'toolResult'; id: number; result: import('../shared/agentTools').AgentResult }
+  | { type: 'subtitles'; ask: import('../shared/subtitles').SubtitlesAsk };

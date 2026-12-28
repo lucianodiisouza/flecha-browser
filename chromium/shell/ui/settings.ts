@@ -1,6 +1,7 @@
 import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, SettingsView, SnoozedTab, PageSearchStatus } from '../../shared/types';
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
+import { setupSubtitlesPane } from './subtitlesPane.js';
 import { setupTabsPane } from './tabsPane.js';
 import { setupTorrentSettings } from './torrentSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
@@ -30,6 +31,7 @@ function icon(name: IconName) {
 
 setupTabsPane(icon);
 setupTorrentSettings();
+setupSubtitlesPane(confirmed);
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));
 
