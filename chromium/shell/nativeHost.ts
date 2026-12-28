@@ -49,6 +49,13 @@ export interface NativeHostContext {
   };
 }
 
+const BROWSER_PAGE = 'This is a page of the browser itself, which agents can’t work on';
+/**
+ * Goes before every script an agent runs, since the page may still change between the last look
+ * at its address and the script. It has no value of its own, and nothing a page could redefine.
+ */
+const NOT_IN_BROWSER_PAGE = `switch (location.protocol) { case 'chrome:': case 'chrome-untrusted:': case 'chrome-extension:': case 'devtools:': throw new Error(${JSON.stringify(BROWSER_PAGE)}); }`;
+
 /** How much code there is, for a question about it. */
 const lines = (code: unknown) => {
   const count = String(code).split('\n').length;
@@ -392,6 +399,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       return text(listTabs());
     },
     open_tab: async ({ url, background }) => {
+      if (isBrowserPage(resolveInput(String(url), store.state.searchEngine))) return fail(BROWSER_PAGE);
       const tabId = ctx.tabs.open(String(url), !!background);
       showActivity(tabId, 'opening a tab');
       const chromeId = await ctx.tabs.chromeTab(tabId);
@@ -412,6 +420,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       return text('ok');
     },
     navigate: async ({ tabId, url, action }) => {
+      if (url && isBrowserPage(resolveInput(String(url), store.state.searchEngine))) return fail(BROWSER_PAGE);
       const t = await target(tabId, url ? `opening ${url}` : (action ?? 'navigating'));
       if (url) await chrome.tabs.update(t.chromeId, { url: resolveInput(String(url), store.state.searchEngine) });
       else if (action === 'back') await chrome.tabs.goBack(t.chromeId).catch(() => undefined);
@@ -442,7 +451,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     console_logs: async ({ tabId, level, limit = 50 }) => {
       const t = await target(tabId, 'reading the console');
-      await attach(t.chromeId);
+      await attachToPage(t.chromeId);
       const entries = (consoleLogs.get(t.chromeId) ?? []).filter((e) => !level || e.level === level);
       return text(entries.slice(-limit).map((e) => `[${e.level}] ${e.message}${e.source ? `  (${e.source})` : ''}`).join('\n') || '(no messages)');
     },
@@ -650,17 +659,27 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return pending;
   }
 
-  async function debug(chromeId: number, method: string, params?: object) {
-    // Flecha's own pages can do all the person can, answering for them included.
+  /** Flecha's own pages can do all the person can, answering for them included. */
+  async function refuseBrowserPage(chromeId: number) {
     const { url, pendingUrl } = await chrome.tabs.get(chromeId);
-    if (isBrowserPage(url ?? '') || isBrowserPage(pendingUrl ?? '')) throw new Error('This is a page of the browser itself, which agents can’t work on');
+    if (isBrowserPage(url ?? '') || isBrowserPage(pendingUrl ?? '')) throw new Error(BROWSER_PAGE);
+  }
+
+  /** Attaches to a page that isn't the browser's own, also not by the time it is attached: that takes a moment. */
+  async function attachToPage(chromeId: number) {
+    await refuseBrowserPage(chromeId);
     await attach(chromeId);
+    await refuseBrowserPage(chromeId);
+  }
+
+  async function debug(chromeId: number, method: string, params?: object) {
+    await attachToPage(chromeId);
     return chrome.debugger.sendCommand({ tabId: chromeId }, method, params);
   }
 
   async function evaluate(chromeId: number, expression: string): Promise<unknown> {
     const result = (await debug(chromeId, 'Runtime.evaluate', {
-      expression,
+      expression: `${NOT_IN_BROWSER_PAGE}\n${expression}`,
       awaitPromise: true,
       returnByValue: true,
       userGesture: true,
