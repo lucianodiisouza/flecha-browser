@@ -503,12 +503,10 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     click: async ({ tabId, selector }) => {
       const t = await target(tabId, `clicking ${selector}`);
-      const { onScreen } = await wake(t.chromeId);
+      await bringForward(t.tabId, t.chromeId);
       const point = (await evaluate(t.chromeId, centerOf(String(selector)))) as { x: number; y: number } | undefined;
       if (!point) return fail(`No visible element matches ${selector}`);
-      // Chromium drops mouse events for a tab that isn't on screen.
-      if (!onScreen) await evaluate(t.chromeId, clickWithin(String(selector), point));
-      else for (const type of ['mousePressed', 'mouseReleased']) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
         await debug(t.chromeId, 'Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
       }
       await settle(t.chromeId);
@@ -516,7 +514,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     type: async ({ tabId, selector, text: value, clear, submit }) => {
       const t = await target(tabId, `typing into ${selector ?? 'the page'}`);
-      await wake(t.chromeId);
+      await bringForward(t.tabId, t.chromeId);
       if (selector) {
         const found = await evaluate(
           t.chromeId,
@@ -540,7 +538,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     press_key: async ({ tabId, key }) => {
       const t = await target(tabId, `pressing ${key}`);
-      await wake(t.chromeId);
+      await bringForward(t.tabId, t.chromeId);
       await pressKey(t.chromeId, String(key));
       await settle(t.chromeId);
       return text('ok');
@@ -824,24 +822,6 @@ function centerOf(selector: string) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return undefined;
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-  })()`;
-}
-
-/** A click from within the page, for a tab that isn't on screen: what a mouse would send, on what is at that point. */
-function clickWithin(selector: string, { x, y }: { x: number; y: number }) {
-  return `(() => {
-    const wanted = document.querySelector(${JSON.stringify(selector)});
-    const at = document.elementFromPoint(${x}, ${y});
-    const el = at && wanted.contains(at) ? at : wanted;
-    const event = { bubbles: true, cancelable: true, composed: true, view: window, clientX: ${x}, clientY: ${y}, button: 0, detail: 1 };
-    const pointer = { ...event, pointerId: 1, pointerType: 'mouse', isPrimary: true };
-    el.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
-    if (el.dispatchEvent(new MouseEvent('mousedown', { ...event, buttons: 1 }))) el.closest('a[href], button, input, select, textarea, [tabindex], [contenteditable]')?.focus();
-    el.dispatchEvent(new PointerEvent('pointerup', pointer));
-    el.dispatchEvent(new MouseEvent('mouseup', event));
-    if (el instanceof HTMLElement) el.click();
-    else el.dispatchEvent(new MouseEvent('click', event));
-    return true;
   })()`;
 }
 

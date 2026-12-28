@@ -95,8 +95,7 @@ export const AGENT_TOOLS = {
     inputSchema: { tabId, level: z.enum(['error', 'warning', 'info', 'debug']).optional(), limit: z.number().optional() },
   },
   click: {
-    description:
-      'Click the element matching a CSS selector. In a tab that is on screen it is a real mouse event; one in the background is clicked from within the page, without taking the screen, which nearly every page takes just as well (activate_tab first for one that doesn’t).',
+    description: 'Click the element matching a CSS selector, with a real mouse event (brings the tab on screen first).',
     inputSchema: { tabId, selector: z.string() },
   },
   type: {
