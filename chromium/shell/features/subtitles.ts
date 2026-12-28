@@ -41,6 +41,8 @@ interface Run {
   since: number;
   /** Seconds of silence since it began; nothing once there was a sound. */
   silent?: number;
+  /** Hands a whole video to FFmpeg, if it is installed and wasn't tried yet. */
+  useFfmpeg?: () => void;
   /** For a file on the disk, which has no page Flecha may write in: kept here instead. */
   words: Word[];
 }
@@ -260,8 +262,13 @@ export function registerSubtitles(ctx: SubtitlesContext) {
       if (!media) void listenToTab(of);
     } else {
       show(of, { phase: 'making', progress: 0 });
-      ask({ op: 'file', id: of.id, options, from: found.ffmpeg ? 'bytes' : 'pcm', duration: media!.duration });
-      page.postMessage({ op: 'file', size, as: found.ffmpeg ? 'bytes' : 'pcm' } satisfies ToPage);
+      const read = (as: 'bytes' | 'pcm') => {
+        ask({ op: 'file', id: of.id, options, from: as, duration: media!.duration });
+        page.postMessage({ op: 'file', size, as } satisfies ToPage);
+      };
+      // The browser first: it decodes what a site sends in its sandbox, which FFmpeg doesn't have.
+      if (found.ffmpeg) of.useFfmpeg = () => read('bytes');
+      read('pcm');
     }
   }
 
@@ -299,8 +306,12 @@ export function registerSubtitles(ctx: SubtitlesContext) {
     } else if (message.op === 'part') ask({ op: 'part', id: of.id, data: message.data, last: message.last });
     // Another site's file, say. Flecha could read it with its own rights, but the subtitles go on the
     // page's player, where the page's scripts would read what was said in a file they may not have.
-    else if (message.op === 'unread') fail(of, UNREAD[message.why]);
-    else if (message.op === 'kept') {
+    else if (message.op === 'unread') {
+      const { useFfmpeg } = of;
+      of.useFfmpeg = undefined;
+      if (useFfmpeg && (message.why === 'too-big' || message.why === 'no-sound')) useFfmpeg();
+      else fail(of, UNREAD[message.why]);
+    } else if (message.op === 'kept') {
       // Not at every word: each state goes to every page.
       if (!!of.view.words !== !!message.words) show(of, { words: message.words });
     } else if (message.op === 'export') save(of, message.format, message.text);

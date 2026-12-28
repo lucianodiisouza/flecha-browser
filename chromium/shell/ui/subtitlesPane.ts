@@ -126,7 +126,7 @@ export function setupSubtitlesPane(confirmed: (message: string, detail: string, 
     $('subtitlesAgain').hidden = !!status.engine && !!status.ffmpeg;
     $('subtitlesFfmpeg').textContent = status.ffmpeg
       ? `Found: ${tilde(status.ffmpeg)}`
-      : `Optional: without it, whole videos are decoded in memory, up to 400 MB.${install.ffmpeg ? ` ${install.ffmpeg}` : ''}`;
+      : `Optional: for whole videos over 400 MB, files from your disk, and formats Flecha can’t read by itself.${install.ffmpeg ? ` ${install.ffmpeg}` : ''}`;
     $('subtitlesFfmpegCopy').hidden = !!status.ffmpeg || !install.ffmpeg;
     $('subtitlesFfmpegCopy').onclick = () => void api.copy(install.ffmpeg!);
 
