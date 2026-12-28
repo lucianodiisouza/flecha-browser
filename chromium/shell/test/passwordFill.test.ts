@@ -107,3 +107,27 @@ test('Apple Passwords’ card never points at another site’s frame', async () 
   await own.fill.applePasswords(7);
   assert.deepEqual(own.said, ['apple-passwords']);
 });
+
+test('a code is a digit per box, and no box past it is touched', async () => {
+  const { fill, typed, said } = await onPage({ id: 0, origin: PAGE, code: true, count: 100_000 });
+  await fill.fillCode(7, '4821');
+  assert.deepEqual(typed.map((t) => t.text), ['4', '8', '2', '1']);
+  assert.deepEqual(said, ['Code filled']);
+});
+
+test('it says so when not every field was filled', async () => {
+  const boxes = await onPage({ id: 0, origin: PAGE, code: true, count: 6, stuckAt: 3 });
+  await boxes.fill.fillCode(7, '123456');
+  assert.equal(boxes.typed.length, 3);
+  assert.deepEqual(boxes.said, ['Only some of the fields were filled']);
+
+  const many = await onPage({ id: 0, origin: PAGE, newPassword: true, count: 100_000 });
+  await many.fill.suggestPassword(7);
+  assert.equal(many.typed.length, 5);
+  assert.deepEqual(many.said, ['Only some of the fields were filled']);
+
+  const twice = await onPage({ id: 0, origin: PAGE, newPassword: true, count: 2 });
+  await twice.fill.suggestPassword(7);
+  assert.equal(twice.typed[0].text, twice.typed[1].text);
+  assert.deepEqual(twice.said, ['Strong password filled']);
+});

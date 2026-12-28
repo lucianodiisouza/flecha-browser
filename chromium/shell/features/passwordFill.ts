@@ -174,22 +174,28 @@ export async function applePasswords(tabId: number | undefined) {
   else flashIn(tab.windowId, signInKind(tab.id) === 'fill' ? 'This form is another site’s, inside the page' : 'No password field here');
 }
 
-/** Types in the page's fields of one kind: `textFor` gives each field's text, from the first one's answer. */
-async function typeIn(tabId: number | undefined, kind: 'new' | 'code', frame: number | undefined, textFor: (first: Focused) => (index: number) => string) {
+/** More new password fields than any form has: a page can have thousands, and each takes a turn. */
+const MAX_FIELDS = 5;
+
+/** Types in the page's fields of one kind: `textsFor` gives each field's text, from the first one's answer. */
+async function typeIn(tabId: number | undefined, kind: 'new' | 'code', frame: number | undefined, textsFor: (first: Focused) => string[]) {
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
   if (!tab?.id) return;
   const at = passwordSite(tab.url) && (await focusField(tab, kind, frame));
   if (!at) return flashIn(tab.windowId, kind === 'new' ? 'No new password field here' : 'No field for a code here');
   if (!(await hold(tab.id, HOLDER))) return;
   try {
-    const text = textFor(at);
-    for (let index = 0; index < at.count; index++) {
+    const texts = textsFor(at);
+    let typed = 0;
+    for (const [index, text] of texts.entries()) {
       const field = index ? await ask<Focused>(tab.id, at.target, { flecha: 'sign-in-focus', field: kind, index }) : at;
       // Never into whatever else has the cursor.
       if (!field?.ok) break;
-      await send(tab.id, 'Input.insertText', { text: text(index) });
+      await send(tab.id, 'Input.insertText', { text });
+      typed++;
     }
-    flashIn(tab.windowId, kind === 'new' ? 'Strong password filled' : 'Code filled');
+    if (typed < texts.length || (kind === 'new' && typed < at.count)) flashIn(tab.windowId, 'Only some of the fields were filled');
+    else flashIn(tab.windowId, kind === 'new' ? 'Strong password filled' : 'Code filled');
   } finally {
     await release(tab.id, HOLDER);
   }
@@ -197,14 +203,11 @@ async function typeIn(tabId: number | undefined, kind: 'new' | 'code', frame: nu
 
 /** Types a new strong password in the page's new password fields. */
 export const suggestPassword = (tabId: number | undefined, frame?: number) =>
-  typeIn(tabId, 'new', frame, ({ rules }) => {
-    const password = strongPassword(rules);
-    return () => password;
-  });
+  typeIn(tabId, 'new', frame, ({ rules, count }) => Array<string>(Math.min(count, MAX_FIELDS)).fill(strongPassword(rules)));
 
 /** Types a one-time code: in one field, or a digit in each box. */
 export const fillCode = (tabId: number | undefined, code: string) =>
-  /^\d{4,8}$/.test(code) ? typeIn(tabId, 'code', undefined, ({ count }) => (index) => (count > 1 ? (code[index] ?? '') : code)) : undefined;
+  /^\d{4,8}$/.test(code) ? typeIn(tabId, 'code', undefined, ({ count }) => (count > 1 ? [...code] : [code])) : undefined;
 
 /** Chromium's password manager, searched for this site. */
 export function sitePasswordsPage(url: string | undefined): string {
