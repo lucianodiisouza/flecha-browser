@@ -3,7 +3,7 @@
  * Electron's settings preload exposes, over the hub instead of ipcRenderer. It has to run
  * before ui/settings.ts, which reads `window.settings` as it loads.
  */
-import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, TabsMenuAction, TabsView } from '../shared/types';
+import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, SnoozedTab, TabsMenuAction, TabsView, PageSearchStatus } from '../shared/types';
 import type { AskOptions, TabsMenuItem } from './lib/tabManager';
 import { cmd, invoke, on } from './client';
 import type { NotYet } from './settingsHandlers';
@@ -101,9 +101,24 @@ const api: SettingsApi = {
   archive: () => invoke<ArchivedTab[]>('settings:archive'),
   editArchive: (edit) => invoke<ArchivedTab[]>('settings:edit-archive', edit),
   onArchive: (cb) => on('settings:archive', cb),
+  snoozed: () => invoke<SnoozedTab[]>('settings:snoozed'),
+  editSnoozed: (edit) => invoke<SnoozedTab[]>('settings:edit-snoozed', edit),
+  onSnoozed: (cb) => on('settings:snoozed', cb),
   clearBrowsingData: (request) => invoke('settings:clear-browsing-data', request).then(() => undefined),
+  pageSearch: () => invoke<PageSearchStatus>('settings:page-search'),
+  erasePageSearch: () => invoke<PageSearchStatus>('settings:erase-page-search'),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
+  chooseBackupFolder: () => invoke<SettingsView>('settings:choose-backup-folder'),
+  backUpNow: () => invoke<SettingsView>('settings:back-up-now'),
+  openPrivacySettings: () => invoke('settings:open-privacy-settings').then(() => undefined),
+  subtitles: () => invoke('subtitles:status'),
+  setSubtitles: (patch) => invoke('subtitles:set', patch),
+  downloadSubtitlesModel: (id) => invoke('subtitles:download', id).then(() => undefined),
+  cancelSubtitlesDownload: () => invoke('subtitles:cancel-download').then(() => undefined),
+  onSubtitlesDownload: (cb) => on('subtitles:download', cb),
+  removeSubtitlesModel: (path) => invoke('subtitles:remove-model', path).then(() => undefined),
+  chooseSubtitlesModel: (prompt) => invoke('subtitles:choose-model', prompt),
 };
 
 window.settings = api;

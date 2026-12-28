@@ -14,12 +14,14 @@ import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../sh
 import type { Store } from '../shared/store';
 import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
+import { fail, text } from '../shared/agentResult';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
 import type { ConnectionPlan, ConnectionStatus } from '../shared/connection';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
 import { agentKey } from './lib/agentKeys';
+import type { BackupHost } from './lib/spacesBackup';
 import { resolveInput } from './lib/url';
 
 export interface NativeHostContext {
@@ -53,6 +55,12 @@ const RETRY_MAX = 60_000;
 
 /** Chromium's reasons for not starting a host at all (native_message_process_host.cc), as opposed to one that stopped. */
 const isMissing = (reason: string) => /host not found|host is forbidden|invalid native messaging host/i.test(reason);
+
+/** Rejects again with a reason to show in Settings. */
+function explain(err: unknown): never {
+  const message = String(err instanceof Error ? err.message : err);
+  throw new Error(isMissing(message) ? NOT_INSTALLED : message);
+}
 
 export function registerNativeHost(ctx: NativeHostContext) {
   const { store } = ctx;
@@ -118,11 +126,21 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return p;
   }
 
+  /** Work that lasts longer than its messages (a site being saved, waiting for its server). */
+  let kept = 0;
+  function keep() {
+    kept++;
+    return () => {
+      kept--;
+      touch();
+    };
+  }
+
   /** Closes the port after a quiet minute, unless the agent bridge needs it. */
   function touch() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!store.state.agent?.enabled && !ctx.connection.plan() && !calls.size) {
+      if (!store.state.agent?.enabled && !ctx.connection.plan() && !calls.size && !kept) {
         port?.disconnect();
         port = undefined;
       }
@@ -642,6 +660,14 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
+    /** Quits Flecha and opens it again; answers only if it is still here. */
+    restartFlecha: () => call('restartFlecha'),
+    /** What torrents.ts needs of this computer. */
+    torrents: {
+      read: (path: string) => call('readTorrentFile', path),
+      open: (magnetOrFile: string) => call('openTorrent', magnetOrFile),
+      isOpen: (app: string) => call('isAppOpen', app),
+    },
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */
     agentActivity(): UiState['agent'] {
       return (
@@ -653,19 +679,24 @@ export function registerNativeHost(ctx: NativeHostContext) {
         }
       );
     },
+    /** What the daily backup asks of the host (lib/spacesBackup.ts). */
+    backup: {
+      write: (folder, json) => call('writeBackup', folder, json).catch(explain),
+      chooseFolder: () => call('chooseBackupFolder').catch(explain),
+      defaultFolder: () => call('defaultBackupFolder').catch(explain),
+    } satisfies BackupHost,
+    openPrivacySettings: () => call('openPrivacySettings'),
     /** The bridge's address while it runs, for Settings. */
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */
     hostError: () => hostError,
+    call,
+    /** Keeps the host running until the function it returns is called. */
+    keep,
   };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const text = (value: unknown): AgentResult => ({
-  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
-});
-const fail = (message: string): AgentResult => ({ content: [{ type: 'text', text: message }], isError: true });
 
 /** Waits for navigation the last action may have started, up to a few seconds. */
 async function settle(chromeId: number) {
