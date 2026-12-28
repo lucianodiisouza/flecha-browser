@@ -15,8 +15,8 @@ import type { Duplex } from 'node:stream';
 import { RELAY_HOST, RELAY_KEY_HEADER, siteOf, type RelayAnswer, type RouteName, type WindowClaim } from '../shared/connection';
 import { join, type Target } from './socks';
 
-/** Opens a connection for a route. `isolation` differs wherever Tor must use another circuit. */
-export type Dial = (route: RouteName, target: Target, isolation: string) => Promise<Duplex>;
+/** Opens a connection for a session's route. `isolation` differs wherever Tor must use another circuit. */
+export type Dial = (route: RouteName, target: Target, isolation: string, session: string) => Promise<Duplex>;
 
 export interface Session {
   name: string;
@@ -192,7 +192,7 @@ export class Relay {
     const key = this.key(name, target.host);
     const failure = `${name}/${target.host.toLowerCase()}`;
     try {
-      const stream = await this.dial(session.route, target, createHash('sha256').update(`${this.salt}/${key}`).digest('hex'));
+      const stream = await this.dial(session.route, target, createHash('sha256').update(`${this.salt}/${key}`).digest('hex'), name);
       // Its identity or circuit changed while it was being opened: it belongs to the old one.
       if (key !== this.key(name, target.host) || !this.server || !this.sessions.has(name)) {
         stream.destroy();

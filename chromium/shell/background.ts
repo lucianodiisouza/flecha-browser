@@ -54,6 +54,7 @@ import { followedPreferences, incognito, incognitoState, sessionKey } from './in
 import { clearLastSession } from './features/privacy';
 // Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
 import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, registerConnection, windowPreferences } from './connection';
+import { countTabs, registerTailscale, tailscaleIn, tailscaleView } from './tailscale';
 
 const STATE_KEY = 'state';
 /** Flecha tab id ↔ Chromium tab id, for the tabs that are open. Kept across background restarts. */
@@ -546,7 +547,10 @@ async function start() {
   const waking = new Set<number>();
   let onScreen = new Set<string>();
   const used = new Map(Object.entries(((await chrome.storage.session.get(sessionKey(USED_KEY)))[sessionKey(USED_KEY)] as Record<string, number> | undefined) ?? {}));
-  const rememberLive = () => void chrome.storage.session.set({ [sessionKey(LIVE_KEY)]: Object.fromEntries(live) });
+  const rememberLive = () => {
+    countTabs();
+    void chrome.storage.session.set({ [sessionKey(LIVE_KEY)]: Object.fromEntries(live) });
+  };
 
   /** The tab that last played sound, for the sidebar's media card (not saved). */
   let media: UiState['media'];
@@ -587,6 +591,7 @@ async function start() {
       subtitling: features?.subtitling(),
       nav: win.nav,
       connection: connectionView(active?.url, active && live.get(active.id)),
+      tailscale: tailscaleView(win.view.activeSpaceId, active && live.get(active.id)),
     };
   }
 
@@ -1210,7 +1215,7 @@ async function start() {
         return sync();
       }
     }
-    return navigateTab(chromeId, addressFor(address));
+    return navigateTab(chromeId, addressFor(address, chromeId));
   }
 
   async function refreshNav(win: Win) {
@@ -1424,6 +1429,7 @@ async function start() {
     const otherSpaces = store.state.spaces.filter((s) => s.id !== store.locate(tabId)?.space?.id);
     const tabSpace = store.locate(tabId)?.space ?? space;
     const drifted = !!tab.homeUrl && tab.homeUrl !== tab.url;
+    const tailscale = tailscaleIn({ spaceId: store.locate(tabId)?.space?.id, chromeId: live.get(tabId) });
     const chosen = here().selected.includes(tabId) ? here().selected : [];
     return [
       ...(chosen.length > 1 ? [{ label: 'Compare with AI', enabled: chosen.length <= MAX_PAGES, run: does('compareTabs', chosen) }, SEPARATOR] : []),
@@ -1471,6 +1477,8 @@ async function start() {
           ]),
       { label: 'Reload', enabled: live.has(tabId), run: does('reloadTab', tabId) },
       { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', run: does('toggleMute', tabId) },
+      // Its Space's says it already.
+      ...(tailscale ? [{ label: 'Tailscale in This Tab', checked: tailscale.space || tailscale.tab, enabled: live.has(tabId) && !tailscale.space, run: does('setTailscaleInTab', tabId, !tailscale.tab) }] : []),
       { label: 'Put to Sleep', enabled: live.has(tabId) && !asleep.has(live.get(tabId)!) && !onScreen.has(tabId), run: does('sleepTab', tabId) },
       ...(siteOf(tab.url) && !incognito
         ? [{ label: 'Never Put This Site to Sleep', checked: !!store.state.neverSleepSites?.includes(siteOf(tab.url)!), run: does('toggleSiteSleep', tabId) }]
@@ -1503,6 +1511,7 @@ async function start() {
   function spaceMenu(spaceId: string): MenuEntry<MenuRun>[] | undefined {
     const space = store.state.spaces.find((s) => s.id === spaceId);
     if (!space || incognito) return undefined;
+    const tailscale = tailscaleIn({ spaceId });
     return [
       { label: 'Edit Space…', run: does('editSpace', spaceId) },
       { label: 'New Folder', run: does('newFolder') },
@@ -1510,6 +1519,7 @@ async function start() {
       SEPARATOR,
       { label: 'Separate Cookies and Logins', checked: !!space.isolated, run: does('setSpaceIsolated', spaceId, !space.isolated) },
       ...(space.isolated && canIsolate ? [{ label: 'Clear Cookies and Site Data…', run: { clearSpaceData: spaceId } }] : []),
+      ...(tailscale ? [{ label: 'Tailscale in This Space', checked: tailscale.space, run: does('setTailscaleInSpace', spaceId, !tailscale.space) }] : []),
       SEPARATOR,
       { label: 'Delete Space…', enabled: store.state.spaces.length > 1, run: { deleteSpace: spaceId } },
     ];
@@ -2296,6 +2306,17 @@ async function start() {
       },
     },
   });
+  if (!incognito && !inPrivateFlecha()) {
+    registerTailscale({
+      tabs: () => [...live].map(([id, chromeId]) => ({ id, chromeId, spaceId: store.locate(id)?.space?.id })),
+      spaces: () => store.state.spaces.map(({ id, name, emoji }) => ({ id, name, emoji })),
+      open: (address) => void openTab(address),
+      broadcastState: sendState,
+      flash: (chromeId, message) => void chrome.tabs.get(chromeId).then((tab) => tab.active && flashIn(tab.windowId, message), () => undefined),
+    });
+    // A tab or a folder moved to another Space, a Space deleted.
+    store.onChange(countTabs);
+  }
   if (nativeHost) connection.attach(nativeHost.host);
 
   if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));

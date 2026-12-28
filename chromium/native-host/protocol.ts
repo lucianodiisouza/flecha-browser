@@ -21,8 +21,14 @@ export interface HostMethods {
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
   openApplePasswords(): void;
-  /** Whether a `tor` and a `wireproxy` are on this computer, by path. */
-  findConnectionTools(): { tor?: string; wireproxy?: string };
+  /** Whether a `tor`, a `wireproxy`, this computer's Tailscale and one Flecha could run are there, by path. */
+  findConnectionTools(): { tor?: string; wireproxy?: string; tailscale?: string; tailscaled?: string };
+  /** How this computer's Tailscale is, and what is in its network. */
+  readTailscale(): import('../shared/tailnet').TailscaleStatus;
+  /** Starts Flecha's own Tailscale to sign in: the page to do it on, or nothing if it is signed in already. */
+  signInTailscale(): string | undefined;
+  /** Signs Flecha's own Tailscale out and forgets it. */
+  signOutTailscale(): void;
   /** Keeps a proxy's password or a WireGuard file in the keychain; nothing to forget it. */
   setProxySecret(id: string, secret?: string): void;
   /** Opens a private window that goes through the relay, in a Flecha of its own (privateWindow.ts). */
