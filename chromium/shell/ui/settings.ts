@@ -593,6 +593,7 @@ function render(view: SettingsView) {
   favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
   cleanLinks.checked = view.cleanLinks;
+  refuseCookieBanners.checked = view.refuseCookieBanners;
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;
   renderLinkRules();
@@ -653,6 +654,8 @@ const blockThirdPartyCookies = document.getElementById('blockThirdPartyCookies')
 blockThirdPartyCookies.addEventListener('change', async () => render(await api.set({ blockThirdPartyCookies: blockThirdPartyCookies.checked })));
 const cleanLinks = document.getElementById('cleanLinks') as HTMLInputElement;
 cleanLinks.addEventListener('change', async () => render(await api.set({ cleanLinks: cleanLinks.checked })));
+const refuseCookieBanners = document.getElementById('refuseCookieBanners') as HTMLInputElement;
+refuseCookieBanners.addEventListener('change', async () => render(await api.set({ refuseCookieBanners: refuseCookieBanners.checked })));
 
 const clearChecks = ['clearHistory', 'clearCookies', 'clearCache'].map((id) => document.getElementById(id) as HTMLInputElement);
 const clearButton = document.getElementById('clearData') as HTMLButtonElement;

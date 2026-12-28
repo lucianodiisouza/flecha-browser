@@ -188,6 +188,7 @@ const api: FlechaApi = {
   capturePage: cmd('capturePage'),
   clearSiteData: cmd('clearSiteData'),
   setSitePermission: cmd('setSitePermission'),
+  leaveCookieBanners: cmd('leaveCookieBanners'),
   zoom: cmd('zoom'),
   openDevTools: cmd('openDevTools'),
   openSettings: cmd('openSettings'),
