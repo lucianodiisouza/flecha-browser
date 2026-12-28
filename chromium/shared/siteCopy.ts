@@ -88,12 +88,12 @@ export interface CopyTotals {
 }
 
 /**
- * What a link may bring along as a document. Programs and archives stay on the web: a file written
- * here doesn't carry macOS's quarantine mark, so nothing would check it before it runs.
+ * What a link may bring along as a document. Programs and archives stay on the web, and so do SVG
+ * files, which are pages with scripts once they are opened by themselves.
  */
 export const DOCUMENTS: readonly string[] = [
   'pdf', 'epub', 'txt', 'csv', 'rtf', 'md', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'mp3', 'm4a', 'ogg', 'mp4', 'webm',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'mp3', 'm4a', 'ogg', 'mp4', 'webm',
 ];
 
 /** Query keys that only say where a visitor came from. */

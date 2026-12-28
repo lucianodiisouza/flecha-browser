@@ -262,7 +262,8 @@ export class SiteCopies {
     const key = pageKey(url);
     const [address, hash] = url.split('#');
     const to = copy.pages.get(key)?.path ?? copy.files.get(address)?.path;
-    if (!to || to.startsWith(PARTS)) return undefined;
+    // An SVG opened by itself runs its scripts, which a picture in a page doesn't: that link stays on the web.
+    if (!to || to.startsWith(PARTS) || to.endsWith('.svg')) return undefined;
     page.pending.delete(key);
     return relative(page.path, to) + (hash ? `#${hash}` : '');
   }

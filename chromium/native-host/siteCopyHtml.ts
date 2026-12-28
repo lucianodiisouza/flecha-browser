@@ -8,9 +8,11 @@
  * get another chance. Videos get the browser's own controls instead of the player's.
  *
  * Opening a copy asks nothing of the web: a policy at the top of each page allows only files. What
- * wasn't saved keeps its web address in the HTML, and links go there when clicked.
+ * wasn't saved keeps its web address in the HTML, and links go there when clicked. The policy can't
+ * tell the copy's files from others, so no address stays that isn't the web's, the page's own data
+ * or one written here: `file://server/a.png` would have Windows sign in to that server.
  */
-import { defaultTreeAdapter as tree, parse, parseFragment, serialize, type DefaultTreeAdapterTypes as Tree } from 'parse5';
+import { defaultTreeAdapter as tree, html, parse, parseFragment, serialize, type DefaultTreeAdapterTypes as Tree } from 'parse5';
 import { parseSrcset, stringifySrcset } from 'srcset';
 import { pageKey, type CapturedPage, type CopyLink, type CopyRef, type LeftOut, type RefKind } from '../shared/siteCopy';
 import { readCss } from './siteCopyCss';
@@ -34,7 +36,7 @@ export interface Html {
 }
 
 const FILES = "'self' file: data: blob:";
-const POLICY = `default-src ${FILES}; style-src ${FILES} 'unsafe-inline'; script-src 'none'; connect-src 'none'; form-action 'none'`;
+const POLICY = `default-src ${FILES}; style-src ${FILES} 'unsafe-inline'; script-src 'none'; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'`;
 
 /** Where scripts that load pictures late keep the real address. */
 const LAZY = ['data-src', 'data-lazy-src', 'data-original', 'data-lazy', 'data-url'];
@@ -50,6 +52,12 @@ const REASONS: Record<LeftOut, string> = {
   turnedOff: 'videos were turned off',
   failed: 'it couldn’t be downloaded',
 };
+
+/** Attributes that hold an address, on whichever element. */
+const ADDRESS = /^(src|href|data|poster|action|formaction|background|cite|longdesc|codebase|classid|archive|manifest|profile|lowsrc|dynsrc)$/;
+/** SVG's attributes that may name a file as a stylesheet does. */
+const PAINT = /^(fill|stroke|filter|mask|clip-path|cursor|marker(-\w+)?)$/;
+const PICTURE = /\.(svg|png|jpe?g|gif|webp|avif)$/i;
 
 type Element = Tree.Element;
 const get = (el: Element, name: string) => el.attrs.find((a) => a.name === name)?.value;
@@ -113,6 +121,35 @@ export function readHtml(page: CapturedPage, date: string): Html {
     const ref = { url: url.replace(/#.*/s, ''), kind };
     refs.set(`${kind} ${ref.url}`, ref);
     return ref;
+  };
+  /** Makes an element's addresses whole, and takes out those that lead neither to the web nor into the page. */
+  const tidy = (el: Element) => {
+    el.attrs = el.attrs.filter((attr) => {
+      if (!ADDRESS.test(attr.name) || !attr.value.trim() || attr.value.startsWith('#')) return true;
+      const url = URL.parse(attr.value, page.base);
+      if (url && /^https?:$/.test(url.protocol)) attr.value = url.href;
+      // A blob: is dead outside its page, and tells of a video that a player fed.
+      else return !!url && (/^(data|blob):$/.test(url.protocol) || (/^(a|area)$/.test(el.tagName) && /^(mailto|tel|sms):$/.test(url.protocol)));
+      return true;
+    });
+  };
+  /**
+   * <embed> and <object> would open a file as a document of its own, out of reach of this page's
+   * policy: an SVG's scripts would run. A picture becomes an <img>, where they never do, and the
+   * rest a link.
+   */
+  const embedded = (el: Element) => {
+    const address = get(el, el.tagName === 'embed' ? 'src' : 'data');
+    const url = abs(address);
+    const picture = /^image\//i.test(get(el, 'type') ?? '') || /^data:image\//i.test(address ?? '') || (url && PICTURE.test(new URL(url).pathname));
+    if (!picture && !url) return;
+    for (const name of ['src', 'data', 'type']) set(el, name, undefined);
+    el.childNodes = [];
+    el.tagName = el.nodeName = picture ? 'img' : 'a';
+    if (picture) return set(el, 'src', address);
+    use(url, 'document');
+    set(el, 'href', url);
+    tree.insertText(el, get(el, 'title') || get(el, 'aria-label') || new URL(url!).pathname.split('/').at(-1) || new URL(url!).host);
   };
   /** An attribute that holds a file's address. */
   const file = (el: Element, name: string, kind: RefKind) => {
@@ -229,7 +266,7 @@ export function readHtml(page: CapturedPage, date: string): Html {
     edits.push((saved) => {
       const text = saved.text(ref.url);
       const symbol = text && [...elements(parseFragment(text))].find((e) => get(e, 'id') === id);
-      if (!symbol) return set(el, 'href', `${ref.url}#${id}`);
+      if (!symbol || !inert(symbol)) return set(el, 'href', `${ref.url}#${id}`);
       const name = `copied-${pageKey(ref.url).replace(/\W+/g, '-')}-${id}`;
       if (!sprites.childNodes.some((n) => isElement(n) && get(n, 'id') === name)) {
         set(symbol, 'id', name);
@@ -242,16 +279,21 @@ export function readHtml(page: CapturedPage, date: string): Html {
 
   for (const el of elements(doc)) {
     const detach = () => tree.detachNode(el);
+    tidy(el);
+    if (el.tagName === 'embed' || el.tagName === 'object') embedded(el);
     const tag = el.tagName;
-    if (tag === 'base' || tag === 'script' || tag === 'noscript') {
+    // An SVG animation can give an address to the element it is in.
+    if (tag === 'base' || tag === 'script' || tag === 'noscript' || (/^(set|animate\w*)$/i.test(tag) && el.attrs.some((a) => /^(from|to|by|values)$/.test(a.name) && /url|[:/\\]/i.test(a.value)))) {
       detach();
       continue;
     }
     // A file has no origin to compare with, and what it had to match has been rewritten.
     for (const name of ['integrity', 'crossorigin', 'nonce', 'ping', 'attributionsrc']) set(el, name, undefined);
     el.attrs = el.attrs.filter((a) => !/^on/i.test(a.name));
-    const css = get(el, 'style');
-    if (css && /url\(|image-set\(/i.test(css)) styles(css, (text) => set(el, 'style', text));
+    for (const attr of el.attrs) {
+      // Whatever takes an address has one of these, or is written with an escape.
+      if ((attr.name === 'style' || PAINT.test(attr.name)) && /[("'\\]/.test(attr.value)) styles(attr.value, (text) => (attr.value = text));
+    }
 
     if (tag === 'img') image(el);
     else if (tag === 'video' || tag === 'audio') media(el);
@@ -259,8 +301,6 @@ export function readHtml(page: CapturedPage, date: string): Html {
     else if (tag === 'use') drawing(el);
     else if (tag === 'image' || tag === 'feImage') file(el, 'href', 'image');
     else if (tag === 'track') file(el, 'src', 'track');
-    else if (tag === 'embed') file(el, 'src', 'document');
-    else if (tag === 'object') file(el, 'data', 'document');
     else if (tag === 'style') styles(textOf(el), (text) => setText(el, text));
     else if (tag === 'form') set(el, 'action', abs(get(el, 'action')) ?? page.url);
     else if (tag === 'input') {
@@ -291,6 +331,9 @@ export function readHtml(page: CapturedPage, date: string): Html {
     el.attrs = el.attrs.filter((a) => !a.name.startsWith('data-flecha-'));
   }
 
+  // What was wanted of these has been read, and is written back from the copy's own files.
+  for (const el of elements(doc)) for (const name of ['srcset', 'imagesrcset']) set(el, name, undefined);
+
   const [html] = doc.childNodes.filter(isElement);
   const [head, body] = ['head', 'body'].map((name) => html.childNodes.filter(isElement).find((e) => e.tagName === name));
   const first = head?.childNodes[0];
@@ -316,6 +359,27 @@ export function readHtml(page: CapturedPage, date: string): Html {
       return serialize(doc);
     },
   };
+}
+
+/**
+ * Leaves of a drawing from another file only what draws: it comes in as the page is written, after
+ * everything else was gone through. False when the element itself is something else.
+ */
+function inert(root: Element): boolean {
+  const draws = (el: Element) => el.namespaceURI === html.NS.SVG && !/^(script|style|foreignobject|set|animate\w*)$/i.test(el.tagName);
+  if (!draws(root)) return false;
+  for (const el of [root, ...elements(root)]) {
+    if (!draws(el)) tree.detachNode(el);
+    else {
+      el.attrs = el.attrs.filter(({ name, value }) => {
+        if (/^on/i.test(name)) return false;
+        if (ADDRESS.test(name)) return /^(#|data:image\/)/i.test(value);
+        // Its own gradients and masks, by their names.
+        return !(name === 'style' || PAINT.test(name)) || !/[("'\\]/.test(value.replace(/url\(#[\w-]+\)|\b(rgba?|hsla?)\([\d.,%\s/]+\)/g, ''));
+      });
+    }
+  }
+  return true;
 }
 
 const isStream = (url: string) => /\.(m3u8|mpd)$/i.test(new URL(url).pathname);

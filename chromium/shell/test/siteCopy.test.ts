@@ -68,6 +68,18 @@ describe('stylesheets', () => {
   });
 
   test('of a font only the woff2 is fetched; #ids, data: and namespaces are left alone', () => {
+  test('nothing leads to the disk or to another machine', () => {
+    const { refs, out } = css(
+      '@charset "file:x";a{background:url(file://evil/a.png);mask:url("FILE:///etc/b")}b{background:u\\72l(file://evil/c)}@\\69mport "file://evil/d.css";:root{--x:"//evil/e.png";--y:"f\\69le:f"}c{content:"//";background:url(//cdn.org/g.png)}d{background:url(file://evil/h',
+    );
+    // What was behind an escaped url( stays, but as no address.
+    assert.match(out, /background:none\(file:\/\/evil\/c\)/);
+    assert.doesNotMatch(out.replace('none(file://evil/c)', ''), /evil|etc|charset|69le|\\72l/i);
+    assert.match(out, /content:"\/\/"/);
+    assert.deepEqual(refs, ['image https://cdn.org/g.png']);
+    assert.match(out, /url\(https:\/\/cdn\.org\/g\.png\)/);
+  });
+
     const { refs, out } = css(`@namespace svg url(http://www.w3.org/2000/svg);@font-face{src:url(f.eot);src:url(f.woff2) format("woff2"),url(f.ttf)}a{fill:url(#g);background:url(data:image/png;base64,AA)}`);
     assert.deepEqual(refs, ['font https://site.org/css/f.woff2']);
     assert.match(out, /svg url\(http:\/\/www\.w3\.org\/2000\/svg\)/);
@@ -82,7 +94,7 @@ describe('pages', () => {
       { 'https://site.org/docs/m.jpg': '../files/images/m.jpg', 'https://site.org/docs/b.jpg': 'b.jpg', 'https://site.org/docs/late.jpg': 'late.jpg' },
     );
     assert.deepEqual(refs, ['image https://site.org/docs/m.jpg', 'image https://site.org/docs/b.jpg', 'image https://site.org/docs/late.jpg']);
-    assert.match(body, /<img src="\.\.\/files\/images\/m\.jpg" srcset="\.\.\/files\/images\/m\.jpg 800w" sizes="50vw">/);
+    assert.match(body, /<img src="\.\.\/files\/images\/m\.jpg" sizes="50vw" srcset="\.\.\/files\/images\/m\.jpg 800w">/);
     assert.match(body, /<img src="b\.jpg">/);
     assert.match(body, /<img src="late\.jpg" class="lazy">/);
   });
@@ -99,11 +111,34 @@ describe('pages', () => {
     );
     assert.deepEqual(refs, ['style https://site.org/docs/a.css']);
     assert.match(out, /<link rel="stylesheet" href="a\.css">/);
-    assert.match(out, /Content-Security-Policy" content="default-src 'self' file: data: blob:;[^"]*script-src 'none'; connect-src 'none'/);
+    assert.match(out, /Content-Security-Policy" content="default-src 'self' file: data: blob:;[^"]*script-src 'none'; object-src 'none'; connect-src 'none'; base-uri 'none'/);
     assert.doesNotMatch(out, /secret|onload|javascript:|refresh|preconnect|<script|<base|noscript/);
   });
 
   test('links: the page’s own parts, others in full, and what says a link does something', () => {
+  test('no address leads to the disk or to another machine, on any element', () => {
+    const { out, refs } = written(
+      `<body background="file://evil/a"><img src="file://evil/b"><img srcset="file://evil/c 1x"><picture><source srcset="//evil/d.png"><img alt="x"></picture><video poster="file://evil/e"><source src="file://evil/f.mp4"></video><link rel="stylesheet" href="file://evil/g.css"><a href="file://evil/h">h</a><button formaction="//evil.org/i"></button><p style="background:url('file://evil/j')"></p><svg><image xlink:href="k.png" href="file://evil/k"></image><rect fill="url(file://evil/l#a)" filter="url(#own)"></rect><image><set attributeName="href" to="file://evil/m"></set><animate attributeName="x" from="0" to="5"></animate></image></svg><style>i{background:url(\\\\\\\\evil\\\\n)}</style>`,
+    );
+    assert.doesNotMatch(out, /file:\/\/|="\/\/|srcset|<set/);
+    assert.match(out, /filter="url\(#own\)"/);
+    assert.match(out, /<animate /);
+    assert.ok(refs.includes('image https://site.org/docs/k.png'));
+  });
+
+  test('an SVG file is only ever a picture, and an embedded document a link', () => {
+    const { out, refs } = written(
+      '<object data="a.svg" class="logo"><p>fallback</p></object><embed src="b" type="image/svg+xml"><embed src="/c/paper.pdf"><object data="data:text/html,x"></object>',
+      { 'https://site.org/docs/a.svg': 'a.svg' },
+    );
+    assert.deepEqual(refs, ['image https://site.org/docs/a.svg', 'image https://site.org/docs/b', 'document https://site.org/c/paper.pdf']);
+    assert.match(out, /<img class="logo" src="a\.svg">/);
+    assert.match(out, /<a href="https:\/\/site\.org\/c\/paper\.pdf">paper\.pdf<\/a>/);
+    assert.match(out, /object-src 'none'/);
+    assert.equal(m.linkKind('https://site.org/a.svg'), undefined);
+    assert.equal(new m.Names().file('https://site.org/a.svg', 'document', 'image/svg+xml'), undefined);
+  });
+
     const { body, links } = written('<a href="#a">1</a><a href="intro.html#b">2</a><a href="next.html?a=1&amp;b=2#c">3</a><a href="/x" data-method="delete">4</a><a href="mailto:a@b.c">5</a>');
     assert.match(body, /href="#a">1.*href="#b">2.*href="https:\/\/site\.org\/docs\/next\.html\?a=1&amp;b=2#c">3.*href="mailto:a@b\.c"/);
     assert.deepEqual(links, [{ url: 'https://site.org/docs/next.html?a=1&b=2#c', text: '3' }, { url: 'https://site.org/x', text: '4', acts: true }]);
@@ -145,6 +180,14 @@ describe('pages', () => {
     assert.match(body, /<img src="in\.png">/);
   });
 });
+
+  test('a drawing from another file brings only what draws', () => {
+    const file = '<svg><symbol id="dot" onload="go()"><script>go()</script><foreignObject><meta http-equiv="refresh" content="0;url=https://evil.org"><iframe src="x"></iframe></foreignObject><image href="file://evil/a"></image><title><b>t</b></title><path d="M0 0" fill="url(#own)" style="fill:url(//evil/b)" onclick="go()"></path></symbol><foreignObject id="bad"></foreignObject></svg>';
+    const { body } = written('<svg><use href="/i.svg#dot"></use><use href="/i.svg#bad"></use></svg>', { 'text https://site.org/i.svg': file });
+    assert.match(body, /<path d="M0 0" fill="url\(#own\)"><\/path>/);
+    assert.match(body, /<use href="https:\/\/site\.org\/i\.svg#bad">/);
+    assert.doesNotMatch(body, /script|foreignObject|meta|iframe|evil|onload|onclick|<b>/i);
+  });
 
 describe('names', () => {
   test('no address leads outside the folder or to a name a system refuses', () => {

@@ -54,7 +54,7 @@ export function linkKind(address: string): 'page' | 'document' | undefined {
   // `/v1.2` and `/node.js` are pages: an ending counts only when it is known to be a file's.
   return end && !PAGES.test(end) && FILES.test(end) ? undefined : 'page';
 }
-const FILES = /^(zip|gz|tgz|bz2|xz|7z|rar|tar|dmg|pkg|exe|msi|apk|deb|rpm|iso|jar|bin|command|sh|bat|ps1|vsix|crx|torrent|ics|vcf|xml|rss|atom|json|jsonl|css|woff2?|ttf|mov|avi|mkv|m3u8|mpd|ts|wav|flac)$/;
+const FILES = /^(zip|gz|tgz|bz2|xz|7z|rar|tar|dmg|pkg|exe|msi|apk|deb|rpm|iso|jar|bin|command|sh|bat|ps1|vsix|crx|torrent|ics|vcf|xml|rss|atom|json|jsonl|css|woff2?|ttf|mov|avi|mkv|m3u8|mpd|ts|wav|flac|svgz?)$/;
 
 /** Signing out, in the languages a link is likely to say it in. */
 const SIGN_OUT = /(^|[-_/.=])(log-?_?(out|off)|sign-?_?(out|off)|d[eé]connexion|se-deconnecter|abmelden|ausloggen|cerrar-?sesi[oó]n|desconectar|esci|terminar-?sess[aã]o|uitloggen)([-_/.=]|$)/i;

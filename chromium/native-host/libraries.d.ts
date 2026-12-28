@@ -12,6 +12,7 @@ declare module 'css-tree/utils' {
     decode(text: string): string;
     encode(text: string): string;
   }
+  export const ident: Coder;
   export const url: Coder;
   export const string: Coder;
 }

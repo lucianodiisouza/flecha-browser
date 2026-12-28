@@ -11,7 +11,7 @@ const FOLDERS: Record<RefKind, string> = {
   image: 'images', style: 'styles', font: 'fonts', media: 'media', stream: 'media', track: 'media', document: 'documents',
 };
 
-/** What a file of each kind may be called. Nothing here is a program: these files carry no quarantine mark. */
+/** What a file of each kind may be called. Nothing here is a program. */
 const ENDINGS: Record<RefKind, readonly string[]> = {
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'apng'],
   style: ['css'],
