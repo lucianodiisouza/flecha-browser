@@ -47,6 +47,7 @@ import { momentLabel, nextWake, snoozeChoices } from './lib/snooze';
 import { SLEEP_AFTER_HOURS, pageAwake, siteOf, tabAwake, type AwakeReason } from './lib/tabSleep';
 import { isDevUrl } from './lib/consoleBadge';
 import { pageScroll, pageUse, scrollPage } from './tabSleep';
+import { MAX_PAGES } from './lib/aiCompare';
 import { ClosedWindows } from './lib/closedWindows';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 
@@ -1395,7 +1396,9 @@ async function start() {
     const otherSpaces = store.state.spaces.filter((s) => s.id !== store.locate(tabId)?.space?.id);
     const tabSpace = store.locate(tabId)?.space ?? space;
     const drifted = !!tab.homeUrl && tab.homeUrl !== tab.url;
+    const chosen = here().selected.includes(tabId) ? here().selected : [];
     return [
+      ...(chosen.length > 1 ? [{ label: 'Compare with AI', enabled: chosen.length <= MAX_PAGES, run: does('compareTabs', chosen) }, SEPARATOR] : []),
       ...split,
       ...(split.length ? [SEPARATOR] : []),
       { label: 'Copy Link', run: { copy: copyable(tab.url), message: 'Link copied' } },
@@ -2159,7 +2162,15 @@ async function start() {
   chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_ID_NONE && void refreshDefaultBrowser());
 
   // Boosts, environments, local servers, the responsive view, console errors and ad blocking.
-  features = registerFeatures({ store, view: () => here().view, broadcastState: sendState, liveTabId: (id) => live.get(id), activeChromeTabId: () => activeChromeId() });
+  features = registerFeatures({
+    store,
+    view: () => here().view,
+    broadcastState: sendState,
+    liveTabId: (id) => live.get(id),
+    activeChromeTabId: () => activeChromeId(),
+    selectedTabIds: () => here().selected.filter((id) => store.state.tabs[id]),
+    loadTab: async (id) => live.get(id) ?? (await openChromeTab(id, false, here())),
+  });
 
   // Imports and the coding-agent bridge, through Flecha's native messaging host. Both are
   // about your regular Spaces, so incognito windows have neither.
