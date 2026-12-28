@@ -16,6 +16,7 @@ import { boostMatches } from '../lib/boostFiles';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { linkToCopy } from '../lib/cleanLink';
 import { darkFor } from '../lib/darkMode';
+import { momentLabel, snoozeChoices } from '../lib/snooze';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
 
@@ -177,7 +178,7 @@ function render(s: UiState) {
       .map((id) => s.tabs[id])
       .filter(Boolean)
       .map((tab) => {
-        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}`, title: tabTitle(tab) }, favicon(tab));
+        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}${s.asleep.includes(tab.id) ? ' asleep' : ''}`, title: tabTitle(tab) }, favicon(tab));
         wireTab(el, tab, { zone: 'favorites', beforeTabId: tab.id });
         el.addEventListener('dblclick', () => api.goHome(tab.id));
         return el;
@@ -211,7 +212,7 @@ function render(s: UiState) {
       const dot: HTMLElement = h(
         'button',
         {
-          class: `space-dot${sp.id === space.id ? ' active' : ''}`,
+          class: `space-dot${sp.id === space.id ? ' active' : ''}${sp.today.some((id) => s.tabs[id]?.returned) ? ' returned' : ''}`,
           title: keys ? `${sp.name}  ${keys}` : sp.name,
           onclick: () => api.switchSpace(sp.id),
           oncontextmenu: (e: Event) => {
@@ -491,7 +492,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
   const row = h(
     'button',
     {
-      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${
+      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${state?.asleep.includes(tab.id) && !tab.returned ? ' asleep' : ''}${
         state?.agent?.busy && state.agent.tabId === tab.id ? ' agent-driving' : ''
       }`,
     },
@@ -511,6 +512,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
           icon(tab.muted ? 'muted' : 'volume'),
         )
       : null,
+    tab.returned ? h('span', { class: 'returned-mark', title: 'Back from snooze' }, icon('clock')) : null,
     errorBadge(tab),
     isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: 'Boosted: your script or styles for this site run here' }, icon('zap')) : null,
     tab.device === 'mobile'
@@ -1392,6 +1394,7 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Dark Mode for This Site', keywords: 'dark mode night invert black site page', icon: 'moon', run: () => api.toggleDarkSite() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
+  { label: 'View Snoozed Tabs', keywords: 'snooze snoozed later tabs list', icon: 'clock', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
@@ -1399,10 +1402,10 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Import Spaces from File', keywords: 'import spaces restore backup file json', icon: 'import', run: () => api.openSettings('tabs-spaces') },
 ];
 
-function matchingActions(q: string) {
+function matchingActions<T extends { label: string; keywords: string }>(q: string, actions: T[]) {
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length || q.length < 2) return [];
-  return ACTIONS.filter((a) => {
+  return actions.filter((a) => {
     const haystack = fold(`${a.label} ${a.keywords}`).split(/\s+/);
     return words.every((w) => haystack.some((h) => h.startsWith(w)));
   });
@@ -1458,7 +1461,15 @@ function updatePalette() {
         run: () => (dev.url ? open(dev.url) : api.copyText(dev.copy ?? '', 'Copied')),
       });
     }
-    for (const action of matchingActions(q).slice(0, 4)) {
+    // `snooze` puts the tab you're on away, until any time its menu offers. Only by that word:
+    // "tomorrow" or "next week" is a search, and Enter would send the tab off instead.
+    if (/^snoo/i.test(q) && activeId && activeUrl !== 'about:blank' && !('incognito' in document.documentElement.dataset)) {
+      const until: Array<{ label: string; at?: number }> = [...snoozeChoices(), { label: 'a Date and Time…' }];
+      for (const { label, at } of matchingActions(q, until.map((c) => ({ ...c, label: `Snooze Until ${c.label}`, keywords: '' })))) {
+        items.push({ group: 'Actions', icon: 'clock', label, sub: at === undefined ? '' : momentLabel(at), run: () => api.snoozeTab(activeId, at) });
+      }
+    }
+    for (const action of matchingActions(q, ACTIONS).slice(0, 4)) {
       items.push({ group: 'Actions', icon: action.icon, label: action.label, sub: '', hint: action.shortcut && state.shortcuts[action.shortcut], run: action.run });
     }
     // A matching shortcut or action is what was meant (`gh 12`, `settings`); otherwise searching is.

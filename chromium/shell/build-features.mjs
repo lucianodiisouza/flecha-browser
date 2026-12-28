@@ -11,6 +11,7 @@ export const featureEntries = {
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
   magnetLinks: path.join(here, 'features/magnetLinks.ts'),
+  typedFields: path.join(here, 'features/typedFields.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
 };
 

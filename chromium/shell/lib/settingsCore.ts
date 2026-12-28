@@ -10,6 +10,7 @@ import { parseHostPatterns } from './consoleBadge';
 import { folderLabel } from './spacesBackup';
 import { IS_MAC, SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
 import { DRM_HOSTS, parseDrmHosts } from './drm';
+import { SLEEP_AFTER_HOURS } from './tabSleep';
 
 /** A modifier and a key, or a function key alone: "Alt+Cmd+K", "F5". */
 const ACCELERATOR = /^((Ctrl|Alt|Shift|Cmd)\+){1,4}[^+]+$|^F\d{1,2}$/;
@@ -48,6 +49,8 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     theme: s.theme ?? 'system',
     tint: (s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0])?.color ?? '#cdd9f7',
     archiveAfterHours: s.archiveAfterHours ?? 12,
+    sleepAfterHours: s.sleepAfterHours ?? SLEEP_AFTER_HOURS,
+    neverSleepSites: s.neverSleepSites ?? [],
     peekPinnedLinks: s.peekPinnedLinks !== false,
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
@@ -156,6 +159,9 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   }
   if (patch.autoPictureInPicture !== undefined) store.setAutoPictureInPicture(patch.autoPictureInPicture);
   if (typeof patch.archiveAfterHours === 'number') store.setArchiveAfter(patch.archiveAfterHours);
+  if (patch.sleepAfterHours !== undefined || patch.neverSleepSites !== undefined) {
+    store.setSleep({ afterHours: patch.sleepAfterHours, neverSites: patch.neverSleepSites });
+  }
   if (patch.linkRules !== undefined) store.setLinkRules(patch.linkRules);
   if (patch.openDrmInSafari !== undefined) store.setDrm({ openInSafari: !!patch.openDrmInSafari });
   if (typeof patch.drmHosts === 'string') store.setDrm({ hosts: parseDrmHosts(patch.drmHosts) ?? null });
