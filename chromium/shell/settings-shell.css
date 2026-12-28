@@ -12,3 +12,21 @@ html {
 }
 
 /* Menus, questions and notes (settingsUi.ts) are styled in shell.css, shared with the window. */
+
+/* ---- Downloads: the torrent app's address and login ----------------------------- */
+
+[data-torrent='login'] .text-field {
+  flex: none;
+  width: 240px;
+}
+
+[data-torrent='system'] small {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+#torrentStatus {
+  user-select: text;
+  -webkit-user-select: text;
+}

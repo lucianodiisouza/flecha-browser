@@ -2,8 +2,9 @@ import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, 
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupTabsPane } from './tabsPane.js';
+import { setupTorrentSettings } from './torrentSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
-import { spaceTint } from '../lib/spaceTint';
+import { reducedTransparency, shownTint, wearGlass } from './glass.js';
 import { askDialog } from '../settingsUi';
 
 /** Yes or no in Settings' own dialog: the destructive button first, Cancel the default. */
@@ -26,6 +27,7 @@ function icon(name: IconName) {
 }
 
 setupTabsPane(icon);
+setupTorrentSettings();
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));
 
@@ -225,6 +227,19 @@ document.getElementById('addEnvironment')!.addEventListener('click', () => {
 
 // ---- console errors: hosts whose tabs get no badge ---------------------------------------
 
+// ---- Streaming sites: opened in Safari, which only a Mac has ---------------------------------
+
+const openDrmInSafari = document.getElementById('openDrmInSafari') as HTMLInputElement;
+const drmHosts = document.getElementById('drmHosts') as HTMLTextAreaElement;
+document.getElementById('drmSection')!.hidden = !IS_MAC;
+openDrmInSafari.addEventListener('change', async () => render(await api.set({ openDrmInSafari: openDrmInSafari.checked })));
+drmHosts.addEventListener('change', async () => {
+  const view = await api.set({ drmHosts: drmHosts.value });
+  // As it was understood, not as it was typed.
+  drmHosts.value = view.drmHosts;
+  render(view);
+});
+
 const consoleBadgeHiddenHosts = document.getElementById('consoleBadgeHiddenHosts') as HTMLTextAreaElement;
 consoleBadgeHiddenHosts.addEventListener('change', async () => {
   const view = await api.set({ consoleBadgeHiddenHosts: consoleBadgeHiddenHosts.value });
@@ -351,6 +366,7 @@ const archiveAfter = document.getElementById('archiveAfter') as HTMLSelectElemen
 const peekPinnedLinks = document.getElementById('peekPinnedLinks') as HTMLInputElement;
 const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputElement;
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
+const glass = document.getElementById('glass') as HTMLInputElement;
 const compactFavorites = document.getElementById('compactFavorites') as HTMLInputElement;
 const sectionTitles = document.getElementById('sectionTitles') as HTMLInputElement;
 const spaceNameFirst = document.getElementById('spaceNameFirst') as HTMLInputElement;
@@ -366,6 +382,10 @@ archiveAfter.addEventListener('change', async () => render(await api.set({ archi
 peekPinnedLinks.addEventListener('change', async () => render(await api.set({ peekPinnedLinks: peekPinnedLinks.checked })));
 peekShiftClick.addEventListener('change', async () => render(await api.set({ peekShiftClick: peekShiftClick.checked })));
 monochromeIcons.addEventListener('change', async () => render(await api.set({ monochromeIcons: monochromeIcons.checked })));
+glass.addEventListener('change', async () => render(await api.set({ glass: glass.checked })));
+for (const card of document.querySelectorAll<HTMLElement>('.glass-card')) {
+  card.addEventListener('click', async () => render(await api.set({ glassStrength: card.dataset.strength as SettingsView['glassStrength'] })));
+}
 compactFavorites.addEventListener('change', async () => render(await api.set({ compactFavorites: compactFavorites.checked })));
 sectionTitles.addEventListener('change', async () => render(await api.set({ sectionTitles: sectionTitles.checked })));
 spaceNameFirst.addEventListener('change', async () => render(await api.set({ spaceNameFirst: spaceNameFirst.checked })));
@@ -528,13 +548,19 @@ document.getElementById('newAgentToken')!.addEventListener('click', async (e) =>
 
 // The sidebar wears the active Space's colour, like the browser window's.
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-let tint: string | undefined;
+let worn: SettingsView | undefined;
 /** Settings' own window when it is the small one (a popup), whose title bar the browser can colour. */
 const ownPopup = chrome.windows.getCurrent().then((w) => (w.type === 'popup' ? w.id : undefined));
 function applyTint() {
-  if (!tint) return;
-  const shown = spaceTint(tint, systemDark.matches);
+  if (!worn?.tint) return;
+  const shown = shownTint(worn, systemDark.matches);
   document.documentElement.style.setProperty('--tint', shown);
+  wearGlass(worn, shown);
+  // The previews of each strength are glass of their own, in the same colour.
+  document.getElementById('glassStrengthRow')!.hidden = !worn.glass || reducedTransparency.matches;
+  for (const card of document.querySelectorAll<HTMLElement>('.glass-card')) {
+    wearGlass({ glass: true, glassStrength: card.dataset.strength as SettingsView['glassStrength'] }, shown, card.querySelector<HTMLElement>('.glass-preview')!);
+  }
   // The title bar joins in (patch 0057), so the window is one colour from the top, like the browser's.
   if (typeof chrome.flechaPrivate?.setTitlebarColor === 'function') {
     void ownPopup
@@ -544,10 +570,10 @@ function applyTint() {
       .catch(() => undefined);
   }
 }
-systemDark.addEventListener('change', applyTint);
+for (const query of [systemDark, reducedTransparency]) query.addEventListener('change', applyTint);
 
 function render(view: SettingsView) {
-  tint = view.tint;
+  worn = view;
   applyTint();
   adBlock.checked = view.adBlock;
   if (searchEngine.options.length !== view.searchEngines.length) {
@@ -566,6 +592,11 @@ function render(view: SettingsView) {
   peekShiftClick.checked = view.peekShiftClick;
   monochromeIcons.checked = view.monochromeIcons;
   compactFavorites.checked = view.compactFavorites;
+  glass.checked = view.glass;
+  for (const card of document.querySelectorAll<HTMLElement>('.glass-card')) {
+    card.classList.toggle('selected', card.dataset.strength === view.glassStrength);
+    card.setAttribute('aria-checked', String(card.dataset.strength === view.glassStrength));
+  }
   sectionTitles.checked = view.sectionTitles;
   spaceNameFirst.checked = view.spaceNameFirst;
   restoreWindows.checked = view.restoreWindows;
@@ -577,6 +608,7 @@ function render(view: SettingsView) {
   favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
   cleanLinks.checked = view.cleanLinks;
+  refuseCookieBanners.checked = view.refuseCookieBanners;
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;
   renderLinkRules();
@@ -599,6 +631,8 @@ function render(view: SettingsView) {
   if (hostWorksNow && browsers && !browsers.length) detectBrowsers();
   else renderBrowsers();
   // Not while it's being typed in: a change elsewhere re-renders the page.
+  openDrmInSafari.checked = view.openDrmInSafari;
+  if (document.activeElement !== drmHosts) drmHosts.value = view.drmHosts;
   if (document.activeElement !== consoleBadgeHiddenHosts) consoleBadgeHiddenHosts.value = view.consoleBadgeHiddenHosts;
   if (!environments.length) {
     environments = view.environments;
@@ -637,6 +671,8 @@ const blockThirdPartyCookies = document.getElementById('blockThirdPartyCookies')
 blockThirdPartyCookies.addEventListener('change', async () => render(await api.set({ blockThirdPartyCookies: blockThirdPartyCookies.checked })));
 const cleanLinks = document.getElementById('cleanLinks') as HTMLInputElement;
 cleanLinks.addEventListener('change', async () => render(await api.set({ cleanLinks: cleanLinks.checked })));
+const refuseCookieBanners = document.getElementById('refuseCookieBanners') as HTMLInputElement;
+refuseCookieBanners.addEventListener('change', async () => render(await api.set({ refuseCookieBanners: refuseCookieBanners.checked })));
 
 const clearChecks = ['clearHistory', 'clearCookies', 'clearCache'].map((id) => document.getElementById(id) as HTMLInputElement);
 const clearButton = document.getElementById('clearData') as HTMLButtonElement;

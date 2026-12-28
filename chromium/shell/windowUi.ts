@@ -34,7 +34,7 @@ const resized = (ms: number) =>
   });
 
 /** Covers the window with the frame while `fn` runs. */
-async function overWindow<T>(name: string, fn: () => Promise<T>): Promise<T> {
+export async function overWindow<T>(name: string, fn: () => Promise<T>): Promise<T> {
   if (!windowId) return fn();
   const grow = !overlaid;
   cmd('setOverlay')(name, true);

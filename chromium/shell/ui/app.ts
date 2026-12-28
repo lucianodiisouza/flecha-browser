@@ -3,11 +3,14 @@ import { ICONS, type IconName } from './icons.js';
 import { setupOnboarding } from './onboarding.js';
 import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { shownSpaceColor } from '../lib/spaceTint';
+import { wearGlass } from './glass';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
+import { setupTorrents } from './torrents.js';
 import { webAddress } from '../lib/url';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { NotePad, continueList, findLinks, mapCaret, parseNote, toggleBox } from '../lib/notes';
+import { boostMatches } from '../lib/boostFiles';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
 import { linkToCopy } from '../lib/cleanLink';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
@@ -140,6 +143,7 @@ function render(s: UiState) {
   const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
   const active = space.activeTabId ? s.tabs[space.activeTabId] : undefined;
   document.documentElement.style.setProperty('--space-color', s.tint);
+  wearGlass(s, s.tint);
 
   ($('btn-back') as HTMLButtonElement).disabled = !s.nav.canGoBack;
   ($('btn-forward') as HTMLButtonElement).disabled = !s.nav.canGoForward;
@@ -948,6 +952,19 @@ function renderSitePanel() {
       return h('label', { class: 'site-row' }, h('span', {}, label), select);
     }),
   );
+  // Only while Settings has cookie banners refused: whether this site's are left to you.
+  const cookies: HTMLElement[] = [];
+  if (state.refuseCookieBanners && origin.startsWith('http')) {
+    const select = h('select', { class: 'mini-select', 'aria-label': 'Cookie banners' }) as HTMLSelectElement;
+    select.append(new Option('Refuse', 'refuse'), new Option('Leave', 'leave'));
+    select.value = state.cookieBannerExceptions?.some((exempt) => boostMatches(tab.url, exempt)) ? 'leave' : 'refuse';
+    select.addEventListener('change', () => api.leaveCookieBanners(tab.url, select.value === 'leave'));
+    cookies.push(h('label', { class: 'site-row' }, h('span', {}, 'Cookie banners'), select));
+    if (select.value === 'refuse' && state.cookieBannersLeft.includes(tab.id)) {
+      cookies.push(h('p', { class: 'site-note' }, 'This site forgets the refusal and keeps asking, so Flecha stopped answering it in this tab.'));
+    }
+  }
+  $('site-cookies').replaceChildren(...cookies);
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
   for (const id of ['site-copy', 'site-shot', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
     ($(id) as HTMLButtonElement).disabled = !origin;
@@ -1155,6 +1172,35 @@ $('drm-dismiss').onclick = () => ($('drm-notice').hidden = true);
 $('drm-safari').onclick = () => {
   $('drm-notice').hidden = true;
   api.openInSafari(drmUrl);
+};
+
+// ---- graphics acceleration off ------------------------------------------------------------
+
+const graphicsRestart = $<HTMLButtonElement>('graphics-restart');
+api.onGraphicsOff(({ still, canRestart, windowsReopen }) => {
+  $('graphics-notice-title').textContent = still ? 'Graphics acceleration is still off' : 'Graphics acceleration is off';
+  $('graphics-notice-text').textContent = still
+    ? 'Flecha restarted, but 3D, maps and some effects are still missing. Restarting your computer may bring them back.'
+    : `It stopped responding several times, so 3D, maps and some effects are missing on every site. ${canRestart ? 'Restart Flecha' : 'Quit Flecha and open it again'} to get them back.`;
+  // Another restart wouldn't help; and before one, what it costs.
+  graphicsRestart.hidden = still || !canRestart;
+  $('graphics-notice-lost').hidden = graphicsRestart.hidden;
+  $('graphics-notice-lost').textContent = windowsReopen
+    ? 'Your windows and tabs come back. Incognito windows, Flechinhas and text typed in a page don’t.'
+    : 'Your tabs stay in the sidebar, but only one window opens again. Incognito windows, Flechinhas and text typed in a page are lost.';
+  $('graphics-notice').hidden = false;
+});
+$('graphics-dismiss').onclick = () => ($('graphics-notice').hidden = true);
+graphicsRestart.onclick = async () => {
+  graphicsRestart.disabled = true;
+  graphicsRestart.textContent = 'Restarting…';
+  const problem = await api.restartFlecha().catch(() => 'failed' as const);
+  // Still here.
+  $('graphics-notice-text').textContent =
+    problem === 'held' ? 'Flecha didn’t restart: a page or a download is keeping it open. Answer its question, then try again.' : 'Flecha couldn’t restart itself. Quit it and open it again.';
+  graphicsRestart.disabled = false;
+  graphicsRestart.textContent = 'Restart Flecha';
+  graphicsRestart.hidden = $('graphics-notice-lost').hidden = problem === 'failed';
 };
 
 // ---- Space editor -------------------------------------------------------------------
@@ -1407,6 +1453,8 @@ function updatePalette() {
     // A matching shortcut or action is what was meant (`gh 12`, `settings`); otherwise searching is.
     if (items.length && !isUrl) items.push(searchItem);
     else items.unshift(searchItem);
+    // A pasted magnet link is for the torrent app, not for the search engine.
+    items.unshift(...torrents.suggestions(q));
   }
 
   const openTabs = Object.values(state.tabs)
@@ -1829,6 +1877,8 @@ document.addEventListener('visibilitychange', () => document.hidden && notePad.f
 window.addEventListener('pagehide', () => notePad.flushAll());
 if (document.documentElement.dataset.incognito !== undefined) $('btn-note').hidden = true;
 api.onState(renderNotePanel);
+
+const torrents = setupTorrents({ panel: downloadsPanel, h, icon, formatBytes });
 
 // ---- drop a tab on the page to split ---------------------------------------------------
 
