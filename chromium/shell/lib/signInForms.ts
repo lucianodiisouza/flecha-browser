@@ -78,6 +78,20 @@ export function codeFields(fields: FieldInfo[]): number[] {
 /** The key's tooltip, in the sidebar and in a Flechinha's toolbar. */
 export const KEY_TIPS: Record<SignInKind, string> = { fill: 'Fill password', new: 'Suggest a strong password', code: 'Paste the code you copied' };
 
+/**
+ * Whether a frame is the page's own: the page itself, or a frame of the same origin. Both
+ * addresses are the browser's word, never the page's. A sandboxed frame's origin is "null".
+ */
+export function ownFrame(frameId: number | undefined, origin: string | undefined, pageUrl: string | undefined): boolean {
+  if (frameId === 0) return true;
+  if (!origin || origin === 'null') return false;
+  try {
+    return new URL(pageUrl ?? '').origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /** The name Chromium's password manager lists a page's site under; undefined off the web. */
 export function passwordSite(url: string | undefined): string | undefined {
   try {

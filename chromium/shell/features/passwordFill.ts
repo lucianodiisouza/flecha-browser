@@ -7,23 +7,28 @@
  * A one-time code comes from what you copied (pasteCode.ts).
  *
  * Which pages have such fields comes from the content script signInFields.ts, by tab and frame.
+ * Chromium's list knows which site each frame is, so it opens in any of them. What Flecha types
+ * itself, and the field macOS fills, has no such check: those stay in the page's own frames, or an
+ * ad with a field for it would get your code. Only a right-click in a frame picks another site's.
  */
 import type { SignInKind } from '../../shared/types';
 import { broadcast, flashIn, sendToWindow } from '../hub';
 import { incognito, sessionKey } from '../incognito';
 import { IS_MAC } from '../lib/shortcuts';
-import { passwordSite } from '../lib/signInForms';
+import { ownFrame, passwordSite } from '../lib/signInForms';
 import { strongPassword, type PasswordRules } from '../lib/strongPassword';
 import { hold, release, send } from './debuggee';
 
 type Fields = { fill: boolean; newPassword: boolean; code: boolean };
+/** `own`: of the page's own origin. `documentId`: so that what is asked of a frame never reaches the next page in it. */
+type Frame = Fields & { own: boolean; documentId?: string };
 
 const SESSION_KEY = sessionKey('signInFields');
 const HOLDER = 'passwords';
 /** By Chromium tab id, then frame; kept in session storage so a background that slept still knows. */
-const pages = new Map<number, Record<number, Fields>>();
+const pages = new Map<number, Record<number, Frame>>();
 const loaded = chrome.storage.session.get(SESSION_KEY).then((saved) => {
-  for (const [id, frames] of Object.entries((saved[SESSION_KEY] as Record<string, Record<number, Fields>> | undefined) ?? {})) {
+  for (const [id, frames] of Object.entries((saved[SESSION_KEY] as Record<string, Record<number, Frame>> | undefined) ?? {})) {
     if (!pages.has(Number(id))) pages.set(Number(id), frames);
   }
 });
@@ -42,10 +47,11 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   // Peek's toolbar offers one when there is a form. A frame in the page has an address of its own.
   if (!sender.tab) return broadcast('peek:signIn', message.framed ? undefined : sender.url, kindOf([{ ...fields, code: false }]));
   const { id } = sender.tab;
-  const { frameId } = sender;
+  const { frameId, documentId } = sender;
   if (id === undefined || frameId === undefined) return;
+  const own = ownFrame(frameId, sender.origin, sender.tab.url);
   void loaded.then(() => {
-    pages.set(id, { ...pages.get(id), [frameId]: fields });
+    pages.set(id, { ...pages.get(id), [frameId]: { ...fields, own, documentId } });
     changed();
   });
 });
@@ -64,11 +70,15 @@ export function watchSignInFields(fn: () => void) {
   onChange = fn;
 }
 
+const framesIn = (tabId: number | undefined): Frame[] => Object.values((tabId !== undefined && pages.get(tabId)) || {});
 const kindOf = (frames: Fields[]): SignInKind | undefined =>
   frames.some((f) => f.fill) ? 'fill' : frames.some((f) => f.newPassword) ? 'new' : frames.some((f) => f.code) ? 'code' : undefined;
 
-/** What a tab's page can take, any of its frames counted. */
-export const signInKind = (tabId: number | undefined) => kindOf(Object.values((tabId !== undefined && pages.get(tabId)) || {}));
+/** What the key does on a tab's page: another site's frame only counts for Chromium's own list. */
+export const signInKind = (tabId: number | undefined) =>
+  kindOf(framesIn(tabId).map((f) => (f.own ? f : { fill: f.fill, newPassword: false, code: false })));
+/** What a right-click may find, in any frame. */
+export const signInKindAnywhere = (tabId: number | undefined) => kindOf(framesIn(tabId));
 
 /** For UiState.signIn: only pages that have such fields. A Flechinha's page is no tab of Flecha's. */
 export function signInKinds(flechaIdFor: (chromeTabId: number) => string | undefined): Record<string, SignInKind> {
@@ -93,24 +103,30 @@ export async function peekPromoted(windowId: number | undefined) {
   if (form) await chrome.tabs.reload(tab.id);
 }
 
-/** The page's own frame first, then the frames in it, those known to have such a field first. */
-async function framesOf(tabId: number, want: keyof Fields, first?: number): Promise<number[]> {
+/** The frame of the right-click first, then those known to have such a field, then the page itself. */
+async function framesOf(tabId: number, want: keyof Fields, first: number | undefined, anySite: boolean): Promise<number[]> {
   await loaded;
-  const known = Object.entries(pages.get(tabId) ?? {}).filter(([, f]) => f[want]).map(([id]) => Number(id));
+  const known = Object.entries(pages.get(tabId) ?? {}).filter(([, f]) => f[want] && (anySite || f.own)).map(([id]) => Number(id));
   return [...new Set([...(first === undefined ? [] : [first]), ...known.sort((a, b) => a - b), 0])];
 }
 
 type Focused = { ok: boolean; count: number; point?: { x: number; y: number }; empty: boolean; rules?: PasswordRules };
-const ask = <T>(tabId: number, frameId: number, message: object) => chrome.tabs.sendMessage(tabId, message, { frameId }).then((r) => r as T | undefined, () => undefined);
+type Target = { frameId: number; documentId?: string };
+const ask = <T>(tabId: number, { frameId, documentId }: Target, message: object) =>
+  chrome.tabs.sendMessage(tabId, message, documentId ? { documentId } : { frameId }).then((r) => r as T | undefined, () => undefined);
 
 const WANTED: Record<SignInKind, keyof Fields> = { fill: 'fill', new: 'newPassword', code: 'code' };
 
-/** Puts the cursor in the page's field, and says in which frame. The sidebar has the keys after a click on it. */
-async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame?: number, next = false) {
+/**
+ * Puts the cursor in the page's field, and says in which frame. The sidebar has the keys after a click on it.
+ * `anySite`: other sites' frames too, which only Chromium's own list may use.
+ */
+async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame: number | undefined, { next = false, anySite = false } = {}) {
   await chrome.flechaPrivate?.focus?.('page', tab.windowId).catch(() => undefined);
-  for (const frameId of await framesOf(tab.id!, WANTED[field], frame)) {
-    const focused = await ask<Focused>(tab.id!, frameId, { flecha: 'sign-in-focus', field, next });
-    if (focused?.ok) return { ...focused, frameId };
+  for (const frameId of await framesOf(tab.id!, WANTED[field], frame, anySite)) {
+    const target: Target = { frameId, documentId: pages.get(tab.id!)?.[frameId]?.documentId };
+    const focused = await ask<Focused>(tab.id!, target, { flecha: 'sign-in-focus', field, next });
+    if (focused?.ok) return { ...focused, target };
   }
   return undefined;
 }
@@ -129,7 +145,7 @@ async function openList(tabId: number, point?: { x: number; y: number }) {
 export async function fillPassword(tabId: number | undefined, frame?: number) {
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
   if (!tab?.id) return;
-  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', frame));
+  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', frame, { anySite: true }));
   if (!at) return flashIn(tab.windowId, 'No password field here');
   if (!(await hold(tab.id, HOLDER))) return;
   try {
@@ -153,9 +169,9 @@ export async function fillPassword(tabId: number | undefined, frame?: number) {
 export async function applePasswords(tabId: number | undefined) {
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
   if (!tab?.id) return;
-  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', undefined, true));
+  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', undefined, { next: true }));
   if (at) sendToWindow(tab.windowId, 'apple-passwords');
-  else flashIn(tab.windowId, 'No password field here');
+  else flashIn(tab.windowId, signInKind(tab.id) === 'fill' ? 'This form is another site’s, inside the page' : 'No password field here');
 }
 
 /** Types in the page's fields of one kind: `textFor` gives each field's text, from the first one's answer. */
@@ -168,7 +184,7 @@ async function typeIn(tabId: number | undefined, kind: 'new' | 'code', frame: nu
   try {
     const text = textFor(at);
     for (let index = 0; index < at.count; index++) {
-      const field = index ? await ask<Focused>(tab.id, at.frameId, { flecha: 'sign-in-focus', field: kind, index }) : at;
+      const field = index ? await ask<Focused>(tab.id, at.target, { flecha: 'sign-in-focus', field: kind, index }) : at;
       // Never into whatever else has the cursor.
       if (!field?.ok) break;
       await send(tab.id, 'Input.insertText', { text: text(index) });

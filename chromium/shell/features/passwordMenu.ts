@@ -3,7 +3,7 @@
  * pages that have such fields (features/passwordFill.ts). Chromium puts an extension's items
  * (chrome.contextMenus) in that menu itself, so this needs no patch.
  */
-import { fillPassword, signInKind, suggestPassword } from './passwordFill';
+import { fillPassword, signInKindAnywhere, suggestPassword } from './passwordFill';
 
 const FILL = 'passwords:fill';
 const SUGGEST = 'passwords:suggest';
@@ -27,7 +27,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 let shown: string | undefined;
 export async function showPasswordMenu() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const kind = signInKind(tab?.id);
+  const kind = signInKindAnywhere(tab?.id);
   if (kind === shown) return;
   shown = kind;
   void chrome.contextMenus.update(FILL, { visible: kind === 'fill' }, quiet);

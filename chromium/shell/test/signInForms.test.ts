@@ -1,7 +1,7 @@
 /** Which fields sign you in and which take a new password, and which site a page is. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeFields, maySignIn, passwordSite, signInFields, type FieldInfo } from '../lib/signInForms.ts';
+import { codeFields, maySignIn, ownFrame, passwordSite, signInFields, type FieldInfo } from '../lib/signInForms.ts';
 
 const f = (type: string, words = '', autocomplete = '', form = 0): FieldInfo => ({ type, words, autocomplete, form });
 
@@ -67,4 +67,13 @@ test('the site a page belongs to', () => {
   assert.equal(passwordSite('https://www.example.com/login?next=/'), 'example.com');
   assert.equal(passwordSite('http://127.0.0.1:8431/login'), '127.0.0.1');
   for (const url of ['chrome://password-manager/passwords', 'chrome-extension://abc/newtab.html', 'about:blank', 'file:///a.html', '', undefined]) assert.equal(passwordSite(url), undefined);
+});
+
+test('a frame is the page’s own by its origin alone', () => {
+  const page = 'https://example.com/login';
+  assert.equal(ownFrame(0, undefined, page), true);
+  assert.equal(ownFrame(4, 'https://example.com', page), true);
+  for (const origin of ['https://ad.example', 'http://example.com', 'https://example.com:8443', 'https://example.com.evil.test', 'https://login.example.com', 'null', '', undefined]) assert.equal(ownFrame(4, origin, page), false);
+  // Nor when the page's own address says nothing.
+  for (const url of [undefined, '', 'about:blank']) assert.equal(ownFrame(4, 'null', url), false);
 });
