@@ -4,6 +4,7 @@
  * bar, and puts the cursor in one when asked. It never sends what is typed in them.
  */
 import { codeFields, maySignIn, signInFields, type FieldInfo, type SignInFields } from '../lib/signInForms';
+import { MAX_RULES } from '../lib/strongPassword';
 
 /** The page, and the shadow trees whose fields have had the cursor: a page has no list of those. */
 const roots = new Set<Document | ShadowRoot>([document]);
@@ -121,6 +122,6 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     point: el && middle(el),
     // Chromium fills a whole sign-in form as it loads, when it has an account for it.
     empty: window === top && inputs.some((input) => input.type === 'password') && !inputs.some((input) => input.matches(':autofill')),
-    rules: el && { minLength: el.minLength, maxLength: el.maxLength, rules: el.getAttribute('passwordrules') ?? '' },
+    rules: el && { minLength: el.minLength, maxLength: el.maxLength, rules: (el.getAttribute('passwordrules') ?? '').slice(0, MAX_RULES) },
   });
 });

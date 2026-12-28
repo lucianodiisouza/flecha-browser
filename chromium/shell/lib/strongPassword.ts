@@ -17,6 +17,9 @@ const DIGIT = '23456789';
 const SPECIAL = '-~!@#$%^&*_+=|(){}[:;<>,.?]';
 const CLASSES: Record<string, string> = { lower: LOWER, upper: UPPER, digit: DIGIT, special: SPECIAL, 'ascii-printable': LOWER + UPPER + DIGIT + SPECIAL, unicode: LOWER + UPPER + DIGIT + SPECIAL };
 const LENGTH = 20;
+/** The field's limits and rules are the page's to write: beyond these, they would keep the shell busy or fill its memory. */
+const MAX_LENGTH = 128;
+export const MAX_RULES = 500;
 
 /** A random whole number below `n`, every one as likely. */
 export type Random = (n: number) => number;
@@ -52,9 +55,9 @@ function parse(rules: string) {
 }
 
 export function strongPassword(field: PasswordRules = {}, random: Random = secure): string {
-  const { required, allowed, numbers } = parse(field.rules ?? '');
+  const { required, allowed, numbers } = parse((field.rules ?? '').slice(0, MAX_RULES));
   const positive = (n: number | undefined) => (n && n > 0 ? n : undefined);
-  const max = Math.min(positive(field.maxLength) ?? 128, positive(numbers.maxlength) ?? 128);
+  const max = Math.min(positive(field.maxLength) ?? MAX_LENGTH, positive(numbers.maxlength) ?? MAX_LENGTH, MAX_LENGTH);
   const min = Math.min(max, Math.max(positive(field.minLength) ?? 0, positive(numbers.minlength) ?? 0));
   const pick = (set: string) => set[random(set.length)];
   const shuffle = (list: string[]) => {

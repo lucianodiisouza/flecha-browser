@@ -42,3 +42,12 @@ test('passwordrules', () => {
   // Rules that say nothing about characters keep the usual shape.
   assert.match(strongPassword({ rules: 'minlength: 10; nonsense' }), /^\w{6}-\w{6}-\w{6}$/);
 });
+
+test('a page can’t ask for one too long to make', () => {
+  const huge = 2 ** 31 - 1;
+  assert.equal(strongPassword({ minLength: huge, maxLength: huge, rules: `minlength: ${huge}; maxlength: ${huge}` }).length, 128);
+  // Rules without end are read up to a point, and those before it count.
+  const started = Date.now();
+  assert.match(strongPassword({ rules: `required: digit; maxlength: 6; ${'a:['.repeat(300_000)}` }), /^\d{6}$/);
+  assert.ok(Date.now() - started < 1000);
+});
