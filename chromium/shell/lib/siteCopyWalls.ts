@@ -3,6 +3,8 @@
  * check or a protection: it recognizes one and says so.
  */
 
+import { sameSite } from './siteCopyScope';
+
 /** What a page looks like from outside, once it has loaded. */
 export interface PageSigns {
   asked: string;
@@ -63,18 +65,11 @@ export function isPlatform(address: string): boolean {
   }
 }
 
-/** The part of a host its owner registered, near enough: `cdn.site.com` → `site.com`, `a.site.co.uk` → `site.co.uk`. */
-const owner = (hostname: string) => {
-  const parts = hostname.split('.');
-  return parts.slice(parts.length > 2 && parts.at(-1)!.length === 2 && parts.at(-2)!.length <= 3 ? -3 : -2).join('.');
-};
-
 /**
- * Whether a file is asked for with the person's cookies: only the site's own, since they may be
- * what lets a picture through. Another company's server is asked without, so it isn't told who
- * is making the copy.
+ * Whether a file is asked for with the person's cookies: only the host the copy is of, since they
+ * may be what lets a picture through. Not its neighbours: `a.github.io` and `b.github.io` are two
+ * people's, and nothing here knows which endings are shared like that.
  */
 export function withCookies(file: string, page: string): boolean {
-  const [a, b] = [new URL(file).hostname, new URL(page).hostname];
-  return a === b || (/[a-z]/i.test(a) && owner(a) === owner(b));
+  return sameSite(file, page);
 }

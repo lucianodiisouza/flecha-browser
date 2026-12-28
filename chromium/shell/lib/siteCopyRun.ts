@@ -41,7 +41,7 @@ export interface CopyTools {
   open(address: string, signal: AbortSignal): Promise<PageRead>;
   loaded(address: string): Promise<LoadedFile | undefined>;
   /** Never anything but the browser's own fetch: see fetchFile in siteCopy.ts. */
-  fetch(address: string, init: { credentials: 'include' | 'omit'; signal: AbortSignal }): Promise<Response>;
+  fetch(address: string, init: { credentials: 'include' | 'omit'; redirect: 'follow' | 'manual'; signal: AbortSignal }): Promise<Response>;
   changed(progress: CopyProgress): void;
 }
 
@@ -365,11 +365,9 @@ class Run {
     const { host } = new URL(address);
     for (;;) {
       await this.rest(host);
-      const answer = await this.tools
-        .fetch(address, { credentials: withCookies(address, this.options.url) ? 'include' : 'omit', signal: this.signal })
-        .catch((err) => {
-          throw this.signal.aborted ? err : new Unreachable();
-        });
+      const answer = await this.ask(address).catch((err) => {
+        throw this.signal.aborted ? err : new Unreachable();
+      });
       if (answer.status !== 429 && answer.status !== 503) {
         this.waits.delete(host);
         return answer;
@@ -393,6 +391,21 @@ class Run {
   }
 
   private async rest(host: string) {
+  /**
+   * With cookies where they are due, but never through a redirect: the site chooses where that
+   * leads, and could have another one act on the person's session there. It is asked again without.
+   */
+  private async ask(address: string): Promise<Response> {
+    const { signal } = this;
+    if (withCookies(address, this.options.url)) {
+      const answer = await this.tools.fetch(address, { credentials: 'include', redirect: 'manual', signal });
+      // The browser hides where a redirect leads, status and all.
+      if (answer.type !== 'opaqueredirect' && !(answer.status >= 300 && answer.status < 400)) return answer;
+      await answer.body?.cancel().catch(() => undefined);
+    }
+    return this.tools.fetch(address, { credentials: 'omit', redirect: 'follow', signal });
+  }
+
     for (let left = 0; (left = (this.resume.get(host) ?? 0) - Date.now()) > 0; ) await this.sleep(left);
     this.signal.throwIfAborted();
   }

@@ -251,8 +251,8 @@ describe('walls and platforms', () => {
     assert.equal(m.retryAfter('soon'), undefined);
     assert.ok(m.isPlatform('https://www.youtube.com/embed/x') && m.isPlatform('https://r4---sn.googlevideo.com/v'));
     assert.ok(!m.isPlatform('https://notyoutube.com/'));
-    assert.ok(m.withCookies('https://cdn.site.org/a.png', PAGE) && !m.withCookies('https://site.net/a.png', PAGE));
-    assert.ok(!m.withCookies('https://b.co.uk/a.png', 'https://a.co.uk/'));
+    assert.ok(m.withCookies('https://www.site.org/a.png', PAGE) && !m.withCookies('https://site.net/a.png', PAGE));
+    assert.ok(!m.withCookies('https://b.co.uk/a.png', 'https://a.co.uk/') && !m.withCookies('https://b.github.io/a.png', 'https://a.github.io/'));
   });
 });
 
@@ -381,16 +381,18 @@ describe('a whole copy', () => {
       const answer = await fetch(address);
       const signs = { asked: address, landed: answer.url, status: answer.status, headers: Object.fromEntries(answer.headers), title: '', text: 900, password: false, captcha: false };
       return { kind: 'page' as const, signs, page: { url: answer.url, base: answer.url, title: '', html: await answer.text(), frames: {}, streams: [] } };
+  const asked: string[][] = [];
     };
     const result = await m.runCopy(
-      { url: `${origin}/`, scope: 'site', maxPages: 12, big: true, maxFileMB: 100, ...options },
-      { host, open, loaded: async () => undefined, fetch: (a, init) => fetch(a, init), changed },
+      { url: `${origin}/`, scope: 'site', maxPages: 12, big: true, maxFileMB: 100, maxTotalMB: 1024, ...options },
+      { host, open, loaded: async () => undefined, fetch: (a, init) => (asked.push([new URL(a).pathname, init.credentials, init.redirect]), fetch(a, init)), changed },
       signal,
     );
     return { result, read: (name: string) => fs.readFileSync(path.join(result.path, name), 'utf8') };
   }
 
   test('pages, files and links between them; nothing that signs out, is private or has no end', { timeout: 60_000 }, async () => {
+    '/moved': ['text/html', '<img src=/moved.png>'],
     const { result, read } = await copy({}, 'whole');
     assert.equal(result.stopped, undefined);
     assert.equal(result.pages, 12);
@@ -405,6 +407,7 @@ describe('a whole copy', () => {
     assert.match(read('pages/one.html'), /href="\.\.\/index\.html".*href="two\.html"/s);
     assert.match(read('pages/two.html'), /href="busy\.html"/);
     assert.match(read('files/styles/a.css'), /@import "b\.css";body\{background:url\(\.\.\/images\/p\.png\)\}/);
+      if (req.url === '/moved.png') return res.writeHead(302, { location: '/p.png' }).end();
     assert.equal(fs.statSync(path.join(result.path, 'files/media/film.mp4')).size, 1_300_000);
     const about = read('about.txt');
     assert.match(about, /The copy is finished\.\n12 pages/);
