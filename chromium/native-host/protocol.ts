@@ -27,6 +27,12 @@ export interface HostMethods {
   openPrivacySettings(): void;
   /** Quits this Flecha and opens it again. Answers only when that failed: 'held' if a page or a download kept it open. macOS only. */
   restartFlecha(): 'held';
+  /** A downloaded .torrent file, in base64. */
+  readTorrentFile(file: string): string;
+  /** Hands a magnet link or a .torrent file to the app macOS opens them with. */
+  openTorrent(magnetOrFile: string): void;
+  /** Whether a torrent app is running, to say why nothing answers at its address. */
+  isAppOpen(app: string): boolean;
 }
 
 export type ToShell =

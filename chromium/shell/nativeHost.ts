@@ -629,6 +629,12 @@ export function registerNativeHost(ctx: NativeHostContext) {
     openInSafari: (url: string) => call('openInSafari', url),
     /** Quits Flecha and opens it again; answers only if it is still here. */
     restartFlecha: () => call('restartFlecha'),
+    /** What torrents.ts needs of this computer. */
+    torrents: {
+      read: (path: string) => call('readTorrentFile', path),
+      open: (magnetOrFile: string) => call('openTorrent', magnetOrFile),
+      isOpen: (app: string) => call('isAppOpen', app),
+    },
     /** For UiState.agent: what a coding agent is doing, for the sidebar. */
     agentActivity(): UiState['agent'] {
       return (
