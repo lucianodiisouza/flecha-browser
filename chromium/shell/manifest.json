@@ -7,7 +7,7 @@
   "minimum_chrome_version": "158",
   "incognito": "split",
   "permissions": ["tabs", "cookies", "management", "storage", "unlimitedStorage", "sidePanel", "history", "topSites", "favicon", "clipboardWrite", "flechaPrivate", "nativeMessaging", "debugger", "downloads", "downloads.open", "downloads.ui", "browsingData", "contentSettings", "privacy", "alarms", "scripting", "userScripts", "webNavigation", "declarativeNetRequest"],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": ["<all_urls>", "chrome://downloads/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidebar.html" },
   "chrome_url_overrides": { "newtab": "newtab.html" },

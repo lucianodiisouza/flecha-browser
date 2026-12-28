@@ -4,7 +4,8 @@
  * Kept in this profile only, each session under a key of its own, so a step doesn't write them all.
  */
 import type { Store } from '../shared/store';
-import { fail, type AgentPeer, type AgentResult, type AgentToolName } from '../shared/agentTools';
+import { fail } from '../shared/agentResult';
+import type { AgentPeer, AgentResult, AgentToolName } from '../shared/agentTools';
 import type { AgentFolder, AgentSession, AgentSessionView, Space } from '../shared/types';
 import { broadcast, handle } from './hub';
 import { addStep, agentFolders, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';

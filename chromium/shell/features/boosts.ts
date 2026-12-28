@@ -13,6 +13,7 @@
  *    and run even on pages whose CSP forbids eval; without it they are evaluated on each
  *    load, through the DevTools protocol where the page's CSP forbids eval.
  */
+import type { CompiledBoost } from '../../shared/compileBoost';
 import { boostHostFor, boostMatches, boostName, parseBoostName, type BoostKind } from '../lib/boostFiles';
 import { displayKeys } from '../lib/shortcuts';
 import { hold, release, send } from './debuggee';
@@ -28,12 +29,6 @@ export interface BoostFile {
   kind: BoostKind;
   code: string;
   /** For scripts: why the last save didn't compile, if it didn't. */
-  error?: string;
-}
-
-/** A script boost as it runs: the compiled code, or why it didn't compile. */
-export interface CompiledBoost {
-  code?: string;
   error?: string;
 }
 

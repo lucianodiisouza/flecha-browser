@@ -188,8 +188,8 @@ export function popupMenu<T>(items: MenuEntry<T>[]): Promise<Picked<T> | undefin
   });
 }
 
-/** Asks with buttons, like Electron's message box; resolves with the index of the button chosen. */
-export function askDialog(options: AskOptions): Promise<number> {
+/** Asks with buttons, like Electron's message box; resolves with the index of the button chosen. `signal` cancels it. */
+export function askDialog(options: AskOptions, signal?: AbortSignal): Promise<number> {
   window.dispatchEvent(new CustomEvent('shell-menu-open'));
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
@@ -209,13 +209,21 @@ export function askDialog(options: AskOptions): Promise<number> {
       });
       buttons.append(button);
     });
+    signal?.addEventListener('abort', () => dialog.close());
     // Esc cancels.
     dialog.addEventListener('close', () => {
       dialog.remove();
       window.dispatchEvent(new CustomEvent('shell-menu-close'));
       resolve(answer);
     });
-    dialog.append(message, detail, buttons);
+    dialog.append(message, detail);
+    if (options.code !== undefined) {
+      const code = Object.assign(document.createElement('pre'), { className: 'shell-dialog-code', textContent: options.code, tabIndex: 0 });
+      code.setAttribute('aria-label', 'Code');
+      dialog.classList.add('with-code');
+      dialog.append(code);
+    }
+    dialog.append(buttons);
     document.body.append(dialog);
     dialog.showModal();
     (buttons.children[options.defaultId] as HTMLButtonElement | undefined)?.focus();

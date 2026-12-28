@@ -5,6 +5,7 @@
  * - Importing from other browsers (browserImport.ts), or from a bookmarks file one exported:
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
+ * - The daily backup of the Spaces (spacesBackup.ts), in a folder of the user's.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -16,7 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
+import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
+import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
@@ -87,6 +90,10 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
     }),
+  writeBackup: (folder: string, json: string) => saveBackup(String(folder), String(json)),
+  chooseBackupFolder: () => chooseBackupFolder(),
+  defaultBackupFolder: () => defaultBackupFolder(),
+  openPrivacySettings: () => openPrivacySettings(),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {
@@ -140,7 +147,11 @@ function register(mcp: McpServer, peer: AgentPeer) {
     (mcp.registerTool as (name: string, spec: object, cb: (args: Record<string, unknown>) => Promise<AgentResult>) => void)(
       name,
       spec,
-      (args) => run('inputSchema' in spec ? args : {}),
+      (args) => {
+        if (name !== 'save_boost' || !/\.ts\s*$/i.test(String(args.name))) return run('inputSchema' in spec ? args : {});
+        const build = compileBoost(String(args.name).trim().toLowerCase(), String(args.code));
+        return build.error ? Promise.resolve(fail(build.error)) : run({ ...args, build });
+      },
     );
   }
 }
