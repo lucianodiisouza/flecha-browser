@@ -38,7 +38,8 @@ export function setupAgentsPane(icon: (name: IconName) => SVGSVGElement, newToke
         if (tab.url) mark.src = chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(tab.url)}&size=32`);
         row.append(mark, el('span', 'grow', tab.title || tab.url || 'New tab'), el('small', '', !open.has(tab.id) ? 'Closed' : tab.opened ? 'Opened by it' : 'Your tab'));
         row.addEventListener('click', () => void (open.has(tab.id) ? api.showTab(tab.id) : api.reopenAgentTab(tab.url)));
-        row.disabled = !open.has(tab.id) && !/^https?:/.test(tab.url);
+        // A closed one whose address was cut short wouldn't open the same page.
+        row.disabled = !open.has(tab.id) && (!/^https?:/.test(tab.url) || tab.url.endsWith('…'));
         return row;
       });
   }

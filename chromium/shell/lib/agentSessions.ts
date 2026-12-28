@@ -21,16 +21,33 @@ const cut = (text: unknown, max: number) => {
 };
 
 /**
- * The part of a tool's arguments worth keeping. What an agent types is left out, since it may be
- * a password: only where it went and how long it was.
+ * An address as the history keeps it: without what may let someone in, such as a query, a hash or
+ * a name and password. "?…" is where something was left out.
+ */
+export function keptUrl(address: string): string {
+  let kept: string;
+  try {
+    const { protocol, host, pathname, search, hash } = new URL(address);
+    if (/^(data|blob|javascript):$/.test(protocol)) return `${protocol}…`;
+    kept = `${protocol}${host || protocol === 'file:' ? `//${host}` : ''}${pathname}${search || hash ? '?…' : ''}`;
+  } catch {
+    // As an agent may write one: "example.com/page?x=1".
+    kept = address.replace(/[?#].*$/s, '?…');
+  }
+  return cut(kept, 300);
+}
+
+/**
+ * The part of a tool's arguments worth keeping. What an agent types or runs is left out, since a
+ * password may be in it: only where it went and how long it was.
  */
 export function stepDetail(tool: AgentToolName, args: Record<string, unknown>): string | undefined {
   const at = args.selector ? cut(args.selector, 120) : '';
   switch (tool) {
     case 'open_tab':
-      return cut(args.url, 300);
+      return keptUrl(String(args.url ?? ''));
     case 'navigate':
-      return args.url ? cut(args.url, 300) : cut(args.action, 20) || undefined;
+      return args.url ? keptUrl(String(args.url)) : cut(args.action, 20) || undefined;
     case 'read_page':
       return args.format && args.format !== 'text' ? cut(args.format, 20) : undefined;
     case 'click':
@@ -39,9 +56,13 @@ export function stepDetail(tool: AgentToolName, args: Record<string, unknown>): 
     case 'type':
       return `${String(args.text ?? '').length}${at && ` ${at}`}`;
     case 'press_key':
-      return cut(args.key, 30);
+      // One character may be part of a password typed key by key.
+      return /^([A-Z][a-z]+)+$|^F\d+$/.test(String(args.key)) ? cut(args.key, 30) : undefined;
     case 'evaluate':
-      return cut(args.expression, 200);
+      return String(String(args.expression ?? '').length);
+    case 'save_boost':
+    case 'delete_boost':
+      return cut(args.name, 100);
     case 'install_extension':
       return cut(args.extension, 200);
     default:
@@ -75,9 +96,13 @@ export function stepText({ tool, detail }: Pick<AgentStep, 'tool' | 'detail'>): 
       return `Typed ${length} character${length === '1' ? '' : 's'}${at ? ` in ${at}` : ''}`;
     }
     case 'press_key':
-      return `Pressed ${detail}`;
+      return detail ? `Pressed ${detail}` : 'Typed 1 character';
     case 'evaluate':
-      return `Ran JavaScript: ${detail}`;
+      return `Ran JavaScript (${detail} characters)`;
+    case 'save_boost':
+      return `Asked to save the Boost ${detail}`;
+    case 'delete_boost':
+      return `Asked to delete the Boost ${detail}`;
     case 'wait_for':
       return detail ? `Waited for ${detail}` : 'Waited for the page';
     case 'list_extensions':
@@ -126,6 +151,14 @@ export function addStep(session: AgentSession, step: AgentStep, opened = false) 
   if (known) Object.assign(known, { url: step.url || known.url, title: step.title || known.title, at: step.at });
   else session.tabs.push({ id: step.tabId, url: step.url ?? '', title: step.title ?? '', opened, at: step.at });
   if (session.tabs.length > MAX_TABS) session.tabs.splice(0, session.tabs.length - MAX_TABS);
+}
+
+/** Takes out of a session what it did since then, but not the tabs in `open`. True if anything went. */
+export function dropSince(session: AgentSession, since: number, open: (tabId: string) => boolean): boolean {
+  const before = session.steps.length + session.tabs.length;
+  session.steps = session.steps.filter((s) => s.at < since);
+  session.tabs = session.tabs.filter((t) => t.at < since || open(t.id));
+  return session.steps.length + session.tabs.length < before;
 }
 
 /** The ids of the sessions to forget: all but the latest ones. */

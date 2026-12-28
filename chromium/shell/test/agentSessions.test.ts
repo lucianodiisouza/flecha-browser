@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AgentPeer } from '../../shared/agentTools.ts';
 import type { AgentSession } from '../../shared/types';
-import { FOLDER_LASTS, MAX_SESSIONS, MAX_STEPS, MAX_TABS, addStep, agentFolders, meet, sessionPlace, sessionTitle, stepDetail, stepText, tooMany } from '../lib/agentSessions.ts';
+import { FOLDER_LASTS, MAX_SESSIONS, MAX_STEPS, MAX_TABS, addStep, agentFolders, dropSince, keptUrl, meet, sessionPlace, sessionTitle, stepDetail, stepText, tooMany } from '../lib/agentSessions.ts';
 
 const peer = (id: string, more: Partial<AgentPeer> = {}): AgentPeer => ({ id, lock: id, app: 'Claude Code', ...more });
 const said = (tool: Parameters<typeof stepDetail>[0], args: Record<string, unknown> = {}) => stepText({ tool, detail: stepDetail(tool, args) });
@@ -18,7 +18,6 @@ test('steps in words, without what was typed', () => {
   assert.equal(said('read_page'), 'Read the page');
   assert.equal(said('click', { selector: 'button\n  .buy' }), 'Clicked button .buy');
   assert.equal(said('wait_for'), 'Waited for the page');
-  assert.ok(stepDetail('evaluate', { expression: 'x'.repeat(5000) })!.length <= 200);
 });
 
 test('who a session is', () => {
@@ -67,4 +66,27 @@ test('a session’s folder: the tabs it opened, then yours it used', () => {
   // Quiet for a while: only the one with tabs of its own keeps a folder, unless it is at work.
   assert.deepEqual(folders(10 + FOLDER_LASTS).map((f) => f.id), ['a']);
   assert.deepEqual(folders(10 + FOLDER_LASTS, 'b').map((f) => f.id), ['a', 'b']);
+});
+
+test('the history keeps no secret of an address, a key or a script', () => {
+  assert.equal(keptUrl('https://me:pw@a.test/reset?token=abc#x'), 'https://a.test/reset?…');
+  assert.equal(keptUrl('https://a.test/page'), 'https://a.test/page');
+  assert.equal(keptUrl('a.test/in?code=1'), 'a.test/in?…');
+  assert.equal(keptUrl('data:text/html,secret'), 'data:…');
+  assert.equal(keptUrl('about:blank'), 'about:blank');
+  assert.equal(keptUrl('file:///Users/me/x.html'), 'file:///Users/me/x.html');
+  assert.equal(said('navigate', { url: 'https://a.test/in?code=1' }), 'Went to https://a.test/in?…');
+  assert.equal(said('evaluate', { expression: 'login("hunter2")' }), 'Ran JavaScript (16 characters)');
+  assert.equal(said('press_key', { key: 'Enter' }), 'Pressed Enter');
+  for (const key of ['h', 'H', '2', ' ', 'é']) assert.equal(said('press_key', { key }), 'Typed 1 character');
+});
+
+test('clearing the last hour leaves what came before, and open tabs', () => {
+  const s = meet(new Map(), peer('a'), 0);
+  addStep(s, { at: 1, tool: 'click', tabId: 'old' });
+  addStep(s, { at: 9, tool: 'click', tabId: 'closed' });
+  addStep(s, { at: 9, tool: 'click', tabId: 'open' });
+  assert.equal(dropSince(s, 5, (id) => id === 'open'), true);
+  assert.deepEqual([s.steps.length, s.tabs.map((t) => t.id)], [1, ['old', 'open']]);
+  assert.equal(dropSince(s, 5, () => true), false);
 });
