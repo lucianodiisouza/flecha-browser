@@ -732,6 +732,8 @@ export interface FlechaApi {
   tidyTabs(): void;
   /** Puts the active Space's tabs back where they were before Tidy Tabs. */
   undoTidyTabs(): void;
+  /** The writing window on the text field the cursor is in, with a model on this computer. */
+  openWriting(task: 'fix' | 'shorten' | 'friendly' | 'formal' | 'translate'): void;
   openBoostsFolder(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */

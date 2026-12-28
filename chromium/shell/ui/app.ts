@@ -1389,6 +1389,11 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Compare Tabs', keywords: 'ai local model ollama compare selected split comparer comparaison onglets table', icon: 'sparkle', run: () => api.compareTabs() },
   { label: 'Tidy Tabs with AI', keywords: 'ai local model ollama tidy group organize sort folders today ranger trier grouper onglets dossiers', icon: 'sparkle', run: () => api.tidyTabs() },
   { label: 'Undo Tidy Tabs', keywords: 'ai tidy undo revert restore back folders today annuler défaire ranger onglets dossiers', icon: 'sparkle', when: () => !!state?.canUndoTidy, run: () => api.undoTidyTabs() },
+  { label: 'Fix Spelling and Grammar', keywords: 'ai local model ollama write correct proofread corriger correction orthographe grammaire fautes text field', icon: 'pencil', run: () => api.openWriting('fix') },
+  { label: 'Shorten', keywords: 'ai local model ollama write shorter raccourcir court text field', icon: 'pencil', run: () => api.openWriting('shorten') },
+  { label: 'Make It Friendlier', keywords: 'ai local model ollama write tone warm friendly ton amical chaleureux text field', icon: 'pencil', run: () => api.openWriting('friendly') },
+  { label: 'Make It More Formal', keywords: 'ai local model ollama write tone polite formal ton formel poli text field', icon: 'pencil', run: () => api.openWriting('formal') },
+  { label: 'Translate What I Wrote', keywords: 'ai local model ollama write translation traduire traduction text field', icon: 'pencil', run: () => api.openWriting('translate') },
   { label: 'Open Boosts', keywords: 'boosts folder scripts css', icon: 'zap', run: () => api.openBoostsFolder() },
   { label: 'Reveal Tab in Sidebar', keywords: 'reveal find show tab sidebar where', icon: 'sidebar', run: () => api.revealTab() },
   {
