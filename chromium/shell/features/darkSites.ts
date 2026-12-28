@@ -126,28 +126,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     void answerInTurn(page, message.wanted).then(reply, () => reply(false));
     return true;
   }
-  // A picture the page shows but its script can't read, being another site's: only looked at, to tell a drawing from a photo.
-  if (message?.flecha === 'dark-picture' && /^https?:/.test(message.src)) {
-    void readPicture(message.src).then(reply, () => reply(undefined));
-    return true;
-  }
 });
-
-const LARGEST_PICTURE = 1_000_000;
-
-async function readPicture(src: string): Promise<string | undefined> {
-  const response = await fetch(src, { credentials: 'omit', cache: 'force-cache' });
-  const type = response.headers.get('content-type')?.split(';')[0] ?? '';
-  if (!response.ok || !/^image\/[\w.+-]+$/.test(type) || Number(response.headers.get('content-length')) > LARGEST_PICTURE) return undefined;
-  const file = await response.blob();
-  if (file.size > LARGEST_PICTURE) return undefined;
-  const reader = new FileReader();
-  return new Promise((done, failed) => {
-    reader.onload = () => done(String(reader.result));
-    reader.onerror = failed;
-    reader.readAsDataURL(new Blob([file], { type }));
-  });
-}
 
 // ---- open pages --------------------------------------------------------------------
 

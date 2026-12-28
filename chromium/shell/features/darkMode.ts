@@ -230,13 +230,14 @@ function pixelOf(color: string) {
   return pixel;
 }
 
-/** A picture of another site's, read again: from the page's own cache where that site allows it, else by the background. */
+/**
+ * A picture of another site's, read again where that site allows it. Fails for the rest, which
+ * stay as they are: the background could read them, but a page picks the address (a router's,
+ * say) and sees the marks made here, so it would learn what it isn't allowed to.
+ */
 async function fetchPicture(src: string) {
-  const address = await fetch(src, { cache: 'force-cache', credentials: 'omit' }).then(
-    async (response) => URL.createObjectURL(await response.blob()),
-    // The background's own request, so only for the kinds a logo or a diagram comes in.
-    async () => (/\b(svg|png|gif)\b/i.test(src) && ((await chrome.runtime.sendMessage({ flecha: 'dark-picture', src })) as string | undefined)) || '',
-  );
+  const response = await fetch(src, { cache: 'force-cache', credentials: 'omit' });
+  const address = URL.createObjectURL(await response.blob());
   const picture = new Image(PICTURE_SIZE, PICTURE_SIZE);
   picture.src = address;
   await picture.decode().finally(() => URL.revokeObjectURL(address));
