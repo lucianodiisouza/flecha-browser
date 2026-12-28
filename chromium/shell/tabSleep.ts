@@ -88,6 +88,24 @@ async function capturing(chromeId: number, may: boolean): Promise<boolean | unde
   }
 }
 
+/**
+ * Whether the page would ask before it is left, as editors do with work that isn't saved.
+ * Undefined if it can't be told. Discarding a page doesn't ask, and only the DevTools protocol
+ * knows who listens.
+ */
+async function asksToLeave(chromeId: number): Promise<boolean | undefined> {
+  const holder = `sleep-${++asks}`;
+  if (!(await hold(chromeId, holder))) return undefined;
+  try {
+    const page = await send<{ result: { objectId?: string } }>(chromeId, 'Runtime.evaluate', { expression: 'window' });
+    if (!page?.result.objectId) return undefined;
+    const found = await send<{ listeners: Array<{ type: string }> }>(chromeId, 'DOMDebugger.getEventListeners', { objectId: page.result.objectId });
+    return found?.listeners.some((l) => l.type === 'beforeunload');
+  } finally {
+    await release(chromeId, holder);
+  }
+}
+
 export async function pageUse(chromeId: number, url: string): Promise<(PageUse & { scroll?: TabInfo['scroll'] }) | undefined> {
   const target = { tabId: chromeId };
   const asked = await answer(chrome.scripting.executeScript({ target: { ...target, allFrames: true }, func: useInPage, injectImmediately: true }));
@@ -99,7 +117,9 @@ export async function pageUse(chromeId: number, url: string): Promise<(PageUse &
   const pushed = async () => (await answer(chrome.scripting.executeScript({ target, func: pushInPage, injectImmediately: true })))?.[0]?.result;
   // No need to ask of a page that stays awake anyway.
   const may = camera || microphone;
-  const captures = frames.some((f) => f.playing || f.pictureInPicture || f.unsent) ? false : await answer(capturing(chromeId, may));
+  const busy = frames.some((f) => f.playing || f.pictureInPicture || f.unsent);
+  const captures = busy ? false : await answer(capturing(chromeId, may));
+  const asksFirst = busy || captures ? false : await answer(asksToLeave(chromeId));
   const scroll = frames.find((f) => f.main)?.scroll;
   return {
     playing: frames.some((f) => f.playing),
@@ -107,6 +127,7 @@ export async function pageUse(chromeId: number, url: string): Promise<(PageUse &
     unsent: frames.some((f) => f.unsent),
     // Where it can't be told, a site that may is taken to be.
     capturing: captures || (may && (captures === undefined || frames.some((f) => f.lends))),
+    asksToLeave: asksFirst !== false,
     notifies: notifications && !(await pushed()),
     scroll: scroll && (scroll.x || scroll.y) ? scroll : undefined,
   };

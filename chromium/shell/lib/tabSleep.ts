@@ -17,6 +17,8 @@ export interface TabUse {
   audible: boolean;
   /** DevTools, a coding agent or another of Flecha's features is attached to it. */
   held: boolean;
+  /** Chromium or an extension was told never to discard it. */
+  kept: boolean;
   /** A page you're developing, on a local address. */
   local: boolean;
   /** When it was last on screen, making sound or used by a coding agent. */
@@ -32,6 +34,8 @@ export interface PageUse {
   unsent: boolean;
   /** It has the camera, the microphone or the screen, or is in a call, right now. */
   capturing: boolean;
+  /** It asks before it is left (beforeunload), or may: it can't be told. */
+  asksToLeave: boolean;
   /** It may send you notifications, and sends them itself: they would stop with it. */
   notifies: boolean;
 }
@@ -46,7 +50,7 @@ export interface SleepRules {
   asked?: boolean;
 }
 
-export type AwakeReason = 'shown' | 'playing' | 'held' | 'unsent' | 'local' | 'site' | 'recent' | 'off' | 'page' | 'capturing' | 'notifies';
+export type AwakeReason = 'shown' | 'playing' | 'held' | 'unsent' | 'local' | 'site' | 'recent' | 'off' | 'page' | 'capturing' | 'kept' | 'asksToLeave' | 'notifies';
 
 /** A site as "Never Put This Site to Sleep" keeps it; undefined for what isn't a website. */
 export function siteOf(url: string): string | undefined {
@@ -69,6 +73,7 @@ export function tabAwake(tab: TabUse, rules: SleepRules): AwakeReason | undefine
   if (rules.asked) return undefined;
   if (!rules.after) return 'off';
   if (rules.now - tab.lastUsed < rules.after * 3_600_000) return 'recent';
+  if (tab.kept) return 'kept';
   if (tab.local) return 'local';
   if (rules.neverSites.includes(site)) return 'site';
   return undefined;
@@ -80,6 +85,8 @@ export function pageAwake(page: PageUse | undefined, rules: Pick<SleepRules, 'as
   if (page.playing || page.pictureInPicture) return 'playing';
   if (page.unsent) return 'unsent';
   if (page.capturing) return 'capturing';
-  if (!rules.asked && page.notifies) return 'notifies';
+  if (rules.asked) return undefined;
+  if (page.asksToLeave) return 'asksToLeave';
+  if (page.notifies) return 'notifies';
   return undefined;
 }

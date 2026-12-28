@@ -993,6 +993,7 @@ async function start() {
           shown: open.active || onScreen.has(id) || store.state.spaces.some((s) => s.split?.includes(id)),
           audible: !!open.audible,
           held: held.has(chromeId),
+          kept: open.autoDiscardable === false,
           local: isDevUrl(tab.url),
           lastUsed: Math.max(tab.lastActive, used.get(id) ?? 0),
         },

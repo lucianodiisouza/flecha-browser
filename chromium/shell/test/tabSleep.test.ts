@@ -7,8 +7,8 @@ import { SLEEP_AFTER_HOURS, pageAwake, siteOf, tabAwake, type PageUse, type Slee
 const HOUR = 3_600_000;
 const now = 1_800_000_000_000;
 const rules: SleepRules = { now, after: 3, neverSites: ['figma.com'] };
-const idle: TabUse = { url: 'https://news.test.example/', shown: false, audible: false, held: false, local: false, lastUsed: now - 4 * HOUR };
-const quiet: PageUse = { playing: false, pictureInPicture: false, unsent: false, capturing: false, notifies: false };
+const idle: TabUse = { url: 'https://news.test.example/', shown: false, audible: false, held: false, kept: false, local: false, lastUsed: now - 4 * HOUR };
+const quiet: PageUse = { playing: false, pictureInPicture: false, unsent: false, capturing: false, asksToLeave: false, notifies: false };
 const tab = (use: Partial<TabUse>, with_: Partial<SleepRules> = {}) => tabAwake({ ...idle, ...use }, { ...rules, ...with_ });
 const page = (use: Partial<PageUse>, asked = false) => pageAwake({ ...quiet, ...use }, { asked });
 
@@ -62,6 +62,13 @@ test('a page that plays, floats, captures or holds text you typed stays awake, e
 test('a page whose notifications would stop with it sleeps only when asked', () => {
   assert.equal(page({ notifies: true }), 'notifies');
   assert.equal(page({ notifies: true }, true), undefined);
+});
+
+test('a tab not to be discarded, and a page that asks before it is left, sleep only when asked', () => {
+  assert.equal(tab({ kept: true }), 'kept');
+  assert.equal(tab({ kept: true }, { asked: true }), undefined);
+  assert.equal(page({ asksToLeave: true }), 'asksToLeave');
+  assert.equal(page({ asksToLeave: true }, true), undefined);
 });
 
 test('a site is its host, without www', () => {
