@@ -16,6 +16,8 @@ export interface CopyOptions {
   /** Videos, sounds and files over 10 MB, each up to `maxFileMB`. */
   big: boolean;
   maxFileMB: number;
+  /** For all of it together: a page can name any number of files. */
+  maxTotalMB: number;
 }
 
 /** What came of opening an address in the copy's tab. */
@@ -100,6 +102,8 @@ class Run {
   private readonly resume = new Map<string, number>();
   private readonly waits = new Map<string, number>();
   private readonly totals: CopyProgress = { pages: 0, files: 0, bytes: 0, expected: 1 };
+  /** The size of the pages themselves, which the totals leave out. */
+  private written = 0;
   private frontier!: Frontier;
   private id = '';
   /** Ends what is still under way once the copy stops for a reason of its own. */
@@ -180,6 +184,8 @@ class Run {
     this.frontier.saw(page.url);
 
     if (isPlatform(page.url)) this.leave(page.url, 'platform');
+    this.written += weight(page);
+    this.count(0, 0);
     const { key, refs, links, outside } = await host.copyPage(this.id, { page, addresses: [address, page.url] });
     const documents: CopyRef[] = this.frontier.add(links as CopyLink[], depth).map((url) => ({ url, kind: 'document' }));
     for (const url of outside) this.leave(url, isPlatform(url) ? 'platform' : 'failed');
@@ -295,10 +301,10 @@ class Run {
         }
         done = size <= most;
       } catch (err) {
-        throw this.signal.aborted ? err : new Unreachable();
+        throw this.signal.aborted || err instanceof Stop ? err : new Unreachable();
       } finally {
         if (!done) {
-          this.count(0, -Math.min(size, most));
+          this.uncount(Math.min(size, most));
           await host.copyFileEnd(this.id, file, false).catch(() => undefined);
         }
       }
@@ -352,6 +358,14 @@ class Run {
     this.totals.files += files;
     this.totals.bytes += Math.round(bytes);
     this.changed();
+    const { maxTotalMB } = this.options;
+    if (this.totals.bytes + this.written > maxTotalMB * 1024 * 1024) throw new Stop(`it reached ${maxTotalMB / 1024} GB, the most a copy may take`);
+  }
+
+  /** Takes back what a file that isn't kept had added. */
+  private uncount(bytes: number) {
+    this.totals.bytes -= bytes;
+    this.changed();
   }
 
   private changed() {
@@ -377,20 +391,6 @@ class Run {
     }
   }
 
-  /** The server asked for time: nothing more goes to it until then. */
-  private slowDown(host: string, asked: number | undefined) {
-    const times = (this.waits.get(host) ?? 0) + 1;
-    this.waits.set(host, times);
-    const wait = asked ?? 5000 * 2 ** times;
-    if (times > MOST_WAITS || wait > LONGEST_WAIT) {
-      // The site itself: enough for today. Another server: do without its files.
-      if (sameSite(`https://${host}/`, this.options.url)) throw new Stop('the site asked to slow down');
-      throw new Unreachable();
-    }
-    this.resume.set(host, Math.max(this.resume.get(host) ?? 0, Date.now() + wait));
-  }
-
-  private async rest(host: string) {
   /**
    * With cookies where they are due, but never through a redirect: the site chooses where that
    * leads, and could have another one act on the person's session there. It is asked again without.
@@ -406,6 +406,20 @@ class Run {
     return this.tools.fetch(address, { credentials: 'omit', redirect: 'follow', signal });
   }
 
+  /** The server asked for time: nothing more goes to it until then. */
+  private slowDown(host: string, asked: number | undefined) {
+    const times = (this.waits.get(host) ?? 0) + 1;
+    this.waits.set(host, times);
+    const wait = asked ?? 5000 * 2 ** times;
+    if (times > MOST_WAITS || wait > LONGEST_WAIT) {
+      // The site itself: enough for today. Another server: do without its files.
+      if (sameSite(`https://${host}/`, this.options.url)) throw new Stop('the site asked to slow down');
+      throw new Unreachable();
+    }
+    this.resume.set(host, Math.max(this.resume.get(host) ?? 0, Date.now() + wait));
+  }
+
+  private async rest(host: string) {
     for (let left = 0; (left = (this.resume.get(host) ?? 0) - Date.now()) > 0; ) await this.sleep(left);
     this.signal.throwIfAborted();
   }
@@ -425,6 +439,8 @@ class Run {
     });
   }
 }
+
+const weight = (page: CapturedPage): number => Object.values(page.frames).reduce((sum, frame) => sum + weight(frame), page.html.length);
 
 /** One file didn't come: the copy goes on without it. */
 class Unreachable extends Error {}

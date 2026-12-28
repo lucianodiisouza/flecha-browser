@@ -167,6 +167,8 @@ export function registerSiteCopy(ctx: SiteCopyContext) {
         scope: (['links', 'section', 'site'] as const).find((s) => s === asked.scope) ?? 'page',
         maxPages: asked.scope === 'page' ? 1 : Math.min(PAGES.most, Math.max(PAGES.least, Math.round(Number(asked.maxPages) || 100))),
         big: asked.big !== false,
+        // One page is saved without a question first, so it may take less.
+        maxTotalMB: (asked.scope === 'page' ? 2 : 10) * 1024,
         maxFileMB: Math.min(10_000, Math.max(10, Number(asked.maxFileMB) || 500)),
       };
       void save(options, page, windowId);
