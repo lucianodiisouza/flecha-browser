@@ -203,6 +203,21 @@ test('a SOCKS5 proxy with a login: pages, tunnels, and names looked up at the fa
   }
 });
 
+test('this computer’s own addresses go to no proxy, which would open its own', { timeout }, async () => {
+  const web = await site();
+  const socks = await proxy('socks5');
+  const c = await run({ normal: 'vpn', proxies: [{ id: 'vpn', kind: 'socks5', port: socks.port }] });
+  try {
+    for (const host of ['localhost', 'localhost.', 'app.localhost', '127.0.0.1', '127.9.9.9', '[::1]']) {
+      await assert.rejects(c.page(`http://${host}:${web.port}/`), host);
+      assert.equal((await c.tunnel(`${host}:${web.port}`)).status, 502, host);
+    }
+    assert.deepEqual(socks.asked, []);
+  } finally {
+    c.stop(), socks.close(), web.close();
+  }
+});
+
 test('an HTTP proxy with a login', { timeout }, async () => {
   const web = await site();
   const far = await proxy('http', { username: 'u', password: 'p:q' });
@@ -759,6 +774,8 @@ test('a private window is told its proxy, and nothing else to go by', () => {
   // An extension's proxy would beat this one.
   assert.ok(args.includes('--disable-extensions'));
   assert.equal(args[args.indexOf('-AppleLanguages') + 1], '<array><string>en-US</string></array>');
-  assert.ok(!args.join().includes('no-proxy') && !args.join().includes('<-loopback>'));
+  assert.ok(!args.join().includes('no-proxy'));
+  // This computer's own addresses too, which Chromium otherwise sends past any proxy.
+  assert.ok(args.includes(`--proxy-bypass-list=${rules.WINDOW_HOST},<-loopback>`));
   assert.deepEqual(args.slice(-2), ['-SUEnableAutomaticChecks', `http://${rules.WINDOW_HOST}/#window-1`]);
 });

@@ -741,7 +741,8 @@ if (incognito) {
 /** What Chromium calls it when the relay, or the way to it, is at fault. */
 const NO_WAY = /ERR_(MANDATORY_PROXY|PROXY_|TUNNEL_|SOCKS_|EMPTY_RESPONSE|UNEXPECTED_PROXY|NO_SUPPORTED_PROXIES)/;
 chrome.webNavigation.onErrorOccurred.addListener(async ({ tabId, frameId, url, error }) => {
-  if (frameId !== 0 || !/^https?:/.test(url) || isLoopback(url) || /ERR_ABORTED/.test(error)) return;
+  // (In a private window this computer's own go to the relay like the rest, which refuses them.)
+  if (frameId !== 0 || !/^https?:/.test(url) || (isLoopback(url) && !own) || /ERR_ABORTED/.test(error)) return;
   await begun;
   const onion = isOnion(url);
   const from = asked.get(tabId) ?? url;

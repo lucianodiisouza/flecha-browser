@@ -465,7 +465,7 @@ test('in Direct there is no other way to open a private window through', async (
 /** A private window's own Flecha, started on the relay's port. */
 async function ownWindow(incognito = true) {
   const chromium = standIn({ incognito, session: { windowClaim: { password: 'relay-password' } } });
-  chromium.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid'] } };
+  chromium.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid', '<-loopback>'] } };
   chromium.windows.push({ id: 1 });
   const shell = load(chromium.globals);
   await shell.begun;
@@ -597,6 +597,13 @@ test('the relay’s password goes to the relay alone, and another proxy on this 
   // A site that asks, on the very same port, and a proxy elsewhere.
   assert.deepEqual(await login(chromium, 5555, 'c', { isProxy: false }), {});
   assert.deepEqual(await login(chromium, 5555, 'd', { challenger: { host: 'proxy.example', port: 5555 } }), {});
+});
+
+test('a Tor window’s own page says why an address of this computer doesn’t open', async () => {
+  const { chromium } = await ownWindow();
+  chromium.fire('onErrorOccurred', { tabId: 1, frameId: 0, url: 'http://localhost:3000/', error: 'net::ERR_EMPTY_RESPONSE' });
+  await until(() => chromium.moved.length);
+  assert.equal(chromium.moved[0].url, `${EXTENSION}held.html?failed#${encodeURIComponent('http://localhost:3000/')}`);
 });
 
 test('only Flecha’s own pages can give commands, not a content script in a site', async () => {
