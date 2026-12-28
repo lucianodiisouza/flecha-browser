@@ -6,7 +6,7 @@
 import './noPageMenu';
 import { invoke, on } from './client';
 import type { BoostFile } from './features/boosts';
-import { compileBoost } from './features/compileBoost';
+import { compileBoost } from '../shared/compileBoost';
 import { showKeys } from './lib/shortcuts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;

@@ -11,6 +11,7 @@
 import type { PinnedNode, UiState } from '../shared/types';
 import { cmd, invoke, on } from './client';
 import type { MenuRun } from './protocol';
+import type { AskOptions } from './lib/tabManager';
 import { askDialog, popupMenu, type MenuEntry } from './settingsUi';
 import { fieldMoment, fieldValue, tomorrowMorning } from './lib/snooze';
 
@@ -114,6 +115,21 @@ async function confirmClearSpaceData(spaceId: string) {
   );
   if (response === 0) cmd('clearSpaceData')(spaceId);
 }
+
+// An agent's change to a Boost waits for the person, who answers here; no answer in time takes the question away.
+let agentQuestion: { id: number; over: AbortController } | undefined;
+on('agent:ask', async (id: number, options: AskOptions) => {
+  const over = new AbortController();
+  agentQuestion = { id, over };
+  // Clicking an answer moves the keyboard here; it goes back to the page the person was typing in.
+  const wasHere = document.hasFocus();
+  const response = await overWindow('agent-dialog', () => askDialog(options, undefined, over.signal));
+  cmd('agent:answer')(id, response);
+  if (!wasHere && windowId) await chrome.flechaPrivate.focus('page', await windowId);
+});
+on('agent:ask-over', (id: number) => {
+  if (agentQuestion?.id === id) agentQuestion.over.abort();
+});
 
 /** "Delete “Folder” and its tabs?", in the page. */
 async function confirmDeleteFolder(folderId: string) {

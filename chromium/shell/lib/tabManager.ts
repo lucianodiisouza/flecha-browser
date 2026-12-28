@@ -8,6 +8,8 @@ import { spaceMenuLabel } from '../ui/spaceIcons';
 export interface AskOptions {
   message: string;
   detail: string;
+  /** Code to read before answering, shown as it is. */
+  code?: string;
   buttons: string[];
   defaultId: number;
   cancelId: number;
