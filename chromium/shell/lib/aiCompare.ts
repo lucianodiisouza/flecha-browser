@@ -413,7 +413,8 @@ export function toMarkdown(pages: Array<{ title: string; url: string }>, rows: R
     line(['', ...pages.map((p) => `[${forMarkdown(p.title)}](${p.url.replace(/[()\s|<>]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)})`)]),
     line(['---', ...pages.map(() => '---')]),
     ...rows.map((r) => line([forMarkdown(r.label), ...r.cells.map((c) => (c ? forMarkdown(c.value) : NOT_STATED_TEXT))])),
-    ...(summary ? ['', summary] : []),
+    // A model wrote it after reading the pages: a link or a picture in it would work where this is pasted.
+    ...(summary ? ['', forMarkdown(summary)] : []),
   ].join('\n');
 }
 

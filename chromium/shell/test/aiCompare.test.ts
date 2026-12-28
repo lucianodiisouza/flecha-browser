@@ -241,6 +241,8 @@ test('copies can’t break the table or run in a spreadsheet', () => {
   assert.equal(markdown[0], '|  | [A \\[1\\]](https://a.ch/x_%28y%29) | [=B](https://b.ch/) |');
   assert.equal(markdown[2], '| Price | 10 \\| 12 CHF | -5% |');
   assert.equal(markdown.at(-1), 'Done.');
+  // Words, not a picture or a link that would tell another site it was pasted.
+  assert.equal(toMarkdown(pages, [], 'So\n![x](https://c.ch/?q=1)').split('\n').at(-1), 'So !\\[x\\](https://c.ch/?q=1)');
   const tsv = toTsv(pages, sortRows(ROWS)).split('\n').map((l) => l.split('\t'));
   assert.deepEqual(tsv[0], ['', 'A [1]', "'=B"]);
   assert.deepEqual(tsv[2], ['Price', '10 | 12 CHF', '-5%']);
