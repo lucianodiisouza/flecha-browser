@@ -550,6 +550,7 @@ async function start() {
       asleep: [...asleep].flatMap((chromeId) => flechaIdFor(chromeId) ?? []),
       boostedHosts: features?.boostedHosts() ?? [],
       cookieBannersLeft: features?.cookieBannersLeft() ?? [],
+      canUndoTidy: features?.canUndoTidy(win.view.activeSpaceId) ?? false,
       faviconHosts: favicons.list(),
       faviconUrl: favicons.url,
       shortcuts: shortcutHints(store.state),
@@ -2097,6 +2098,7 @@ async function start() {
     zoomIn: () => call('zoom', 1),
     zoomOut: () => call('zoom', -1),
     actualSize: () => call('zoom', 0),
+    summarizePage: () => call('openAi', 'summarize'),
     // Owned by other shell modules, which handle a hub command of the same name.
     devTools: () => call('devTools'),
     responsive: () => call('toggleResponsive'),

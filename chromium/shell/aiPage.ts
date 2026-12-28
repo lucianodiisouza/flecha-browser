@@ -1,5 +1,5 @@
 /**
- * The local AI window (ai.html). It reads the page it was opened on, or what's selected there, and
+ * The AI window (ai.html). It reads the page it was opened on, or what's selected there, and
  * asks a model on this computer through Ollama. Nothing is stored but the chosen model and language.
  */
 import './noPageMenu';
@@ -7,6 +7,7 @@ import {
   AI_TASKS, fitHistory, languageName, maxText, modelName, plain, startMessages, trimText, whereItRuns,
   type AiMessage, type AiPage, type AiTask,
 } from './lib/localAi';
+import type { AiTarget } from './features/localAi';
 import { fillPicker, onPick } from './modelPicker';
 import { NoModel, ask, listModels, modelFor, type Models } from './models';
 
@@ -23,7 +24,8 @@ const remember = (key: string, value: string) => localStorage.setItem(`ai:${key}
 const remembered = (key: string) => localStorage.getItem(`ai:${key}`) ?? undefined;
 
 let models: Models | undefined;
-let tabId: number | undefined;
+/** The page it was opened on (features/localAi.ts). */
+let target: AiTarget = {};
 let page: AiPage | undefined;
 /** The conversation so far, starting with the page. */
 let messages: AiMessage[] = [];
@@ -41,23 +43,45 @@ const showWhere = () => ($('where').textContent = whereItRuns(modelSelect.value)
 
 // ---- the page -----------------------------------------------------------------------------
 
-/** Runs in the page: the selection, else the article, else everything readable. */
-function readPage() {
+/** Runs in the page: the selection if it's at least `shortest` long, else the article, else everything readable. */
+function readPage(shortest: number) {
   const selected = String(getSelection() ?? '').trim();
   const longest = [...document.querySelectorAll<HTMLElement>('article, main, [role="main"]')].map((el) => el.innerText).sort((a, b) => b.length - a.length)[0] ?? '';
   const all = document.body?.innerText ?? '';
-  return { title: document.title, url: location.href, selection: selected.length > 20, text: selected.length > 20 ? selected : longest.length > 500 ? longest : all };
+  return { title: document.title, url: location.href, selection: selected.length >= shortest, text: selected.length >= shortest ? selected : longest.length > 500 ? longest : all };
+}
+
+type PageRead = ReturnType<typeof readPage>;
+
+/** The page in a window's Peek, if it has one. It isn't a tab, so chrome.scripting can't reach it; the DevTools protocol can. */
+async function readPeek(windowId: number, shortest: number): Promise<PageRead | undefined> {
+  const peek = await chrome.flechaPrivate.getPeek(windowId);
+  if (!peek) return undefined;
+  const found = (await chrome.debugger.getTargets()).find((t) => t.tabId === undefined && t.url === peek.url);
+  const debuggee = { targetId: found!.id };
+  await chrome.debugger.attach(debuggee, '1.3');
+  try {
+    const answer = (await chrome.debugger.sendCommand(debuggee, 'Runtime.evaluate', { expression: `(${readPage})(${shortest})`, returnByValue: true })) as { result: { value?: PageRead } };
+    return answer.result.value;
+  } finally {
+    void chrome.debugger.detach(debuggee).catch(() => undefined);
+  }
 }
 
 async function loadPage(max: number) {
   page = undefined;
-  let read: ReturnType<typeof readPage> | undefined;
+  let read: PageRead | undefined;
+  const { tab: tabId, peek, frame, whole } = target;
+  // A few selected characters are usually left over from a click, unless they were picked on purpose.
+  const shortest = whole ? Number.MAX_SAFE_INTEGER : frame === undefined ? 21 : 1;
   try {
-    if (tabId === undefined) throw new Error('no tab');
-    read = (await chrome.scripting.executeScript({ target: { tabId }, func: readPage }))[0]?.result as typeof read;
+    if (peek !== undefined) read = await readPeek(peek, shortest);
+    else if (tabId === undefined) throw new Error('no tab');
+    else read = (await chrome.scripting.executeScript({ target: { tabId, ...(frame !== undefined && { frameIds: [frame] }) }, func: readPage, args: [shortest] }))[0]?.result as typeof read;
   } catch {
     throw new Error('Flecha can’t read this page. Open a web page, then try again.');
   }
+  if (peek !== undefined && !read) throw new Error('That Peek is closed. Open the page again, then try again.');
   const { text, cut } = trimText(read?.text ?? '', max);
   if (!read || !text) throw new Error('There’s no text to read on this page.');
   page = { title: read.title, url: read.url, text, selection: read.selection };
@@ -169,7 +193,8 @@ function start() {
   const asked = new URLSearchParams(location.hash.slice(1));
   const task = asked.get('do') as AiTask;
   running?.abort();
-  tabId = Number(asked.get('tab')) || undefined;
+  const id = (key: string) => (asked.has(key) ? Number(asked.get(key)) : undefined);
+  target = { tab: id('tab'), peek: id('peek'), frame: id('frame'), whole: asked.has('whole') };
   messages = [];
   answers.replaceChildren();
   if (AI_TASKS.includes(task) && task !== 'ask') return void run(task);
