@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="settings.css" />
     <link rel="stylesheet" href="settings-shell.css" />
     <link rel="stylesheet" href="shell.css" />
+    <link rel="stylesheet" href="glass.css" />
   </head>
   <body>
     <nav id="nav">
@@ -26,6 +27,7 @@
       <button class="nav-item" data-pane="privacy"><span class="nav-icon blue"><i data-icon="lock"></i></span>Privacy</button>
       <button class="nav-item" data-pane="connection"><span class="nav-icon teal"><i data-icon="shield"></i></span>Connection</button>
       <button class="nav-item" data-pane="downloads"><span class="nav-icon green"><i data-icon="download"></i></span>Downloads</button>
+      <button class="nav-item" data-pane="subtitles"><span class="nav-icon indigo"><i data-icon="subtitles"></i></span>Subtitles</button>
       <div class="nav-label">Developer</div>
       <button class="nav-item" data-pane="environments"><span class="nav-icon amber"><i data-icon="code"></i></span>Environments</button>
       <button class="nav-item" data-pane="boosts"><span class="nav-icon orange"><i data-icon="zap"></i></span>Boosts</button>
@@ -111,6 +113,39 @@
         <div class="card">
           <label class="row">
             <div class="row-text">
+              <strong>Glass</strong>
+              <small>Draws the sidebar, tabs, menus and command bar as frosted glass in the Space's colour. Follows the system setting to reduce transparency.</small>
+            </div>
+            <input type="checkbox" id="glass" class="switch" />
+          </label>
+          <div class="row glass-strength" id="glassStrengthRow" hidden>
+            <strong>Glass strength</strong>
+            <div class="glass-cards" role="radiogroup" aria-label="Glass strength">
+              <button type="button" class="glass-card" data-strength="subtle" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Subtle</span>
+              </button>
+              <button type="button" class="glass-card" data-strength="normal" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Normal</span>
+              </button>
+              <button type="button" class="glass-card" data-strength="strong" role="radio">
+                <span class="glass-preview" aria-hidden="true"><span class="gp-side"><i class="gp-field"></i><i></i><i class="gp-tab"></i><i></i><i></i></span><span class="gp-page"><i class="gp-menu"></i></span></span>
+                <span>Strong</span>
+              </button>
+            </div>
+          </div>
+          <label class="row">
+            <div class="row-text">
+              <strong>Dark Mode on every site</strong>
+              <small>When Flecha is dark, sites that only come in light are shown dark too. The button beside the address turns it on or off for one site.</small>
+            </div>
+            <input type="checkbox" id="darkPages" class="switch" />
+          </label>
+        </div>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
               <strong>Monochrome Space icons</strong>
               <small>Draws each Space's icon as a line icon in the text colour instead of a colourful emoji.</small>
             </div>
@@ -155,6 +190,25 @@
               <option value="0">Never</option>
             </select>
           </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Put idle tabs to sleep after</strong>
+              <small>Tabs you haven't looked at free their memory, and load again where you left them. Those that play, are in a call, hold text or choices you may not have sent, show a local server or are in a Space with its own cookies stay awake, as do sites that notify you or ask before you leave them.</small>
+            </div>
+            <select id="sleepAfter" class="select">
+              <option value="1">1 hour</option>
+              <option value="3">3 hours</option>
+              <option value="12">12 hours</option>
+              <option value="0">Never</option>
+            </select>
+          </label>
+          <div class="row" id="neverSleepRow" hidden>
+            <div class="row-text">
+              <strong>Sites that never sleep</strong>
+              <small id="neverSleepSites"></small>
+            </div>
+            <button type="button" id="clearNeverSleep" class="button">Let Them Sleep</button>
+          </div>
           <label class="row">
             <div class="row-text">
               <strong>Favorites per Space</strong>
@@ -205,6 +259,26 @@
             <button type="button" id="showIgnoredPorts" class="button">Show Again</button>
           </div>
         </div>
+        <div id="drmSection" hidden>
+          <h2 class="section-title">Streaming Sites</h2>
+          <p class="lead">Netflix, Disney+ and others play only with Widevine DRM, which Flecha doesn't include. Safari has its own.</p>
+          <div class="card host-list-card">
+            <label class="row">
+              <div class="row-text">
+                <strong>Open these sites in Safari</strong>
+                <small>A link to one goes straight to Safari, and its tab here closes. Sign in there once. Not from incognito windows, nor while pages go through Tor or a proxy, which Safari doesn't.</small>
+              </div>
+              <input type="checkbox" id="openDrmInSafari" class="switch" />
+            </label>
+            <div class="row">
+              <div class="row-text">
+                <strong>Sites</strong>
+                <small>One per line; each covers its subdomains. Empty the list to get Flecha's own back.</small>
+              </div>
+            </div>
+            <textarea id="drmHosts" class="env-targets" rows="6" spellcheck="false" aria-label="Streaming sites"></textarea>
+          </div>
+        </div>
         <h2 class="section-title">Air Traffic Control</h2>
         <p class="lead">Links from other apps that match a rule open in its Space, instead of a Flechinha or the Space you're in. A site covers its subdomains; add a path to narrow it, like <span class="mono">github.com/anthropics</span>.</p>
         <div class="card">
@@ -238,6 +312,38 @@
           Drag tabs and folders to reorder them or move them between Spaces. <kbd data-keys="CmdOrCtrl">⌘</kbd>-click or <kbd data-keys="Shift">⇧</kbd>-click
           selects several; <kbd data-keys="Enter">↩</kbd> edits, <kbd data-keys="Backspace">⌫</kbd> deletes. Deleted tabs stay findable in the Archive.
         </p>
+        <h2 class="section-title">Daily Backup</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Back up your Spaces every day</strong>
+              <small>Saves every Space, pinned tab and favorite to a file once a day, while Flecha is open. The last 30 are kept.</small>
+            </div>
+            <input type="checkbox" id="spacesBackup" class="switch" />
+          </label>
+          <div class="row">
+            <div class="row-text">
+              <strong>Save backups to</strong>
+              <small id="backupFolder"></small>
+            </div>
+            <button type="button" id="chooseBackupFolder" class="button">Choose Folder…</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>Last backup</strong>
+              <small id="backupStatus"></small>
+            </div>
+            <button type="button" id="backUpNow" class="button">Back Up Now</button>
+          </div>
+          <div class="row" id="backupPrivacy" hidden>
+            <div class="row-text">
+              <strong>Let Flecha use this folder</strong>
+              <small>In System Settings, open Files &amp; Folders and allow the folder for Flecha, which may be listed as “flecha-node”. Then click Back Up Now.</small>
+            </div>
+            <button type="button" id="openPrivacySettings" class="button">Open System Settings…</button>
+          </div>
+        </div>
+        <p class="footnote">To restore a backup, choose its file with Import… at the top of this page. It replaces the Spaces you have now.</p>
       </section>
 
       <section class="pane" data-pane="privacy">
@@ -255,6 +361,20 @@
               <small>Sites can't follow you through cookies set by the pages they embed. A few sign-in buttons and embeds may stop working.</small>
             </div>
             <input type="checkbox" id="blockThirdPartyCookies" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Remove trackers from copied links</strong>
+              <small>A copied link drops utm_*, fbclid and similar parameters, and the share ids of YouTube, Spotify, X and Amazon. It opens the same page.</small>
+            </div>
+            <input type="checkbox" id="cleanLinks" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Refuse cookie banners</strong>
+              <small>Flecha clicks “Reject all” for you, or “Only necessary” where that's all there is, and never accepts more: a banner that can't be refused stays on screen. To answer a site's banner yourself, open the site menu in the address bar.</small>
+            </div>
+            <input type="checkbox" id="refuseCookieBanners" class="switch" />
           </label>
         </div>
         <h2 class="section-title">While Browsing</h2>
@@ -311,6 +431,30 @@
             <input type="checkbox" data-privacy="clearCache" class="switch" />
           </label>
         </div>
+        <h2 class="section-title">Search by Meaning</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Find pages by what they're about</strong>
+              <small>
+                The command bar also finds pages you've seen when you describe them in other words. For each page you stay on for a
+                few seconds, Flecha keeps its title, its address, its first lines and a list of numbers for its meaning, in your
+                Flecha profile on this computer. A model on this computer makes the numbers, through Ollama; nothing is sent anywhere.
+              </small>
+            </div>
+            <input type="checkbox" id="pageSearch" class="switch" />
+          </label>
+          <div class="row" id="pageSearchKept" hidden>
+            <div class="row-text"><strong id="pageSearchCount"></strong><small id="pageSearchNote"></small></div>
+            <button id="pageSearchErase" class="button danger" type="button">Erase…</button>
+          </div>
+        </div>
+        <p class="footnote">
+          Never kept: incognito windows, onion sites, and pages that ask for a password or a card. Most bank, mail and health sites are left out
+          too, by their address; the rule is simple and can miss one. A Space with separate cookies and logins only finds the pages
+          seen in it, no other Space does, and they are erased with it. Turning this on starts with the titles in your history, for
+          the Spaces that share their logins. Clearing the history erases those pages here.
+        </p>
         <h2 class="section-title">Clear Browsing Data</h2>
         <div class="card">
           <label class="row">
@@ -448,7 +592,7 @@
           <div class="row">
             <div class="row-text">
               <strong>Tor window</strong>
-              <small>A Flecha of its own that sends everything through Tor, with another circuit for each site, and forgets it all when you close it. Onion sites open here, and in normal windows only with Tor chosen above: anywhere else they could find out your address.</small>
+              <small>A Flecha of its own that sends everything through Tor, with another circuit for each site, and forgets it all when you close it. This computer's own addresses, like <span class="mono">localhost</span>, don't open in it. Onion sites open here, and in normal windows only with Tor chosen above: anywhere else they could find out your address.</small>
             </div>
             <button id="openTorWindow" class="button" type="button">New Tor Window</button>
           </div>
@@ -487,6 +631,12 @@
       </section>
 
       <section class="pane" data-pane="archive">
+        <div id="snoozed" hidden>
+          <h2 class="section-title">Snoozed</h2>
+          <p class="lead">Tabs put away until later, the next one back first. Click one to open it now; × cancels, and it goes to the archive.</p>
+          <div id="snoozedList" class="card archive-list"></div>
+          <h2 class="section-title">Archive</h2>
+        </div>
         <p class="lead">Tabs closed or tidied away from Today, newest first. Click one to open it again.</p>
         <div class="tm-toolbar">
           <label class="tm-search">
@@ -515,6 +665,107 @@
             <input type="checkbox" id="askWhereToSave" class="switch" />
           </label>
         </div>
+        <h2 class="section-title">Torrents</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Send torrents to</strong>
+              <small>Flecha asks, then hands the magnet links you click and the .torrent files you download to this app. It downloads no torrent itself.</small>
+            </div>
+            <select id="torrentApp" class="select">
+              <option value="off">No app</option>
+              <option value="qbittorrent">qBittorrent</option>
+              <option value="transmission">Transmission</option>
+              <option value="system">This Mac's torrent app</option>
+            </select>
+          </label>
+          <div class="row" data-torrent="system"><small>Magnet links open in the app macOS has for them. It says nothing back, so the downloads panel doesn't show them.</small></div>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Address</strong><small id="torrentAddressHint"></small></div>
+            <input id="torrentAddress" class="text-field mono" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>User name</strong></div>
+            <input id="torrentUsername" class="text-field" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="row" data-torrent="login">
+            <div class="row-text"><strong>Password</strong><small>Only sent to the address above. Another address forgets it.</small></div>
+            <input id="torrentPassword" class="text-field" type="password" autocomplete="new-password" />
+          </label>
+          <div class="row" data-torrent="login">
+            <div class="row-text"><small id="torrentStatus" role="status"></small></div>
+            <button id="torrentTest" class="button" type="button">Test</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane" data-pane="subtitles">
+        <p class="lead">
+          Flecha can write down what a page says, as it plays or for a whole video at once. Whisper does it on this
+          computer: the sound goes nowhere, and nothing is kept once the page is closed unless you save it.
+        </p>
+        <div class="card">
+          <div class="row">
+            <div class="row-text">
+              <strong>whisper.cpp</strong>
+              <small id="subtitlesEngine">Looking for it…</small>
+            </div>
+            <button id="subtitlesEngineCopy" class="button" type="button" hidden>Copy Command</button>
+            <button id="subtitlesAgain" class="button" type="button" hidden>Look Again</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>FFmpeg</strong>
+              <small id="subtitlesFfmpeg"></small>
+            </div>
+            <button id="subtitlesFfmpegCopy" class="button" type="button" hidden>Copy Command</button>
+          </div>
+        </div>
+        <h2 class="section-title">Model</h2>
+        <p class="lead">Bigger models make fewer mistakes and take longer. Only the ones you ask for are downloaded, from <span class="mono">huggingface.co/ggerganov/whisper.cpp</span>.</p>
+        <div class="card">
+          <div id="subtitlesModels"></div>
+          <div class="row">
+            <div class="row-text">
+              <strong>Another model</strong>
+              <small id="subtitlesFileStatus">A whisper.cpp model that is somewhere else on this computer (ggml-….bin).</small>
+            </div>
+            <button id="subtitlesChoose" class="button" type="button">Choose File…</button>
+          </div>
+        </div>
+        <h2 class="section-title">Text</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Language spoken</strong>
+              <small>Recognized from the first sentences. Choosing it is surer when the sound is poor.</small>
+            </div>
+            <select id="subtitlesLanguage" class="select"><option value="">Automatic</option></select>
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Translate to English</strong>
+              <small id="subtitlesTranslateNote">Whisper translates from every language it knows, into English only.</small>
+            </div>
+            <input type="checkbox" id="subtitlesTranslate" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Size</strong>
+              <small>Also with the A− and A+ buttons over the subtitles. Drag them to move them.</small>
+            </div>
+            <select id="subtitlesSize" class="select">
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+              <option value="huge">Very large</option>
+            </select>
+          </label>
+        </div>
+        <p class="footnote">
+          Type “subtitles” in the command bar for Live Subtitles, Make Subtitles for This Video and Save Subtitles.
+          Whisper makes mistakes, more so with music or several people talking at once. Protected (DRM) videos can't be listened to.
+        </p>
       </section>
 
       <section class="pane" data-pane="environments">

@@ -82,8 +82,10 @@ export function windowArguments({ port, name, dir, shellDir }: { port: number; n
     `--proxy-server=http://127.0.0.1:${port}`,
     // An extension's proxy would beat it. (One that a company's policy installs comes all the same: connection.ts watches.)
     '--disable-extensions',
-    // Not a site: how its shell knows what it is in (connection.ts).
-    `--proxy-bypass-list=${WINDOW_HOST}`,
+    // The host isn't a site: how its shell knows what it is in (connection.ts).
+    // `<-loopback>`: Chromium sends this computer's own addresses past every proxy unless told not
+    // to, and a page could look there for what runs on it. The relay refuses them (connection.ts).
+    `--proxy-bypass-list=${WINDOW_HOST},<-loopback>`,
     // Should anything try to look a name up itself, it finds nothing.
     '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost',
     '--disable-quic',

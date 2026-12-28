@@ -7,7 +7,7 @@ import { Store } from '../../shared/store.ts';
 import { addressVerdict } from '../lib/connectionCheck.ts';
 import { EXTENSION, ruledOut, standIn, type Asked, type StandIn } from './fixtures/standInChrome.ts';
 
-const { outputFiles } = await build({ stdin: { contents: "export * from './connection'; export { call } from './hub';", resolveDir: fileURLToPath(new URL('..', import.meta.url)) }, bundle: true, platform: 'browser', format: 'iife', globalName: 'shell', write: false, logLevel: 'silent' });
+const { outputFiles } = await build({ stdin: { contents: "export * from './connection'; export { call, handle, listen } from './hub';", resolveDir: fileURLToPath(new URL('..', import.meta.url)) }, bundle: true, platform: 'browser', format: 'iife', globalName: 'shell', write: false, logLevel: 'silent' });
 /** connection.ts with a browser of its own, so that one test's doesn't hear of another's. */
 const load = ({ chrome, fetch, navigator }: StandIn['globals']) => new Function('chrome', 'fetch', 'navigator', 'setTimeout', 'setInterval', `${outputFiles[0].text}; return shell;`)(chrome, fetch, navigator, patient(setTimeout), patient(setInterval));
 /** A browser's timers, which take a delay as 32 bits whatever it was, and which the end of the tests doesn't wait for: Tor stops two minutes after its last page. */
@@ -465,7 +465,7 @@ test('in Direct there is no other way to open a private window through', async (
 /** A private window's own Flecha, started on the relay's port. */
 async function ownWindow(incognito = true) {
   const chromium = standIn({ incognito, session: { windowClaim: { password: 'relay-password' } } });
-  chromium.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid'] } };
+  chromium.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid', '<-loopback>'] } };
   chromium.windows.push({ id: 1 });
   const shell = load(chromium.globals);
   await shell.begun;
@@ -578,4 +578,54 @@ test('the Archive, which the exports take along, keeps no onion site', () => {
   const view = store.attachView(store.createView({ resume: true }));
   for (const url of [ONION, 'https://user@www.Secret.onion.:8080/a?b#c', 'https://clear.example/?from=secret.onion']) store.closeTab(store.addTab(view, url).id);
   assert.deepEqual(store.state.archive.map(({ url }) => url), ['https://clear.example/?from=secret.onion']);
+});
+
+/** What the shell answers a proxy that asks for a login; undefined while it hasn't. */
+function login(chromium: StandIn, port: number, requestId: string, more: object = {}) {
+  return new Promise<any>((resolve) => chromium.fire('onAuthRequired', { isProxy: true, challenger: { host: '127.0.0.1', port }, requestId, ...more }, resolve));
+}
+
+test('the relay’s password goes to the relay alone, and another proxy on this computer keeps its own login', async () => {
+  const beside = await start(direct);
+  assert.deepEqual(await login(beside.chromium, 3128, 'a'), {});
+  const { chromium, shell } = await start(tor);
+  shell.hostEvents.status(up());
+  assert.deepEqual(await login(chromium, 5555, 'a'), { authCredentials: { username: 'flecha', password: 'relay-password' } });
+  // Refused once, it is refused for good.
+  assert.deepEqual(await login(chromium, 5555, 'a'), { cancel: true });
+  assert.deepEqual(await login(chromium, 3128, 'b'), {});
+  // A site that asks, on the very same port, and a proxy elsewhere.
+  assert.deepEqual(await login(chromium, 5555, 'c', { isProxy: false }), {});
+  assert.deepEqual(await login(chromium, 5555, 'd', { challenger: { host: 'proxy.example', port: 5555 } }), {});
+});
+
+test('a Tor window’s own page says why an address of this computer doesn’t open', async () => {
+  const { chromium } = await ownWindow();
+  chromium.fire('onErrorOccurred', { tabId: 1, frameId: 0, url: 'http://localhost:3000/', error: 'net::ERR_EMPTY_RESPONSE' });
+  await until(() => chromium.moved.length);
+  assert.equal(chromium.moved[0].url, `${EXTENSION}held.html?failed#${encodeURIComponent('http://localhost:3000/')}`);
+});
+
+test('only Flecha’s own pages can give commands, not a content script in a site', async () => {
+  const { chromium, shell } = await start(direct);
+  const ran: string[] = [];
+  shell.handle({ poke: (from: string) => void ran.push(from) });
+  shell.listen(Promise.resolve());
+  const connect = async (from: string, sender: object) => {
+    let gone = false;
+    const heard = new Set<(message: unknown) => void>();
+    const on = { addListener: (fn: any) => void heard.add(fn), removeListener: (fn: any) => void heard.delete(fn) };
+    chromium.fire('onConnect', { name: 'flecha', sender: { id: 'abdiaepfgbbhdjaecjipmaailijaaide', ...sender }, onMessage: on, onDisconnect: { addListener() {} }, postMessage() {}, disconnect: () => (gone = true) });
+    await wait(5);
+    for (const fn of heard) fn({ type: 'cmd', name: 'poke', args: [from] });
+    return !gone;
+  };
+  // A window's frame page is in no tab; the new tab page is known by its origin, whatever its address says.
+  assert.equal(await connect('frame', { url: `${EXTENSION}window.html?window=1` }), true);
+  assert.equal(await connect('new tab', { url: 'chrome://newtab/', origin: EXTENSION.slice(0, -1), tab: { id: 1 } }), true);
+  assert.equal(await connect('site', { url: 'https://evil.example/', origin: 'https://evil.example', tab: { id: 1 } }), false);
+  assert.equal(await connect('look-alike', { url: `https://evil.example/${EXTENSION}`, origin: 'null', tab: { id: 1 } }), false);
+  assert.equal(await connect('nobody', {}), false);
+  assert.equal(await connect('another extension', { id: 'x', url: `${EXTENSION}window.html` }), false);
+  assert.deepEqual(ran, ['frame', 'new tab']);
 });

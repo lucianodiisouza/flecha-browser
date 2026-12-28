@@ -46,6 +46,7 @@ export const SHORTCUTS = [
   { id: 'zoomIn', group: 'View', label: 'Zoom in', keys: 'CmdOrCtrl+=' },
   { id: 'zoomOut', group: 'View', label: 'Zoom out', keys: 'CmdOrCtrl+-' },
   { id: 'actualSize', group: 'View', label: 'Actual size', keys: 'CmdOrCtrl+0' },
+  { id: 'summarizePage', group: 'AI', label: 'Summarize page', keys: 'Alt+CmdOrCtrl+S' },
   { id: 'devTools', group: 'Developer', label: 'Developer Tools', keys: 'Alt+CmdOrCtrl+I' },
   { id: 'responsive', group: 'Developer', label: 'Responsive view', keys: 'Alt+CmdOrCtrl+M' },
   { id: 'nextEnvironment', group: 'Developer', label: 'Next environment', keys: 'Alt+CmdOrCtrl+E' },

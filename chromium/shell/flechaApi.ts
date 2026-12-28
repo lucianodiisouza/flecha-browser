@@ -4,11 +4,14 @@
  */
 import { SIDEBAR_SLIDE_MS } from './lib/sidebarSlide';
 import type { FlechaApi, PaletteMode, UiState } from '../shared/types';
-import { spaceTint } from './lib/spaceTint';
+import { reducedTransparency, shownTint } from './ui/glass';
 import { cmd, invoke, on } from './client';
-import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
+import { askSnooze, confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
+import { findInHistory } from './findPages';
+import { saveSiteDialog } from './siteCopyDialog';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
+import { isShared, ownDownloads } from './lib/ownDownloads';
 import { resolveInput } from './lib/url';
 
 const surface = document.documentElement.dataset.surface;
@@ -28,7 +31,7 @@ const stateListeners: Array<(state: UiState) => void> = [];
 let lastState: UiState | undefined;
 function emitState(state: UiState) {
   lastState = state;
-  const shown = { ...state, tint: spaceTint(state.tint, systemDark.matches), faviconUrls: siteIcons };
+  const shown = { ...state, tint: shownTint(state, systemDark.matches), faviconUrls: siteIcons };
   for (const cb of stateListeners) cb(shown);
   applyFrame();
 }
@@ -56,7 +59,7 @@ function applyFrame() {
     return;
   }
   appliedSidebar = frameState.sidebar;
-  const background = spaceTint(lastState.tint, systemDark.matches);
+  const background = shownTint(lastState, systemDark.matches);
   void windowId.then((id) => chrome.flechaPrivate.setFrame({ ...frameState!, background }, id));
 }
 on('frame', (state) => {
@@ -96,7 +99,7 @@ async function openPaletteHere(mode: PaletteMode) {
 const paletteListeners: Array<(mode: PaletteMode) => void> = [];
 const renameListeners: Array<(tabId: string) => void> = [];
 setupWindowUi({ rename: (tabId) => renameListeners.forEach((cb) => cb(tabId)), state: () => lastState });
-systemDark.addEventListener('change', () => lastState && emitState(lastState));
+for (const query of [systemDark, reducedTransparency]) query.addEventListener('change', () => lastState && emitState(lastState));
 
 const api: FlechaApi = {
   onState: (cb) => void stateListeners.push(cb),
@@ -113,10 +116,13 @@ const api: FlechaApi = {
   },
   onPeek: (cb) => on('peek', cb),
   onDownloads: (cb) => on('downloads', cb),
+  onSpaceNote: (cb) => on('space-note', cb),
   onTourKey: (cb) => on('tour-key', cb),
   onFlash: (cb) => on('flash', cb),
   ready: cmd('ready'),
   searchHistory: (query) => invoke('searchHistory', query),
+  searchPages: (query) => invoke('searchPages', query),
+  findInHistory,
   topSites: () => invoke('topSites'),
   // Extensions can't read other apps' icons; the onboarding falls back to the name.
   appIcon: async () => undefined,
@@ -141,6 +147,8 @@ const api: FlechaApi = {
   setTabSelection: cmd('setTabSelection'),
   onDrmSite: (cb) => on('drm-site', cb),
   openInSafari: cmd('openInSafari'),
+  onGraphicsOff: (cb) => on('graphics-off', cb),
+  restartFlecha: () => invoke('restartFlecha'),
   newFolder: cmd('newFolder'),
   moveToNewFolder: cmd('moveToNewFolder'),
   ignoreLocalPort: cmd('ignoreLocalPort'),
@@ -181,15 +189,22 @@ const api: FlechaApi = {
   copyText: (text, message) => void copy(String(text), typeof message === 'string' ? message : 'Link copied'),
   renameTab: cmd('renameTab'),
   toggleMute: cmd('toggleMute'),
+  snoozeTab: (id, wakeAt) => (wakeAt === undefined ? void askSnooze(id) : cmd('snoozeTab')(id, wakeAt)),
   capturePage: cmd('capturePage'),
   clearSiteData: cmd('clearSiteData'),
   setSitePermission: cmd('setSitePermission'),
+  leaveCookieBanners: cmd('leaveCookieBanners'),
   zoom: cmd('zoom'),
   openDevTools: cmd('openDevTools'),
   openSettings: cmd('openSettings'),
   toggleResponsive: cmd('toggleResponsive'),
   showConsole: cmd('showConsole'),
   editBoost: cmd('editBoost'),
+  openAi: cmd('openAi'),
+  compareTabs: cmd('compareTabs'),
+  tidyTabs: cmd('tidyTabs'),
+  undoTidyTabs: cmd('undoTidyTabs'),
+  openWriting: cmd('openWriting'),
   openBoostsFolder: cmd('openBoostsFolder'),
   splitWith: cmd('splitWith'),
   swapSplit: cmd('swapSplit'),
@@ -200,13 +215,18 @@ const api: FlechaApi = {
   closePeek: cmd('closePeek'),
   // Chromium opens a download only in answer to a click, which a message to the background loses.
   openDownload: (id) => {
-    if (typeof chrome.downloads?.open !== 'function') return cmd('openDownload')(id);
-    void chrome.downloads.search({ id: Number(id) }).then(([item]) => {
-      if (item?.state === 'complete') return chrome.downloads.open(item.id);
+    if (typeof chrome.downloads?.open !== 'function' || id.startsWith('copy:')) return cmd('openDownload')(id);
+    void chrome.downloads.search({ limit: 0 }).then((all) => {
+      const item = ownDownloads(all, incognito).find((one) => one.id === Number(id));
+      if (item?.state !== 'complete') return;
+      // An incognito download's number can be a regular one's too, which would open instead.
+      return isShared(all, item.id) ? cmd('revealDownload')(id) : chrome.downloads.open(item.id);
     });
   },
   revealDownload: cmd('revealDownload'),
   cancelDownload: cmd('cancelDownload'),
+  keepDownload: cmd('keepDownload'),
+  deleteDownload: cmd('deleteDownload'),
   clearDownloads: cmd('clearDownloads'),
   promotePeek: cmd('promotePeek'),
   finishOnboarding: cmd('finishOnboarding'),
@@ -227,8 +247,15 @@ const api: FlechaApi = {
   setTabEmoji: cmd('setTabEmoji'),
   resetSpaceTabs: cmd('resetSpaceTabs'),
   mediaControl: cmd('mediaControl'),
+  liveSubtitles: cmd('liveSubtitles'),
+  makeSubtitles: cmd('makeSubtitles'),
+  stopSubtitles: cmd('stopSubtitles'),
+  subtitlesAction: cmd('subtitlesAction'),
+  subtitlesMenu: () => void showMenu('subtitlesMenu', ''),
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
+  toggleReader: cmd('toggleReader'),
+  toggleDarkSite: cmd('toggleDarkSite'),
   exportSpaces: cmd('exportSpaces'),
   newTorWindow: cmd('newTorWindow'),
   newPrivateWindow: cmd('newPrivateWindow'),
@@ -237,6 +264,11 @@ const api: FlechaApi = {
   openOnionVersion: cmd('openOnionVersion'),
   retryConnection: cmd('retryConnection'),
   checkConnection: cmd('checkConnection'),
+  getSpaceNote: (id) => invoke<string | undefined>('getSpaceNote', id).then((note) => note ?? ''),
+  editSpaceNote: (id, base, text, from) => invoke<string | undefined>('editSpaceNote', id, base, text, from),
+  addPageToNotes: cmd('addPageToNotes'),
+  savePage: () => cmd('saveSite')({ scope: 'page' }),
+  saveSite: () => void saveSiteDialog(),
 };
 
 window.flecha = api;

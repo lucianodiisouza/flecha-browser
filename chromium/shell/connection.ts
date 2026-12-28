@@ -455,11 +455,11 @@ async function loadAgain() {
   failed.clear();
 }
 
-/** Loads every web page again, or only those in `among`. */
+/** Loads every web page again, or only those in `among`. Not one asleep: it has no connection, and takes the new way when it wakes. */
 async function reloadPages(among?: Set<number>) {
   if (among && !among.size) return;
   for (const tab of await chrome.tabs.query({})) {
-    if (tab.id === undefined || !/^https?:/.test(tab.url ?? '') || isLoopback(tab.url) || (among && !among.has(tab.id))) continue;
+    if (tab.id === undefined || !/^https?:/.test(tab.url ?? '') || isLoopback(tab.url) || tab.discarded || (among && !among.has(tab.id))) continue;
     void chrome.tabs.reload(tab.id).catch(() => undefined);
   }
 }
@@ -644,7 +644,7 @@ async function saveSettings(next: Partial<ConnectionSettings>, { again = false, 
     if (hops().length) await hold();
     // Their connections go on along the old way for as long as they are open.
     if (hops().length && another) {
-      const open = await openPages();
+      const open = (await openPages()).filter((tab) => !tab.discarded);
       goingSince = Date.now();
       for (const tab of open) going.set(tab.id!, (tab.title || new URL(pageOf(tab)!).host).slice(0, 60));
       await holdPages(open);
@@ -741,7 +741,8 @@ if (incognito) {
 /** What Chromium calls it when the relay, or the way to it, is at fault. */
 const NO_WAY = /ERR_(MANDATORY_PROXY|PROXY_|TUNNEL_|SOCKS_|EMPTY_RESPONSE|UNEXPECTED_PROXY|NO_SUPPORTED_PROXIES)/;
 chrome.webNavigation.onErrorOccurred.addListener(async ({ tabId, frameId, url, error }) => {
-  if (frameId !== 0 || !/^https?:/.test(url) || isLoopback(url) || /ERR_ABORTED/.test(error)) return;
+  // (In a private window this computer's own go to the relay like the rest, which refuses them.)
+  if (frameId !== 0 || !/^https?:/.test(url) || (isLoopback(url) && !own) || /ERR_ABORTED/.test(error)) return;
   await begun;
   const onion = isOnion(url);
   const from = asked.get(tabId) ?? url;
@@ -812,8 +813,10 @@ chrome.webRequest.onAuthRequired.addListener(
     if (!details.isProxy || details.challenger.host !== '127.0.0.1') return void callback?.({});
     void begun.then(() => {
       const relay = own ? { port: own.port, password: own.password } : status?.relay;
+      // Another proxy on this computer, macOS's or an extension's: Chromium, or that extension, answers it.
+      if (relay?.port !== details.challenger.port) return callback?.({});
       // Asked twice for one request: the password isn't the relay's, or it isn't the relay.
-      if (!relay?.password || relay.port !== details.challenger.port || answered.has(details.requestId)) return callback?.({ cancel: true });
+      if (!relay.password || answered.has(details.requestId)) return callback?.({ cancel: true });
       answered.add(details.requestId);
       if (answered.size > 500) answered.delete(answered.values().next().value!);
       callback?.({ authCredentials: { username: 'flecha', password: relay.password } });
@@ -879,6 +882,23 @@ async function begin() {
 }
 
 /**
+ * A blank tab in place of the one a private window was started on, before the rest of the shell
+ * sees either. Not that same tab made blank: Chromium warns over it, and over no other, of the
+ * switches that keep the window's traffic on its way (`--host-resolver-rules`, `--gaia-url`), and
+ * the warning stays until the tab closes.
+ */
+async function leaveStart(tabId: number, windowId: number, start: string) {
+  try {
+    await chrome.tabs.create({ windowId, active: true });
+    await chrome.tabs.remove(tabId);
+  } catch {
+    // With its warning, then.
+    await chrome.tabs.update(tabId, { url: 'chrome://newtab/' }).catch(() => undefined);
+  }
+  for (let i = 0; i < 20 && (await chrome.tabs.get(tabId).catch(() => undefined))?.url?.startsWith(start); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+/**
  * A private window's own Flecha asks the relay for its password. What it was started on says
  * which window it is, and isn't a secret: the relay looks at which program asks.
  */
@@ -896,9 +916,7 @@ async function claim() {
         claimed = answer?.ok ? ((await answer.json().catch(() => undefined)) as WindowClaim | undefined) : undefined;
       }
       if (claimed) await chrome.storage.session.set({ [CLAIM_KEY]: claimed });
-      // A blank tab from here on, before the rest of the shell sees it.
-      await chrome.tabs.update(tab.id, { url: 'chrome://newtab/' }).catch(() => undefined);
-      for (let j = 0; j < 20 && (await chrome.tabs.get(tab.id).catch(() => undefined))?.url?.startsWith(start); j++) await new Promise((resolve) => setTimeout(resolve, 50));
+      await leaveStart(tab.id, tab.windowId, start);
       if (claimed) break;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1057,6 +1075,9 @@ export const inTorWindow = () => !!own?.tor;
 
 /** Whether pages take another way than direct: what leaves Flecha (Safari, say) wouldn't. */
 export const isRelayed = () => !!own || (!incognito && hops().length > 0);
+
+/** The way pages take, if it is another than direct, for what would leave Flecha without it: a download of the native host's, another app. */
+export const otherWay = () => (isRelayed() || shut() ? wayName() : undefined);
 
 /**
  * Whether Flecha may fetch a site's icon by itself. Never an onion site's, and through Tor not
