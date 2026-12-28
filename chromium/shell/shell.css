@@ -169,6 +169,25 @@
   color: var(--text-2);
 }
 
+.shell-dialog.with-code {
+  width: min(640px, calc(100vw - 40px));
+}
+
+/* Long lines wrap, so none of the code is out of sight to the side. */
+.shell-dialog-code {
+  max-height: 45vh;
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: 0 0 0 0.5px var(--surface-line);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .shell-dialog-buttons {
   display: flex;
   justify-content: flex-end;

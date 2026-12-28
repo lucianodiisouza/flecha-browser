@@ -22,6 +22,7 @@ import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
+import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
@@ -213,7 +214,11 @@ function register(mcp: McpServer) {
     (mcp.registerTool as (name: string, spec: object, cb: (args: Record<string, unknown>) => Promise<AgentResult>) => void)(
       name,
       spec,
-      (args) => run('inputSchema' in spec ? args : {}),
+      (args) => {
+        if (name !== 'save_boost' || !/\.ts\s*$/i.test(String(args.name))) return run('inputSchema' in spec ? args : {});
+        const build = compileBoost(String(args.name).trim().toLowerCase(), String(args.code));
+        return build.error ? Promise.resolve(fail(build.error)) : run({ ...args, build });
+      },
     );
   }
 }

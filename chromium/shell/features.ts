@@ -28,6 +28,7 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
+import type { CompiledBoost } from '../shared/compileBoost';
 import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
 import { toggleReader } from './features/readerMode';
 import { setDark, syncDarkMode } from './features/darkSites';
@@ -55,6 +56,9 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  getBoost(name: string): Promise<boosts.BoostFile | undefined>;
+  deleteBoost(name: string): Promise<void>;
+  saveBoost(name: string, code: string, build?: CompiledBoost): Promise<boosts.BoostFile | undefined>;
   cookieBannersLeft(): string[];
   /** Whether Tidy Tabs can be undone in a Space. */
   canUndoTidy(spaceId: string): boolean;
@@ -71,6 +75,21 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     ctx.broadcastState();
   };
   void boosts.ready().then(ctx.broadcastState);
+  const getBoost = async (name: string) => {
+    await boosts.ready();
+    return boosts.get(name);
+  };
+  const deleteBoost = async (name: string) => {
+    await boosts.ready();
+    await boosts.remove(name);
+    boostsChanged();
+  };
+  const saveBoost: Features['saveBoost'] = async (name, code, build) => {
+    await boosts.ready();
+    const saved = await boosts.save(name, code, { build });
+    if (saved) boostsChanged();
+    return saved;
+  };
 
   // ---- local dev servers ----
   const servers = watchLocalServers(() => ctx.broadcastState());
@@ -147,14 +166,10 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       if (name) boostsChanged();
       return name;
     },
-    'boosts:save': async (name: string, code: string, build?: boosts.CompiledBoost) => {
-      const saved = await boosts.save(String(name), String(code), { build: build && typeof build === 'object' ? build : undefined });
-      if (saved) boostsChanged();
-      return saved;
-    },
+    'boosts:save': (name: string, code: string, build?: CompiledBoost) =>
+      saveBoost(String(name), String(code), build && typeof build === 'object' ? build : undefined),
     'boosts:delete': async (name: string) => {
-      await boosts.remove(String(name));
-      boostsChanged();
+      await deleteBoost(String(name));
     },
 
     // ⌥⌘E: the same page on the project's next environment.
@@ -211,6 +226,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    getBoost,
+    saveBoost,
+    deleteBoost,
     cookieBannersLeft: () => Object.values(store.state.tabs).flatMap(({ id, url }) => (leftAlone(ctx.liveTabId(id), url) ? [id] : [])),
     canUndoTidy: tidy.canUndo,
     subtitling: () => subtitles.view(),
