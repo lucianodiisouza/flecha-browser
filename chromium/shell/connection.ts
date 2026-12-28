@@ -1076,6 +1076,9 @@ export const inTorWindow = () => !!own?.tor;
 /** Whether pages take another way than direct: what leaves Flecha (Safari, say) wouldn't. */
 export const isRelayed = () => !!own || (!incognito && hops().length > 0);
 
+/** The way pages take, if it is another than direct, for what would leave Flecha without it: a download of the native host's, another app. */
+export const otherWay = () => (isRelayed() || shut() ? wayName() : undefined);
+
 /**
  * Whether Flecha may fetch a site's icon by itself. Never an onion site's, and through Tor not
  * at all: asking every pinned site at once would tie them together.

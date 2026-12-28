@@ -16,6 +16,7 @@ import { broadcast, caller, flashIn, handle, windowOf } from '../hub';
 import { OFFSCREEN_PAGE, OFFSCREEN_PORT, PAGE_PORT, type FromOffscreen, type FromPage, type MediaLook, type ToOffscreen, type ToPage, type UnreadWhy } from '../lib/subtitlesPort';
 import type { MenuEntry } from '../settingsUi';
 import type { MenuRun } from '../protocol';
+import { otherWay } from '../connection';
 import { openSettings } from '../settingsHandlers';
 
 export interface SubtitlesContext {
@@ -522,6 +523,9 @@ export function registerSubtitles(ctx: SubtitlesContext) {
     },
     'subtitles:download': (model: string) => {
       if (download && !download.done) return;
+      // The native host fetches it, and knows nothing of the browser's proxy.
+      const way = otherWay();
+      if (way) return downloaded({ op: 'download', model: String(model), received: 0, size: 0, problem: 'download', detail: `It would go out directly, not through ${way}. Choose Direct in Settings › Connection first, or a model file you already have.` });
       download = { op: 'download', model: String(model), received: 0, size: 0 };
       ask({ op: 'download', model: String(model) });
     },

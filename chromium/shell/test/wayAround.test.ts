@@ -62,3 +62,21 @@ test('streaming sites open in Safari by themselves only while pages go direct, a
     assert.deepEqual(safari, goes ? [HELD] : []);
   }
 });
+
+test('a subtitles model isn’t downloaded around the connection: the native host would fetch it directly', async () => {
+  const get = async (connection: object, incognito = false) => {
+    const { shell, posted, said } = await start(connection, { incognito });
+    shell.registerSubtitles({ store: store({}), view: () => ({}), broadcastState() {}, liveTabId: () => undefined });
+    shell.call('subtitles:download', 'base');
+    await wait(5);
+    return { asked: posted.some(({ ask }) => ask?.op === 'download'), said: said('subtitles:download').at(-1) };
+  };
+  assert.equal((await get(direct)).asked, true);
+  // Before Tor is there as well, and in the incognito windows it closes.
+  for (const incognito of [false, true]) {
+    const { asked, said } = await get(tor, incognito);
+    assert.equal(asked, false);
+    assert.equal(said.problem, 'download');
+    assert.match(said.detail, /not through Tor/);
+  }
+});
