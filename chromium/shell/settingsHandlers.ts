@@ -7,10 +7,12 @@ import type { SettingsPatch, SettingsView, TabsEdit } from '../shared/types';
 import type { Store } from '../shared/store';
 import { applySettings, renewAgentToken, settingsView } from './lib/settingsCore';
 import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
+import type { SpacesBackup } from './lib/spacesBackup';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
 import { ICLOUD_PASSWORDS_PAGE, PASSWORD_MANAGER_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, type PasswordPage } from './passwords';
 import type { AutofillSetting } from '../shared/types';
+import { forgetPagesSince } from './features/pageSearch';
 
 export interface SettingsContext {
   store: Store;
@@ -34,6 +36,12 @@ export interface SettingsContext {
   makeDefaultBrowser?(): Promise<void>;
   /** Opens an archived address again, as a Today tab. */
   reopen?(url: string): void;
+  /** The daily backup of the Spaces. */
+  spacesBackup?(): SpacesBackup | undefined;
+  /** System Settings › Privacy & Security › Files & Folders (macOS). */
+  openPrivacySettings?(): Promise<void>;
+  /** Forgets what coding agents did since then (0: ever). */
+  clearAgentHistory?(since: number): Promise<void> | undefined;
   /** Clears the cookies and site data of every Space that keeps its own. */
   clearIsolatedSpaces?(): Promise<void>;
   /** System Settings at Full Disk Access, through the native host (Safari's import needs it). */
@@ -99,7 +107,10 @@ export function registerSettings(ctx: SettingsContext) {
       defaultBrowser: ctx.defaultBrowser?.() ?? { isDefault: false, canSet: false },
       agentEndpoint: ctx.agentEndpoint?.(),
       hostError: ctx.hostError?.(),
+      backingUp: ctx.spacesBackup?.()?.isRunning,
     });
+
+  const snoozed = () => [...(store.state.snoozed ?? [])].sort((a, b) => a.wakeAt - b.wakeAt);
 
   handle({
     'settings:get': view,
@@ -112,6 +123,7 @@ export function registerSettings(ctx: SettingsContext) {
         // features/adblock.ts follows state.adBlock itself, whoever sets it.
         adBlock: async () => {},
         thirdPartyCookies: (block) => applyThirdPartyCookies(block),
+        spacesBackup: async (enabled) => ctx.spacesBackup?.()?.setEnabled(enabled),
       });
       ctx.broadcastState();
       return { ...view(), notice };
@@ -120,6 +132,15 @@ export function registerSettings(ctx: SettingsContext) {
       renewAgentToken(store);
       return view();
     },
+    'settings:choose-backup-folder': async () => {
+      await ctx.spacesBackup?.()?.chooseFolder();
+      return view();
+    },
+    'settings:back-up-now': async () => {
+      await ctx.spacesBackup?.()?.run();
+      return view();
+    },
+    'settings:open-privacy-settings': () => ctx.openPrivacySettings?.(),
     // TODO(chromium): needs a native folder picker.
     'settings:choose-downloads-folder': () => ({ ...view(), ...notYet('Choosing the downloads folder') }),
     'settings:make-default-browser': async () => {
@@ -175,6 +196,13 @@ export function registerSettings(ctx: SettingsContext) {
       ctx.reopen?.(PASSWORD_MANAGER_PAGE);
       await focusMain();
     },
+    // The snoozed tabs, in the same pane.
+    'settings:snoozed': snoozed,
+    'settings:edit-snoozed': (edit: { op: string; id?: string }) => {
+      if (edit?.op === 'open') store.openSnoozed(ctx.view(), String(edit.id));
+      else if (edit?.op === 'cancel') store.cancelSnoozed(String(edit.id));
+      return snoozed();
+    },
     // Settings → Privacy. Isolated Spaces keep their cookies in partitions of their own, cleared one by one.
     'settings:clear-browsing-data': async (request: { sinceHours?: number; history?: boolean; cookies?: boolean; cache?: boolean }) => {
       const hours = Number(request?.sinceHours) || 0;
@@ -185,6 +213,8 @@ export function registerSettings(ctx: SettingsContext) {
       if (request?.cache) Object.assign(types, { cache: true });
       if (!Object.keys(types).length) return;
       await chrome.browsingData.remove({ since }, types);
+      if (request?.history) await forgetPagesSince(since);
+      if (request?.history) await ctx.clearAgentHistory?.(since);
       if (request?.cookies) await ctx.clearIsolatedSpaces?.();
     },
   });
@@ -196,6 +226,8 @@ export function registerSettings(ctx: SettingsContext) {
     return `${a.length}:${a[0]?.closedAt}:${a[0]?.url}:${a[a.length - 1]?.closedAt}`;
   };
   let lastArchive = archiveKey();
+  // This list is a new one with every change.
+  let lastSnoozed = store.state.snoozed;
   // Settings wears the active Space's colour: it asks again when that changes.
   const tintKey = () => `${store.state.activeSpaceId}:${store.state.spaces.find((s) => s.id === store.state.activeSpaceId)?.color}`;
   let lastTint = tintKey();
@@ -203,6 +235,10 @@ export function registerSettings(ctx: SettingsContext) {
     if (tintKey() !== lastTint) {
       lastTint = tintKey();
       broadcast('settings:changed');
+    }
+    if (store.state.snoozed !== lastSnoozed) {
+      lastSnoozed = store.state.snoozed;
+      broadcast('settings:snoozed', snoozed());
     }
     const key = archiveKey();
     if (key === lastArchive) return;

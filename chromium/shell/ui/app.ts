@@ -3,14 +3,24 @@ import { ICONS, type IconName } from './icons.js';
 import { setupOnboarding } from './onboarding.js';
 import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { shownSpaceColor } from '../lib/spaceTint';
+import { wearGlass } from './glass';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
+import { setupTorrents } from './torrents.js';
 import { webAddress } from '../lib/url';
+import { finder, firstGrapheme, fold, initial, readableHost, readableUrl } from '../../shared/unicode.ts';
+import { addressField } from './addressField.js';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
+import { NotePad, continueList, findLinks, mapCaret, parseNote, toggleBox } from '../lib/notes';
+import { boostMatches } from '../lib/boostFiles';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { linkToCopy } from '../lib/cleanLink';
+import { darkFor } from '../lib/darkMode';
+import { momentLabel, snoozeChoices } from '../lib/snooze';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { KEY_TIPS } from '../lib/signInForms';
-import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, SignInKind, Space, TabInfo, UiState } from '../../shared/types';
+import { copyStatus } from '../lib/siteCopyStatus';
+import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState, AgentFolder, SignInKind } from '../../shared/types';
 
 declare global {
   interface Window {
@@ -67,7 +77,7 @@ function host(url: string) {
   try {
     // Flecha's own pages (Boosts, in the Chromium build) are named, not shown as an extension id.
     if (url.startsWith(location.origin + '/') && location.protocol === 'chrome-extension:') return 'Flecha';
-    return new URL(url).host.replace(/^www\./, '');
+    return readableHost(new URL(url).host.replace(/^www\./, ''));
   } catch {
     return url;
   }
@@ -84,7 +94,7 @@ function favicon(tab: TabInfo) {
   if (tab.emoji) return h('span', { class: 'favicon tab-emoji' }, tab.emoji);
   const site = host(tab.url);
   const letter = () =>
-    h('span', { class: 'favicon letter', style: `--hue: ${hueFor(site)}` }, (site.replace(/^[^a-z0-9]+/i, '')[0] ?? '•').toUpperCase());
+    h('span', { class: 'favicon letter', style: `--hue: ${hueFor(site)}` }, initial(site, { letters: true }));
   let hostname = '';
   try {
     hostname = new URL(tab.url).hostname;
@@ -139,6 +149,7 @@ function render(s: UiState) {
   const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
   const active = space.activeTabId ? s.tabs[space.activeTabId] : undefined;
   document.documentElement.style.setProperty('--space-color', s.tint);
+  wearGlass(s, s.tint);
 
   ($('btn-back') as HTMLButtonElement).disabled = !s.nav.canGoBack;
   ($('btn-forward') as HTMLButtonElement).disabled = !s.nav.canGoForward;
@@ -169,7 +180,7 @@ function render(s: UiState) {
       .map((id) => s.tabs[id])
       .filter(Boolean)
       .map((tab) => {
-        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}`, title: tabTitle(tab) }, favicon(tab));
+        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}${s.asleep.includes(tab.id) ? ' asleep' : ''}`, title: tabTitle(tab) }, favicon(tab));
         wireTab(el, tab, { zone: 'favorites', beforeTabId: tab.id });
         el.addEventListener('dblclick', () => api.goHome(tab.id));
         return el;
@@ -179,6 +190,7 @@ function render(s: UiState) {
   renderLocalServers(s);
   renderAgent(s);
   renderMedia(s);
+  renderSubtitles(s);
 
   const title = $('space-title');
   if (title.contentEditable !== 'true') title.textContent = space.name;
@@ -194,6 +206,7 @@ function render(s: UiState) {
   if (!document.querySelector('#scroll [contenteditable="true"]')) {
     $('pinned').replaceChildren(...space.pinned.map((node) => renderNode(node, space, undefined)));
     $('today').replaceChildren(...todayRows(s, space));
+    $('agent-folders').replaceChildren(...(s.agentFolders ?? []).map((folder) => agentFolder(folder, s, space)));
   }
 
   $('spaces').replaceChildren(
@@ -203,7 +216,7 @@ function render(s: UiState) {
       const dot: HTMLElement = h(
         'button',
         {
-          class: `space-dot${sp.id === space.id ? ' active' : ''}`,
+          class: `space-dot${sp.id === space.id ? ' active' : ''}${sp.today.some((id) => s.tabs[id]?.returned) ? ' returned' : ''}`,
           title: keys ? `${sp.name}  ${keys}` : sp.name,
           onclick: () => api.switchSpace(sp.id),
           oncontextmenu: (e: Event) => {
@@ -211,7 +224,7 @@ function render(s: UiState) {
             api.spaceMenu(sp.id);
           },
         },
-        sp.emoji ? h('span', { class: 'space-emoji' }, spaceIcon(sp.emoji)) : h('span', { class: 'space-initial' }, sp.name[0]?.toUpperCase() ?? '•'),
+        sp.emoji ? h('span', { class: 'space-emoji' }, spaceIcon(sp.emoji)) : h('span', { class: 'space-initial' }, initial(sp.name)),
       );
       return reorderable(dot, SPACE_DRAG, sp.id, api.moveSpace);
     }),
@@ -254,7 +267,7 @@ function renderEmptyState(s: UiState, space: Space, show: boolean) {
         ...topSites.map((site) =>
           h(
             'button',
-            { class: 'top-site', title: site.url, onclick: () => api.newTab(site.url) },
+            { class: 'top-site', title: readableUrl(site.url), onclick: () => api.newTab(site.url) },
             h('span', { class: 'top-site-icon' }, favicon({ id: '', url: site.url, title: '', lastActive: 0 })),
             h('span', { class: 'top-site-name' }, siteName(site)),
           ),
@@ -281,7 +294,7 @@ function siteName(entry: HistoryEntry) {
   const parts = entry.title.split(/\s+[-|–—·:]\s+/).map((p) => p.trim()).filter(Boolean);
   const named = parts.find((p) => p.length <= 18 && p.toLowerCase().replace(/\s/g, '').includes(site.split('.').pop()!.toLowerCase()));
   // A bare domain reads as a name ("X", "Figma"); hosts with ports stay as they are.
-  return named ?? (site === full ? site : site[0].toUpperCase() + site.slice(1));
+  return named ?? (site === full ? site : initial(site) + site.slice(firstGrapheme(site)?.length));
 }
 
 /** Host, a padlock or code icon for the kind of connection, and the environment badge. */
@@ -308,7 +321,72 @@ function renderAgent(s: UiState) {
   const status = $('agent-status');
   status.hidden = !s.agent?.connected;
   status.classList.toggle('busy', !!s.agent?.busy);
-  $('agent-status-text').textContent = s.agent?.busy ? `Agent is ${s.agent.action}` : 'Agent connected';
+  $('agent-status-text').textContent = s.agent?.busy ? `${s.agent.name ?? 'Agent'} is ${s.agent.action}` : 'Agent connected';
+}
+
+/**
+ * The tabs each session of a coding agent used here, in a folder of its own: those it opened,
+ * which are in no other list, then yours, which stay where they are.
+ */
+function agentFolder(folder: AgentFolder, s: UiState, space: Space) {
+  const header = h(
+    'button',
+    {
+      class: 'row folder-row',
+      title: folder.place,
+      'aria-expanded': String(!folder.collapsed),
+      onclick: () => api.toggleAgentFolder(folder.id),
+      oncontextmenu: (e: Event) => {
+        e.preventDefault();
+        keepPeek();
+        api.agentFolderMenu(folder.id);
+      },
+    },
+    h('span', { class: 'row-icon folder-icon' }, icon(folder.blocked ? 'block' : 'sparkle')),
+    h('span', { class: 'title' }, folder.title),
+    h(
+      'span',
+      {
+        class: 'agent-block',
+        title: folder.blocked ? 'Unblock this session' : 'Block this session',
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          api.blockAgent(folder.id, !folder.blocked);
+          showFlash(folder.blocked ? 'Unblocked' : 'Session blocked. Only a new token, in Settings, shuts out every agent');
+        },
+      },
+      icon(folder.blocked ? 'unlocked' : 'block'),
+    ),
+    h('span', { class: 'chevron' }, icon('chevron')),
+  );
+  const used = folder.used.map((id) => {
+    const tab = s.tabs[id];
+    return (
+      tab &&
+      h(
+        'button',
+        {
+          class: `row agent-used${s.agent?.busy && s.agent.tabId === id ? ' agent-driving' : ''}`,
+          title: 'Your tab, which it used',
+          onclick: () => api.activate(id),
+          oncontextmenu: (e: Event) => {
+            e.preventDefault();
+            keepPeek();
+            api.tabMenu(id);
+          },
+        },
+        favicon(tab),
+        h('span', { class: 'title' }, tabTitle(tab)),
+      )
+    );
+  });
+  const own = folder.own.map((id) => s.tabs[id] && tabRow(s.tabs[id], space, { zone: 'today', beforeTabId: id }));
+  return h(
+    'div',
+    { class: `folder agent-folder${folder.collapsed ? '' : ' open'}${folder.busy ? ' busy' : ''}${folder.blocked ? ' blocked' : ''}` },
+    header,
+    h('div', { class: 'folder-children' }, ...own, ...used),
+  );
 }
 
 /** Dev servers on this machine; clicking one goes to its tab, or opens one. */
@@ -447,9 +525,10 @@ function todayRows(s: UiState, space: Space): HTMLElement[] {
   const pair = space.split && space.split.every((id) => space.today.includes(id) && s.tabs[id]) ? space.split : undefined;
   const rows: HTMLElement[] = [];
   let pairDrawn = false;
+  const inFolders = new Set(s.agentFolders?.flatMap((folder) => folder.own));
   for (const id of space.today) {
     const tab = s.tabs[id];
-    if (!tab) continue;
+    if (!tab || inFolders.has(id)) continue;
     // The row sits where whichever half comes first in the list is; the other half is skipped.
     if (pair && pair.includes(id)) {
       if (pairDrawn) continue;
@@ -488,7 +567,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
   const row = h(
     'button',
     {
-      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${
+      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${state?.asleep.includes(tab.id) && !tab.returned ? ' asleep' : ''}${
         state?.agent?.busy && state.agent.tabId === tab.id ? ' agent-driving' : ''
       }`,
     },
@@ -508,6 +587,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
           icon(tab.muted ? 'muted' : 'volume'),
         )
       : null,
+    tab.returned ? h('span', { class: 'returned-mark', title: 'Back from snooze' }, icon('clock')) : null,
     errorBadge(tab),
     isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: 'Boosted: your script or styles for this site run here' }, icon('zap')) : null,
     tab.device === 'mobile'
@@ -952,8 +1032,22 @@ function renderSitePanel() {
       return h('label', { class: 'site-row' }, h('span', {}, label), select);
     }),
   );
+  // Only while Settings has cookie banners refused: whether this site's are left to you.
+  const cookies: HTMLElement[] = [];
+  if (state.refuseCookieBanners && origin.startsWith('http')) {
+    const select = h('select', { class: 'mini-select', 'aria-label': 'Cookie banners' }) as HTMLSelectElement;
+    select.append(new Option('Refuse', 'refuse'), new Option('Leave', 'leave'));
+    select.value = state.cookieBannerExceptions?.some((exempt) => boostMatches(tab.url, exempt)) ? 'leave' : 'refuse';
+    select.addEventListener('change', () => api.leaveCookieBanners(tab.url, select.value === 'leave'));
+    cookies.push(h('label', { class: 'site-row' }, h('span', {}, 'Cookie banners'), select));
+    if (select.value === 'refuse' && state.cookieBannersLeft.includes(tab.id)) {
+      cookies.push(h('p', { class: 'site-note' }, 'This site forgets the refusal and keeps asking, so Flecha stopped answering it in this tab.'));
+    }
+  }
+  $('site-cookies').replaceChildren(...cookies);
+  $('site-dark').setAttribute('aria-pressed', String(darkFor(state, tab.url)));
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
-  for (const id of ['site-copy', 'site-shot', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
+  for (const id of ['site-copy', 'site-shot', 'site-reader', 'site-dark', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
     ($(id) as HTMLButtonElement).disabled = !origin;
   }
 }
@@ -973,7 +1067,7 @@ function openExtension(button: HTMLElement, id: string, name: string) {
 }
 
 function extensionButton(extension: ExtensionsView['items'][number]): HTMLElement {
-  const letter = () => h('span', { class: 'favicon letter', style: `--hue: ${hueFor(extension.name)}` }, extension.name[0]?.toUpperCase() ?? '•');
+  const letter = () => h('span', { class: 'favicon letter', style: `--hue: ${hueFor(extension.name)}` }, initial(extension.name));
   const image = extension.icon ? (h('img', { src: extension.icon, draggable: 'false', alt: '' }) as HTMLImageElement) : letter();
   if (image instanceof HTMLImageElement) image.onerror = () => image.replaceWith(letter());
   const button: HTMLElement = h(
@@ -1026,17 +1120,22 @@ $('btn-password').oncontextmenu = (e) => {
 };
 $('btn-copy-link').onclick = () => {
   const tab = activeTab();
-  if (tab) api.copyText(tab.url);
+  if (tab) api.copyText(linkToCopy(tab.url, state?.cleanLinks));
 };
 $('site-copy').onclick = () => {
   const tab = activeTab();
-  if (tab) api.copyText(tab.url);
+  if (tab) api.copyText(linkToCopy(tab.url, state?.cleanLinks));
   toggleSitePanel(false);
 };
 $('site-shot').onclick = () => {
   toggleSitePanel(false);
   api.capturePage();
 };
+$('site-reader').onclick = () => {
+  toggleSitePanel(false);
+  api.toggleReader();
+};
+$('site-dark').onclick = () => api.toggleDarkSite();
 $('site-boost').onclick = () => {
   toggleSitePanel(false);
   api.editBoost('script');
@@ -1152,10 +1251,65 @@ function renderMedia(s: UiState) {
   const toggle = $('media-toggle');
   toggle.dataset.tip = s.media!.playing ? 'Pause' : 'Play';
   toggle.replaceChildren(icon(s.media!.playing ? 'pause' : 'play'));
+  $('media-subtitles').hidden = !s.subtitles?.ready || !s.media!.playing || s.subtitling?.tabId === tab.id;
 }
+$('media-subtitles').addEventListener('click', () => state?.media && api.liveSubtitles(state.media.tabId));
 $('media-open').addEventListener('click', () => state?.media && api.activate(state.media.tabId));
 $('media-toggle').addEventListener('click', () => state?.media && api.mediaControl(state.media.tabId, 'toggle'));
 $('media-dismiss').addEventListener('click', () => state?.media && api.mediaControl(state.media.tabId, 'dismiss'));
+
+// ---- the subtitles card: offered while the tab on screen plays, then what became of them -----
+
+/** Tabs whose offer was closed. */
+const noSubtitles = new Set<string>();
+const languageNames = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' });
+const ACTION_NAMES = { anyway: 'Make Anyway', live: 'Live Subtitles', file: 'Make Subtitles', settings: 'Open Settings' };
+
+function renderSubtitles(s: UiState) {
+  const now = s.subtitling;
+  const playing = activeTab();
+  const offered = !now && !!s.subtitles?.ready && !!playing?.audible && !noSubtitles.has(playing.id);
+  const note = now?.note;
+  $('subtitles-note').hidden = !note;
+  if (note) {
+    $('subtitles-note-title').textContent = note.title;
+    $('subtitles-note-text').textContent = note.names?.length ? `${note.names.join(', ')}. ${note.text}` : note.text;
+    $('subtitles-note-action').hidden = !note.action;
+    if (note.action) $('subtitles-note-action').textContent = ACTION_NAMES[note.action];
+  }
+  const card = $('subtitles-card');
+  card.hidden = !offered && (!now || now.phase === 'ask' || (now.phase === 'problem' && !now.words));
+  if (card.hidden) return;
+  card.classList.toggle('listening', now?.phase === 'live');
+  const language = now?.translate ? 'en' : now?.language;
+  const percent = now?.progress === undefined ? '' : ` ${Math.round(now.progress * 100)}%`;
+  const said = !now
+    ? 'Live Subtitles'
+    : now.phase === 'starting'
+      ? 'Starting subtitles…'
+      : now.phase === 'live'
+        ? `Live subtitles${language ? ` · ${languageNames.of(language)}` : ''}`
+        : now.phase === 'making'
+          ? `Making subtitles…${percent}`
+          : 'Subtitles ready to save';
+  $('subtitles-title').textContent = said;
+  $('subtitles-open').dataset.tip = now ? 'Go to tab' : 'Write down what is said, on this computer';
+  $('subtitles-save').hidden = !now?.words;
+  $('subtitles-stop').dataset.tip = !now ? 'Hide' : now.phase === 'making' ? 'Cancel' : now.phase === 'done' || now.phase === 'problem' ? 'Close' : 'Stop';
+  const bar = $('subtitles-bar');
+  bar.hidden = now?.phase !== 'making';
+  (bar.firstElementChild as HTMLElement).style.width = `${Math.round((now?.progress ?? 0) * 100)}%`;
+}
+$('subtitles-open').addEventListener('click', () => (state?.subtitling ? api.activate(state.subtitling.tabId) : api.liveSubtitles()));
+$('subtitles-save').addEventListener('click', () => api.subtitlesMenu());
+$('subtitles-stop').addEventListener('click', () => {
+  if (state?.subtitling) return api.stopSubtitles();
+  const tab = activeTab();
+  if (tab) noSubtitles.add(tab.id);
+  if (state) renderSubtitles(state);
+});
+$('subtitles-note-dismiss').addEventListener('click', () => api.stopSubtitles());
+$('subtitles-note-action').addEventListener('click', () => state?.subtitling?.note?.action && api.subtitlesAction(state.subtitling.note.action));
 
 // ---- sites that need DRM ----------------------------------------------------------------
 
@@ -1184,6 +1338,35 @@ $('apple-dismiss').onclick = () => (appleNotice.hidden = true);
 $('apple-open').onclick = () => {
   appleNotice.hidden = true;
   api.openApplePasswords();
+};
+
+// ---- graphics acceleration off ------------------------------------------------------------
+
+const graphicsRestart = $<HTMLButtonElement>('graphics-restart');
+api.onGraphicsOff(({ still, canRestart, windowsReopen }) => {
+  $('graphics-notice-title').textContent = still ? 'Graphics acceleration is still off' : 'Graphics acceleration is off';
+  $('graphics-notice-text').textContent = still
+    ? 'Flecha restarted, but 3D, maps and some effects are still missing. Restarting your computer may bring them back.'
+    : `It stopped responding several times, so 3D, maps and some effects are missing on every site. ${canRestart ? 'Restart Flecha' : 'Quit Flecha and open it again'} to get them back.`;
+  // Another restart wouldn't help; and before one, what it costs.
+  graphicsRestart.hidden = still || !canRestart;
+  $('graphics-notice-lost').hidden = graphicsRestart.hidden;
+  $('graphics-notice-lost').textContent = windowsReopen
+    ? 'Your windows and tabs come back. Incognito windows, Flechinhas and text typed in a page don’t.'
+    : 'Your tabs stay in the sidebar, but only one window opens again. Incognito windows, Flechinhas and text typed in a page are lost.';
+  $('graphics-notice').hidden = false;
+});
+$('graphics-dismiss').onclick = () => ($('graphics-notice').hidden = true);
+graphicsRestart.onclick = async () => {
+  graphicsRestart.disabled = true;
+  graphicsRestart.textContent = 'Restarting…';
+  const problem = await api.restartFlecha().catch(() => 'failed' as const);
+  // Still here.
+  $('graphics-notice-text').textContent =
+    problem === 'held' ? 'Flecha didn’t restart: a page or a download is keeping it open. Answer its question, then try again.' : 'Flecha couldn’t restart itself. Quit it and open it again.';
+  graphicsRestart.disabled = false;
+  graphicsRestart.textContent = 'Restart Flecha';
+  graphicsRestart.hidden = $('graphics-notice-lost').hidden = problem === 'failed';
 };
 
 // ---- Space editor -------------------------------------------------------------------
@@ -1290,10 +1473,13 @@ interface PaletteItem {
   run: () => void;
   /** Shown under the results while this item is selected, e.g. a decoded JWT. */
   detail?: string;
+  /** "Search my history for…": the last item, and the bar stays open for what it finds. */
+  lookup?: boolean;
 }
 
 const palette = $('palette');
 const paletteInput = $<HTMLInputElement>('palette-input');
+const paletteAddress = addressField(paletteInput);
 const paletteList = $('palette-results');
 let paletteMode: PaletteMode = 'new-tab';
 let paletteItems: PaletteItem[] = [];
@@ -1304,11 +1490,13 @@ function openPalette(mode: PaletteMode) {
   palette.hidden = false;
   const space = state?.spaces.find((s) => s.id === state!.activeSpaceId);
   const active = space?.activeTabId ? state?.tabs[space.activeTabId] : undefined;
-  paletteInput.value = mode === 'navigate' && active && active.url !== 'about:blank' ? active.url : '';
+  paletteAddress.show(mode === 'navigate' && active && active.url !== 'about:blank' ? active.url : '');
   paletteInput.focus();
   paletteInput.select();
   selected = 0;
   historyResults = [];
+  stopLookup();
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 }
@@ -1316,13 +1504,15 @@ function openPalette(mode: PaletteMode) {
 function closePalette() {
   if (palette.hidden) return;
   palette.hidden = true;
+  clearTimeout(meaningTimer);
+  stopLookup();
   api.closePalette();
 }
 
-type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
+type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive' | 'By Meaning' | 'Can’t Find It?';
 
 /** Commands the bar can run, found by typing any word of their label or keywords. */
-const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; run: () => void }> = [
+const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; when?: () => boolean; run: () => void }> = [
   { label: 'New Space', keywords: 'space create add', icon: 'space', shortcut: 'newSpace', run: () => api.newSpace() },
   { label: 'Edit Space', keywords: 'space rename emoji colour color icon', icon: 'space', run: () => state && openSpaceEditor(state.activeSpaceId) },
   { label: 'New Flechinha Window', keywords: 'flechinha little mini small window quick lookup', icon: 'miniWindow', shortcut: 'newFlechinha', run: () => api.newFlechinha() },
@@ -1333,6 +1523,13 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Toggle Sidebar', keywords: 'sidebar hide show', icon: 'sidebar', shortcut: 'toggleSidebar', run: () => api.toggleSidebar() },
   { label: 'Clear Today Tabs', keywords: 'clear archive today close', icon: 'archive', shortcut: 'clearToday', run: () => api.clearToday() },
   { label: 'Show Downloads', keywords: 'downloads files', icon: 'download', run: () => (downloadsPanel.hidden = false) },
+  // An incognito window keeps no Spaces, so no notes.
+  ...(document.documentElement.dataset.incognito !== undefined
+    ? []
+    : [
+        { label: 'Space Notes', keywords: 'space notes notepad note checklist todo scratchpad', icon: 'note' as const, run: () => toggleNotes(true) },
+        { label: 'Add Page to Notes', keywords: 'add page notes note save link selection clip space', icon: 'note' as const, run: () => api.addPageToNotes() },
+      ]),
   {
     label: 'Import from another browser',
     keywords: 'import migrate bookmarks history arc dia chrome safari firefox brave edge vivaldi opera',
@@ -1345,6 +1542,19 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     icon: 'import',
     run: () => api.importMenu(),
   },
+  { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', shortcut: 'summarizePage', run: () => api.openAi('summarize') },
+  { label: 'Ask About Page', keywords: 'ai local model ollama question chat demander poser page selection', icon: 'sparkle', run: () => api.openAi('ask') },
+  { label: 'Translate Page Text', keywords: 'ai local model ollama translation traduire traduction language selection', icon: 'sparkle', run: () => api.openAi('translate') },
+  { label: 'Explain Page', keywords: 'ai local model ollama explain simple expliquer selection', icon: 'sparkle', run: () => api.openAi('explain') },
+  { label: 'Find To-Dos on Page', keywords: 'ai local model ollama todos tasks dates deadlines tâches échéances', icon: 'sparkle', run: () => api.openAi('todos') },
+  { label: 'Compare Tabs', keywords: 'ai local model ollama compare selected split comparer comparaison onglets table', icon: 'sparkle', run: () => api.compareTabs() },
+  { label: 'Tidy Tabs with AI', keywords: 'ai local model ollama tidy group organize sort folders today ranger trier grouper onglets dossiers', icon: 'sparkle', run: () => api.tidyTabs() },
+  { label: 'Undo Tidy Tabs', keywords: 'ai tidy undo revert restore back folders today annuler défaire ranger onglets dossiers', icon: 'sparkle', when: () => !!state?.canUndoTidy, run: () => api.undoTidyTabs() },
+  { label: 'Fix Spelling and Grammar', keywords: 'ai local model ollama write correct proofread corriger correction orthographe grammaire fautes text field', icon: 'pencil', run: () => api.openWriting('fix') },
+  { label: 'Shorten', keywords: 'ai local model ollama write shorter raccourcir court text field', icon: 'pencil', run: () => api.openWriting('shorten') },
+  { label: 'Make It Friendlier', keywords: 'ai local model ollama write tone warm friendly ton amical chaleureux text field', icon: 'pencil', run: () => api.openWriting('friendly') },
+  { label: 'Make It More Formal', keywords: 'ai local model ollama write tone polite formal ton formel poli text field', icon: 'pencil', run: () => api.openWriting('formal') },
+  { label: 'Translate What I Wrote', keywords: 'ai local model ollama write translation traduire traduction text field', icon: 'pencil', run: () => api.openWriting('translate') },
   { label: 'Open Boosts', keywords: 'boosts folder scripts css', icon: 'zap', run: () => api.openBoostsFolder() },
   { label: 'Reveal Tab in Sidebar', keywords: 'reveal find show tab sidebar where', icon: 'sidebar', run: () => api.revealTab() },
   {
@@ -1354,8 +1564,16 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     run: () => state && api.resetSpaceTabs(state.activeSpaceId),
   },
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
+  { label: 'Reader Mode', keywords: 'reader reading mode article text read view', icon: 'reader', run: () => api.toggleReader() },
+  { label: 'Dark Mode for This Site', keywords: 'dark mode night invert black site page', icon: 'moon', run: () => api.toggleDarkSite() },
+  { label: 'Save This Page', keywords: 'save page copy offline download archive html', icon: 'download', run: () => api.savePage() },
+  { label: 'Save This Site…', keywords: 'save site website copy clone offline download mirror', icon: 'download', run: () => api.saveSite() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
+  { label: 'Live Subtitles', keywords: 'live subtitles captions transcribe speech video audio translate whisper', icon: 'subtitles', run: () => api.liveSubtitles() },
+  { label: 'Make Subtitles for This Video', keywords: 'make generate subtitles captions transcribe whole video audio file srt vtt whisper', icon: 'subtitles', run: () => api.makeSubtitles() },
+  { label: 'Save Subtitles', keywords: 'save export subtitles captions srt vtt', icon: 'subtitles', run: () => api.subtitlesMenu() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
+  { label: 'View Snoozed Tabs', keywords: 'snooze snoozed later tabs list', icon: 'clock', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
   { label: 'Fill Password', keywords: 'fill password sign in log in login autofill account key', icon: 'key', run: () => api.fillPassword() },
   { label: 'Suggest a Strong Password', keywords: 'suggest strong password generate new random sign up key', icon: 'key', run: () => api.suggestPassword() },
@@ -1373,11 +1591,12 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Import Spaces from File', keywords: 'import spaces restore backup file json', icon: 'import', run: () => api.openSettings('tabs-spaces') },
 ];
 
-function matchingActions(q: string) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+function matchingActions<T extends { label: string; keywords: string; when?: () => boolean }>(q: string, actions: T[]) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length || q.length < 2) return [];
-  return ACTIONS.filter((a) => {
-    const haystack = `${a.label} ${a.keywords}`.toLowerCase().split(/\s+/);
+  return actions.filter((a) => {
+    if (a.when && !a.when()) return false;
+    const haystack = fold(`${a.label} ${a.keywords}`).split(/\s+/);
     return words.every((w) => haystack.some((h) => h.startsWith(w)));
   });
 }
@@ -1391,9 +1610,8 @@ function itemIcon(source: IconName | TabInfo | string) {
 
 function updatePalette() {
   if (!state) return;
-  const q = paletteInput.value.trim();
-  const lower = q.toLowerCase();
-  const matches = (title: string, url: string) => !lower || title.toLowerCase().includes(lower) || url.toLowerCase().includes(lower);
+  const q = paletteAddress.value();
+  const matches = finder(q);
   const items: PaletteItem[] = [];
   const open = { navigate: api.navigate, 'new-tab': api.newTab, split: api.splitNew }[paletteMode];
   const activeId = state.spaces.find((s) => s.id === state!.activeSpaceId)?.activeTabId;
@@ -1401,12 +1619,17 @@ function updatePalette() {
 
   $('palette-mode').textContent = { navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode];
 
+  if (lookup) {
+    for (const entry of lookup.pages) items.push({ group: '', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    return showItems(items, lookup.note);
+  }
+
   if (q) {
     const isUrl = webAddress(q) !== undefined;
     const searchItem: PaletteItem = {
       group: '',
       icon: isUrl ? 'globe' : 'search',
-      label: q,
+      label: readableUrl(q),
       sub: isUrl ? 'Open' : `Search ${state.searchEngineName}`,
       run: () => open(q),
     };
@@ -1433,12 +1656,22 @@ function updatePalette() {
         run: () => (dev.url ? open(dev.url) : api.copyText(dev.copy ?? '', 'Copied')),
       });
     }
-    for (const action of matchingActions(q).slice(0, 4)) {
+    // `snooze` puts the tab you're on away, until any time its menu offers. Only by that word:
+    // "tomorrow" or "next week" is a search, and Enter would send the tab off instead.
+    if (/^snoo/i.test(q) && activeId && activeUrl !== 'about:blank' && !('incognito' in document.documentElement.dataset)) {
+      const until: Array<{ label: string; at?: number }> = [...snoozeChoices(), { label: 'a Date and Time…' }];
+      for (const { label, at } of matchingActions(q, until.map((c) => ({ ...c, label: `Snooze Until ${c.label}`, keywords: '' })))) {
+        items.push({ group: 'Actions', icon: 'clock', label, sub: at === undefined ? '' : momentLabel(at), run: () => api.snoozeTab(activeId, at) });
+      }
+    }
+    for (const action of matchingActions(q, ACTIONS).slice(0, 4)) {
       items.push({ group: 'Actions', icon: action.icon, label: action.label, sub: '', hint: action.shortcut && state.shortcuts[action.shortcut], run: action.run });
     }
     // A matching shortcut or action is what was meant (`gh 12`, `settings`); otherwise searching is.
     if (items.length && !isUrl) items.push(searchItem);
     else items.unshift(searchItem);
+    // A pasted magnet link is for the torrent app, not for the search engine.
+    items.unshift(...torrents.suggestions(q));
   }
 
   const openTabs = Object.values(state.tabs)
@@ -1466,11 +1699,22 @@ function updatePalette() {
       seen.add(item.url);
       items.push({ group: 'Archive', icon: item.url, label: item.title || item.url, sub: host(item.url), run: () => reopen(item.url) });
     }
+    for (const entry of meaningResults.filter((e) => !seen.has(e.url))) {
+      items.push({ group: 'By Meaning', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    }
+    if (canDescribe(q)) {
+      items.push({ group: 'Can’t Find It?', icon: 'sparkle', label: `Search my history for “${q}”`, sub: 'Only this text goes to your AI model', lookup: true, run: () => void lookUp(q) });
+    }
   }
+  showItems(items);
+}
 
+function showItems(items: PaletteItem[], note?: string) {
+  // Results that come in above the last item don't take the selection from it.
+  if (paletteItems[selected]?.lookup && items.at(-1)?.lookup) selected = items.length - 1;
   paletteItems = items;
   selected = Math.min(selected, Math.max(items.length - 1, 0));
-  const rows: HTMLElement[] = [];
+  const rows: HTMLElement[] = note ? [h('li', { class: 'note' }, note)] : [];
   let group: PaletteGroup | undefined;
   items.forEach((item, i) => {
     if (item.group !== group) {
@@ -1510,26 +1754,72 @@ function runItem(i: number) {
   const item = paletteItems[i];
   if (!item) return;
   item.run();
-  closePalette();
+  if (!item.lookup) closePalette();
 }
 
 // History lives in the main process; results arrive asynchronously and are dropped if stale.
 let historyResults: HistoryEntry[] = [];
 function refreshHistory() {
-  const q = paletteInput.value.trim();
+  const q = paletteAddress.value();
   if (!q) {
     historyResults = [];
     return;
   }
   api.searchHistory(q).then((results) => {
-    if (paletteInput.value.trim() !== q || palette.hidden) return;
+    if (paletteAddress.value() !== q || palette.hidden) return;
     historyResults = results;
     updatePalette();
   });
 }
 
+// Seen pages that are about what's typed, in other words. A model looks for them, so only once typing
+// has paused, and they come last: nothing above them moves.
+let meaningResults: HistoryEntry[] = [];
+let meaningTimer = 0;
+function refreshMeaning() {
+  clearTimeout(meaningTimer);
+  meaningResults = [];
+  const q = paletteInput.value.trim();
+  if (q.length < 4 || webAddress(q) !== undefined) return;
+  meaningTimer = window.setTimeout(async () => {
+    const results = await api.searchPages(q).catch(() => []);
+    if (!results.length || paletteInput.value.trim() !== q || palette.hidden) return;
+    meaningResults = results;
+    updatePalette();
+  }, 400);
+}
+
+// A page described in words its title doesn't have, looked for only when asked: a model gives words
+// for it (findPages.ts). What it finds takes the place of the other results until something is typed.
+let lookup: { note: string; pages: HistoryEntry[]; abort: AbortController } | undefined;
+/** Not an address, nor in an incognito window, which leaves the history and the model alone. */
+const canDescribe = (q: string) => q.length >= 4 && webAddress(q) === undefined && !('incognito' in document.documentElement.dataset);
+
+function stopLookup() {
+  lookup?.abort.abort();
+  lookup = undefined;
+}
+
+async function lookUp(q: string) {
+  stopLookup();
+  const mine = (lookup = { note: 'Asking your AI model for words to look for…', pages: [] as HistoryEntry[], abort: new AbortController() });
+  selected = 0;
+  updatePalette();
+  try {
+    const { pages, terms, model } = await api.findInHistory(q, mine.abort.signal);
+    mine.pages = pages;
+    if (pages.length) mine.note = `In your history, with words from ${model}`;
+    else mine.note = terms.length ? `Nothing in your history fits. Looked for ${terms.slice(0, 6).join(', ')}${terms.length > 6 ? '…' : '.'}` : `${model} gave no words to look for. Try describing the page differently.`;
+  } catch (err) {
+    mine.note = err instanceof Error ? err.message : String(err);
+  }
+  if (lookup === mine) updatePalette();
+}
+
 paletteInput.addEventListener('input', () => {
   selected = 0;
+  stopLookup();
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 });
@@ -1594,7 +1884,17 @@ function formatBytes(n: number) {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
+/** What a download in progress is waiting for, and the reason in full for the tooltip. */
+const WAITING = {
+  place: ['Choose where to save it', 'The window asks where to save each file, one after the other.'],
+  insecure: ['Not secure (http)', "This file didn't come over a secure connection all the way, so someone on the network could have changed it. Keep it only if you trust it."],
+  dangerous: ['Could harm your computer', 'Files of this kind can harm your computer. Keep it only if you trust where it comes from.'],
+  held: ['Held back by Chromium', 'Chromium is waiting for your answer before it keeps this file.'],
+} as const;
+
 function downloadStatus(d: DownloadInfo) {
+  if (d.waiting) return WAITING[d.waiting][0];
+  if (d.copy) return copyStatus(d.copy, d.state === 'progressing', formatBytes);
   if (d.state === 'completed') return formatBytes(d.received);
   if (d.state === 'cancelled') return 'Cancelled';
   if (d.state === 'interrupted') return 'Failed';
@@ -1610,24 +1910,34 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
 
   $('downloads-list').replaceChildren(
     ...items.map((d) => {
+      // A file held back needs a yes or a no; one that waits for its Save dialog has it there.
+      const held = !!d.waiting && d.waiting !== 'place';
       const progress = d.state === 'progressing' && d.total ? d.received / d.total : d.state === 'completed' ? 1 : 0;
       return h(
         'li',
         {
-          class: `download ${d.state}`,
-          title: d.state === 'completed' ? 'Open' : d.url,
+          class: `download ${d.state}${held ? ' held' : ''}`,
+          title: d.waiting ? `${WAITING[d.waiting][1]}\n${d.url}` : d.state === 'completed' ? 'Open' : d.url,
           onclick: () => api.openDownload(d.id),
         },
         h('span', { class: 'name' }, d.filename),
         h('span', { class: 'status' }, downloadStatus(d)),
-        d.state === 'progressing'
+        d.state === 'progressing' && !d.waiting
           ? h('span', { class: 'bar' }, h('span', { class: 'fill', style: `width: ${Math.round(progress * 100)}%` }))
+          : null,
+        held
+          ? h(
+              'span',
+              { class: 'choice' },
+              h('button', { class: 'text-button', onclick: () => api.keepDownload(d.id) }, 'Keep…'),
+              h('button', { class: 'text-button', onclick: () => api.deleteDownload(d.id) }, 'Delete'),
+            )
           : null,
         h(
           'button',
           {
             class: 'icon-button',
-            title: d.state === 'progressing' ? 'Cancel' : 'Show in Finder',
+            title: d.state === 'progressing' ? (d.copy ? 'Stop, and keep what is saved' : 'Cancel') : 'Show in Finder',
             onclick: (e: Event) => {
               e.stopPropagation();
               if (d.state === 'progressing') api.cancelDownload(d.id);
@@ -1650,6 +1960,210 @@ document.addEventListener('mousedown', (e) => {
     downloadsPanel.hidden = true;
   }
 });
+
+// ---- Space notes ------------------------------------------------------------------
+
+const notePanel = $('note-panel');
+const noteInput = $<HTMLTextAreaElement>('note-input');
+const noteView = $('note-view');
+
+/** Each Space's note is the text of its own editor; the pad sends what is typed to the Space it was typed in (lib/notes.ts). */
+const notePad: NotePad = new NotePad(
+  { get: (id) => api.getSpaceNote(id), edit: (id, base, text, from) => api.editSpaceNote(id, base, text, from) },
+  { changed: (id) => id === notePad.shown && drawNote() },
+);
+api.onSpaceNote((id, text, from) => notePad.receive(id, text, from));
+
+/** Puts text in the field. When another window changed it, the caret and scroll stay with the words around them. */
+function setNoteText(next: string) {
+  const before = noteInput.value;
+  if (before === next) return;
+  const { selectionStart, selectionEnd, selectionDirection, scrollTop } = noteInput;
+  noteInput.value = next;
+  noteInput.setSelectionRange(mapCaret(before, next, selectionStart), mapCaret(before, next, selectionEnd), selectionDirection);
+  noteInput.scrollTop = scrollTop;
+}
+
+/** The note as read: its checkboxes can be ticked and its links opened. Text goes in as text, never as markup. */
+function renderNoteView(text: string) {
+  const { scrollTop } = noteView;
+  noteView.replaceChildren(
+    ...parseNote(text).map((line) => {
+      const from = line.box ? line.box.body : line.start;
+      const body = text.slice(from, line.end);
+      const parts: Node[] = [];
+      let at = 0;
+      const plain = (to: number) => to > at && parts.push(h('span', { dataset: { off: String(from + at) } }, body.slice(at, to)));
+      for (const link of findLinks(body)) {
+        plain(link.start);
+        parts.push(
+          h(
+            'a',
+            {
+              href: link.url,
+              dataset: { off: String(from + link.start) },
+              title: link.url,
+              onclick: (e: Event) => {
+                e.preventDefault();
+                api.newTab(link.url);
+              },
+            },
+            body.slice(link.start, link.end),
+          ),
+        );
+        at = link.end;
+      }
+      plain(body.length);
+      const classes = ['note-line', ...(line.box ? ['has-box', ...(line.box.checked ? ['done'] : [])] : [])];
+      const row = h('div', { class: classes.join(' '), dataset: { end: String(line.end) } });
+      if (line.box) {
+        const { mark } = line.box;
+        row.append(
+          h('input', { type: 'checkbox', class: 'note-box', checked: line.box.checked, 'aria-label': 'Done', onchange: () => tickNoteBox(mark) }),
+          h('span', { class: 'note-text' }, ...parts),
+        );
+      } else row.append(...parts);
+      return row;
+    }),
+  );
+  noteView.scrollTop = scrollTop;
+}
+
+function tickNoteBox(mark: number) {
+  const sync = notePad.current;
+  if (!sync || !notePad.shown) return;
+  const next = toggleBox(sync.value, mark);
+  if (next === sync.value) return;
+  setNoteText(next);
+  notePad.type(next);
+  renderNoteView(next);
+  // Ticking is one click: it shows in the other windows at once, not after the typing pause.
+  void notePad.flush(notePad.shown);
+}
+
+/** Shows the Space's note: the field while it is being written (or empty), the readable view otherwise. */
+function drawNote() {
+  const sync = notePad.current;
+  noteInput.disabled = !sync;
+  if (!sync) {
+    noteInput.value = '';
+    noteInput.hidden = false;
+    noteView.hidden = true;
+    return;
+  }
+  setNoteText(sync.value);
+  const writing = document.activeElement === noteInput || !sync.value;
+  if (!writing) renderNoteView(sync.value);
+  noteInput.hidden = !writing;
+  noteView.hidden = writing;
+}
+
+function writeNote(offset?: number) {
+  const { scrollTop } = noteView;
+  noteView.hidden = true;
+  noteInput.hidden = false;
+  noteInput.focus();
+  const at = offset ?? noteInput.value.length;
+  noteInput.setSelectionRange(at, at);
+  if (offset !== undefined) noteInput.scrollTop = scrollTop;
+}
+
+function readNote() {
+  const sync = notePad.current;
+  if (!sync?.value) return;
+  const { scrollTop } = noteInput;
+  renderNoteView(sync.value);
+  noteInput.hidden = true;
+  noteView.hidden = false;
+  noteView.scrollTop = scrollTop;
+}
+
+/** Where in the note a click on its readable view lands. */
+function noteOffsetAt(e: MouseEvent, text: string) {
+  const caret = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = caret?.startContainer;
+  const word = (node instanceof Text ? node.parentElement : (node as Element | null | undefined))?.closest<HTMLElement>('[data-off]');
+  if (caret && node instanceof Text && word) return Number(word.dataset.off) + caret.startOffset;
+  const line = (e.target as Element).closest<HTMLElement>('.note-line');
+  return line ? Number(line.dataset.end) : text.length;
+}
+
+function renderNotePanel(s: UiState) {
+  const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
+  $('btn-note').classList.toggle('has-note', s.notedSpaces.includes(space.id));
+  $('note-dot').hidden = !s.notedSpaces.includes(space.id);
+  $('note-title').textContent = `${space.name} notes`;
+  // The Space changed (a shortcut, another click): its note takes the place of the one before.
+  if (!notePanel.hidden && notePad.shown !== space.id) void showNote(space.id);
+}
+
+async function showNote(spaceId: string) {
+  const loading = notePad.show(spaceId);
+  drawNote();
+  const loaded = await loading;
+  if (notePad.shown !== spaceId) return;
+  drawNote();
+  if (loaded && !notePanel.hidden && !noteInput.hidden && noteView.hidden && !noteInput.disabled && !noteInput.value) noteInput.focus();
+}
+
+function toggleNotes(open = notePanel.hidden) {
+  if (open === !notePanel.hidden) return;
+  notePanel.hidden = !open;
+  if (!open) {
+    if (notePad.shown) void notePad.flush(notePad.shown);
+    return;
+  }
+  downloadsPanel.hidden = true;
+  const spaceId = state?.activeSpaceId;
+  if (spaceId) void showNote(spaceId);
+}
+
+$('btn-note').onclick = () => toggleNotes();
+$('btn-note-add').onclick = () => api.addPageToNotes();
+noteInput.addEventListener('input', () => {
+  notePad.type(noteInput.value);
+  // A page that isn't on screen has its timers slowed down: what is typed there goes now.
+  if (document.hidden && notePad.shown) void notePad.flush(notePad.shown);
+});
+noteInput.addEventListener('blur', () => {
+  if (notePad.shown) void notePad.flush(notePad.shown);
+  // Another window or app taking the focus is not the end of writing.
+  if (document.hasFocus()) readNote();
+});
+noteView.addEventListener('click', (e) => {
+  // A click on a box or a link is theirs, and so is the end of selecting words to copy.
+  if ((e.target as Element).closest('a, input') || getSelection()?.toString()) return;
+  writeNote(noteOffsetAt(e, notePad.current?.value ?? ''));
+});
+noteInput.addEventListener('keydown', (e) => {
+  // Return carries a checklist on to the next box. Everything else, shortcuts included, is left to the browser.
+  if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const edit = continueList(noteInput.value, noteInput.selectionStart, noteInput.selectionEnd);
+  if (!edit) return;
+  e.preventDefault();
+  noteInput.setSelectionRange(edit.from, edit.to);
+  // As typing, so ⌘Z takes it back.
+  if (edit.insert ? document.execCommand('insertText', false, edit.insert) : document.execCommand('delete')) return;
+  noteInput.setRangeText(edit.insert, edit.from, edit.to, 'end');
+  noteInput.dispatchEvent(new Event('input'));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || notePanel.hidden) return;
+  if (document.activeElement === noteInput && noteInput.value) noteInput.blur();
+  else toggleNotes(false);
+});
+document.addEventListener('mousedown', (e) => {
+  const target = e.target as Node;
+  if (!notePanel.hidden && !notePanel.contains(target) && !$('btn-note').contains(target)) toggleNotes(false);
+});
+// What is typed reaches the other windows when this one is left, not only after the pause.
+window.addEventListener('blur', () => notePad.flushAll());
+document.addEventListener('visibilitychange', () => document.hidden && notePad.flushAll());
+window.addEventListener('pagehide', () => notePad.flushAll());
+if (document.documentElement.dataset.incognito !== undefined) $('btn-note').hidden = true;
+api.onState(renderNotePanel);
+
+const torrents = setupTorrents({ panel: downloadsPanel, h, icon, formatBytes });
 
 // ---- drop a tab on the page to split ---------------------------------------------------
 
@@ -1719,6 +2233,7 @@ function isOverlayActive() {
     !palette.hidden ||
     !spaceEditor.hidden ||
     !downloadsPanel.hidden ||
+    !notePanel.hidden ||
     !sitePanel.hidden ||
     !splitDrop.hidden ||
     Boolean(activeDraggedTabId) ||
@@ -1878,6 +2393,7 @@ acceptDrops($('today'), { zone: 'today' });
 acceptDrops($('btn-newtab'), { zone: 'today' });
 
 const activeSpace = () => state?.spaces.find((s) => s.id === state!.activeSpaceId);
+$('agent-status').addEventListener('click', () => api.openSettings(state?.agent?.sessionId ? `agents/${encodeURIComponent(state.agent.sessionId)}` : 'agents'));
 $('local-servers-header').addEventListener('click', () => api.setLocalServersCollapsed(!state?.localServersCollapsed));
 $('btn-new-folder').addEventListener('click', (e) => {
   e.stopPropagation();

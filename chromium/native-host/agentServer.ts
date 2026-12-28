@@ -1,7 +1,9 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { AgentPeer } from '../shared/agentTools';
+import { agentPeer } from './agentPeer';
 
 /**
  * The agent bridge's HTTP side, for the native messaging host, as the Electron version
@@ -23,11 +25,14 @@ const MAX_BODY = 4 * 1024 * 1024;
  */
 export class McpBridge {
   private server?: http.Server;
+  /** The names clients gave when they connected, by the session id they got for it. */
+  private clients = new Map<string, string>();
   port?: number;
 
   constructor(
-    private register: (mcp: McpServer) => void,
+    private register: (mcp: McpServer, peer: AgentPeer) => void,
     private token: () => string,
+    private identify = agentPeer,
   ) {}
 
   get running() {
@@ -80,7 +85,7 @@ export class McpBridge {
     const body = req.method === 'POST' ? await readJson(req) : undefined;
     // Stateless: a fresh server and transport per request, as the SDK recommends.
     const mcp = new McpServer({ name: 'flecha', version: '0.1.0' });
-    this.register(mcp);
+    this.register(mcp, await this.identify(req.socket, this.client(req, res, body)));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();
@@ -89,6 +94,28 @@ export class McpBridge {
     await mcp.connect(transport);
     await transport.handleRequest(req, res, body);
   }
+
+  /**
+   * The client a request is from. The transport keeps no sessions, so a session id only serves to
+   * know a client again; one this server doesn't know (Flecha was reopened) is as good as any.
+   */
+  private client(req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {
+    const said = clientName(body);
+    let session = [req.headers['mcp-session-id']].flat()[0]?.slice(0, 100);
+    if (said !== undefined) {
+      session = randomUUID();
+      this.clients.set(session, said);
+      if (this.clients.size > 500) this.clients.delete(this.clients.keys().next().value!);
+      res.setHeader('mcp-session-id', session);
+    }
+    return { name: (session && this.clients.get(session)) ?? req.headers['user-agent'], session };
+  }
+}
+
+/** What a client says of itself in its first message. */
+function clientName(body: unknown): string | undefined {
+  const { method, params } = (body ?? {}) as { method?: unknown; params?: { clientInfo?: { name?: unknown } } };
+  return method === 'initialize' && typeof params?.clientInfo?.name === 'string' ? params.clientInfo.name.slice(0, 100) : undefined;
 }
 
 class BadRequest extends Error {

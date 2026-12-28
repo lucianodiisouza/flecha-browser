@@ -5,6 +5,11 @@
  * - Importing from other browsers (browserImport.ts), or from a bookmarks file one exported:
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
+ * - The daily backup of the Spaces (spacesBackup.ts), in a folder of the user's.
+ * - Restarting Flecha (restart.ts), which an extension can't ask for.
+ * - Websites saved in Downloads (siteCopy.ts): the shell reads and fetches, the host writes.
+ * - Automatic subtitles (subtitles.ts): the shell sends sound, whisper.cpp on this computer
+ *   writes down what is said in it.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -15,9 +20,17 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
-import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
+import { compileBoost } from '../shared/compileBoost';
+import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
+import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
+import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
+import { SiteCopies } from './siteCopy';
+import { voiceDetector } from './speech';
+import { Subtitles, sweepRecordings } from './subtitles';
+import { chooseModelFile, modelFolders } from './whisper';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -72,12 +85,23 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void bridge.stop().finally(() => process.exit(0)));
+process.stdin.on('end', () => {
+  subtitles.stop();
+  void Promise.allSettled([bridge.stop(), copies.endAll()]).then(() => process.exit(0));
+});
 
 // ---- what the shell asks for --------------------------------------------------
 
 /** System Settings' Full Disk Access list, where Flecha has to be turned on to read Safari. */
 const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
+/** Far above any real .torrent file. */
+const MAX_TORRENT_FILE = 20 * 1024 * 1024;
+/** The path of a .torrent file, and of nothing else on the disk. */
+function torrentFile(file: unknown) {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.torrent$/i.test(file)) throw new Error('Not a .torrent file');
+  return file;
+}
+const copies = new SiteCopies();
 
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
@@ -100,6 +124,31 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Apple Passwords is only on macOS'));
       execFile('open', ['-b', 'com.apple.Passwords'], (err) => (err ? reject(err) : resolve()));
     }),
+  writeBackup: (folder: string, json: string) => saveBackup(String(folder), String(json)),
+  chooseBackupFolder: () => chooseBackupFolder(),
+  defaultBackupFolder: () => defaultBackupFolder(),
+  openPrivacySettings: () => openPrivacySettings(),
+  readTorrentFile: (file: string) => {
+    const torrent = torrentFile(file);
+    if (fs.statSync(torrent).size > MAX_TORRENT_FILE) throw new Error('Too big for a .torrent file');
+    return fs.readFileSync(torrent).toString('base64');
+  },
+  openTorrent: (magnetOrFile: string) =>
+    new Promise<void>((resolve, reject) => {
+      const target = /^magnet:\?\S+$/i.test(String(magnetOrFile)) ? String(magnetOrFile) : torrentFile(magnetOrFile);
+      if (process.platform !== 'darwin') return reject(new Error('Only on macOS'));
+      execFile('open', [target], (err) => (err ? reject(err) : resolve()));
+    }),
+  isAppOpen: (app: string) =>
+    new Promise<boolean>((resolve, reject) => {
+      const name = ({ qbittorrent: 'qbittorrent', transmission: '^transmission' } as Record<string, string>)[String(app)];
+      if (!name || process.platform === 'win32') return reject(new Error('Can’t tell'));
+      // pgrep ends with 1 when nothing matches, and higher when it couldn't look.
+      execFile('pgrep', ['-i', name], (err) => (!err ? resolve(true) : err.code === 1 ? resolve(false) : reject(err)));
+    }),
+  subtitlesStatus: (prefs) => subtitles.status(prefs ?? {}),
+  removeSubtitlesModel: (file: string) => subtitles.removeModel(String(file)),
+  chooseSubtitlesModel: (prompt: string) => chooseModelFile(String(prompt)),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {
@@ -108,7 +157,20 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  // One at a time: asked again while Flecha is quitting, it's the same restart.
+  restartFlecha: () => (restarting ??= restartFlecha(appSupport('Flecha Browser')).finally(() => (restarting = undefined))),
+  copyStart: (options) => copies.start(options),
+  copyPage: (id, input) => copies.page(id, input),
+  copyAlias: (id, address, page) => copies.alias(id, address, page),
+  copyFileStart: (id, file) => copies.fileStart(id, file),
+  copyFileChunk: (id, file, base64) => copies.fileChunk(id, file, base64),
+  copyFileEnd: (id, file, ok) => copies.fileEnd(id, file, ok),
+  copyJoin: (id, url, tracks) => copies.join(id, url, tracks),
+  copyWritePage: (id, key, last, leftOut) => copies.writePage(id, key, last, leftOut),
+  copyFinish: (id, end) => copies.finish(id, end),
+  copyShow: (folder, open) => copies.show(folder, open),
 };
+let restarting: Promise<'held'> | undefined;
 
 async function receive(message: ToHost) {
   if (message.type === 'call') {
@@ -124,8 +186,19 @@ async function receive(message: ToHost) {
     await setAgent(!!message.enabled && !!token);
   } else if (message.type === 'toolResult') {
     tools.get(message.id)?.(message.result);
+  } else if (message.type === 'subtitles') {
+    await subtitles.take(message.ask);
   }
 }
+
+// ---- subtitles --------------------------------------------------------------------
+
+const subtitles = new Subtitles({
+  say: (say) => send({ type: 'subtitles', say }),
+  detector: () => voiceDetector(fvadWasm),
+  folders: modelFolders(path.join(appSupport('Flecha Browser'), 'Subtitle Models'), appSupport),
+});
+sweepRecordings();
 
 // ---- the agent bridge -----------------------------------------------------------
 
@@ -133,8 +206,8 @@ let token = '';
 let nextTool = 1;
 const tools = new Map<number, (result: AgentResult) => void>();
 
-/** Each tool, as agentServer.ts describes it, is run by the shell. */
-function register(mcp: McpServer) {
+/** Each tool, as agentServer.ts describes it, is run by the shell, which is told who asks. */
+function register(mcp: McpServer, peer: AgentPeer) {
   for (const [name, spec] of Object.entries(AGENT_TOOLS)) {
     const run = (args: Record<string, unknown> = {}) =>
       new Promise<AgentResult>((resolve) => {
@@ -147,13 +220,17 @@ function register(mcp: McpServer) {
           resolve(result);
         };
         tools.set(id, finish);
-        send({ type: 'tool', id, name, args });
+        send({ type: 'tool', id, name, args, peer });
       });
     // The specs are typed one by one; in a loop they're all the same to us.
     (mcp.registerTool as (name: string, spec: object, cb: (args: Record<string, unknown>) => Promise<AgentResult>) => void)(
       name,
       spec,
-      (args) => run('inputSchema' in spec ? args : {}),
+      (args) => {
+        if (name !== 'save_boost' || !/\.ts\s*$/i.test(String(args.name))) return run('inputSchema' in spec ? args : {});
+        const build = compileBoost(String(args.name).trim().toLowerCase(), String(args.code));
+        return build.error ? Promise.resolve(fail(build.error)) : run({ ...args, build });
+      },
     );
   }
 }

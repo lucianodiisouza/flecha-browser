@@ -3,6 +3,8 @@ import type { IconName } from './icons.js';
 import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { primaryModifier } from '../lib/shortcuts';
 import { shownSpaceColor } from '../lib/spaceTint';
+import { addressField } from './addressField.js';
+import { finder, initial, lastGrapheme, readableHost, readableUrl } from '../../shared/unicode.ts';
 
 /**
  * Settings → Tabs & Spaces: favorites and every Space's pinned tree and Today tabs in one
@@ -42,7 +44,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ..
 function host(url: string) {
   try {
     const u = new URL(url);
-    return u.host.replace(/^www\./, '') || u.protocol.replace(':', '');
+    return readableHost(u.host.replace(/^www\./, '')) || u.protocol.replace(':', '');
   } catch {
     return url;
   }
@@ -56,7 +58,7 @@ function hueFor(text: string) {
 }
 
 function label(tab: Tab) {
-  return tab.customTitle || tab.title || tab.url;
+  return tab.customTitle || tab.title || readableUrl(tab.url);
 }
 
 function tabCount(nodes: PinnedNode[]): number {
@@ -100,7 +102,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
 
   function favicon(tab: Tab) {
     const site = host(tab.homeUrl ?? tab.url);
-    const letter = () => el('span', { class: 'tm-favicon letter', style: `--hue: ${hueFor(site)}` }, (site.replace(/^[^a-z0-9]+/i, '')[0] ?? '•').toUpperCase());
+    const letter = () => el('span', { class: 'tm-favicon letter', style: `--hue: ${hueFor(site)}` }, initial(site, { letters: true }));
     let hostname = '';
     try {
       hostname = new URL(tab.url).hostname;
@@ -120,8 +122,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   function matches(id: string) {
     const tab = view?.tabs[id];
     if (!tab) return false;
-    const q = query.trim().toLowerCase();
-    return !q || [tab.customTitle, tab.title, tab.url, tab.homeUrl].some((s) => s?.toLowerCase().includes(q));
+    return finder(query)(tab.customTitle, tab.title, tab.url, tab.homeUrl);
   }
 
   function render() {
@@ -187,7 +188,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
       el(
         'button',
         { class: 'tm-space-badge', style: `--space: ${shownSpaceColor(space.color)}`, title: 'Icon and colour', onclick: (e: MouseEvent) => openSpaceEditor(space.id, e.currentTarget as HTMLElement) },
-        space.emoji || space.name[0]?.toUpperCase() || '•',
+        space.emoji || initial(space.name),
       ),
       name,
       space.isolated ? el('span', { class: 'tm-tag', title: 'Separate cookies and logins' }, icon('lock')) : null,
@@ -259,8 +260,8 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
         seenFolders.add(node.id);
         if (!node.open) collapsed.add(node.id);
       }
-      const q = query.trim().toLowerCase();
-      const nameMatches = !!q && node.name.toLowerCase().includes(q);
+      const q = query.trim();
+      const nameMatches = !!q && finder(q)(node.name);
       // Searching opens folders that hold a match; a folder whose name matches shows everything in it.
       const key = `f:${node.id}`;
       order.push(key);
@@ -313,7 +314,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     if (editing?.kind === 'tab' && editing.id === id) return tabEditor(tab, depth);
     return el(
       'div',
-      { class: `tm-row tab${selected.has(key) ? ' selected' : ''}`, tabindex: '-1', draggable: 'true', dataset: { key, id }, style: `--depth: ${depth}`, title: tab.url },
+      { class: `tm-row tab${selected.has(key) ? ' selected' : ''}`, tabindex: '-1', draggable: 'true', dataset: { key, id }, style: `--depth: ${depth}`, title: readableUrl(tab.url) },
       el('span', { class: 'tm-disclosure-space' }),
       favicon(tab),
       el('span', { class: 'tm-title' }, label(tab)),
@@ -376,10 +377,12 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     const address = tab.homeUrl ?? tab.url;
     const focus = editing?.kind === 'tab' ? editing.focus : 'title';
     const title = el('input', { class: 'tm-input', value: label(tab), placeholder: 'Title', spellcheck: 'false', ...(focus === 'title' ? { 'data-autofocus': '' } : {}) });
-    const url = el('input', { class: 'tm-input url', value: address, placeholder: 'example.com', spellcheck: 'false', ...(focus === 'url' ? { 'data-autofocus': '' } : {}) });
+    const url = el('input', { class: 'tm-input url', placeholder: 'example.com', spellcheck: 'false', ...(focus === 'url' ? { 'data-autofocus': '' } : {}) });
+    const typed = addressField(url);
+    typed.show(address);
     wireEditor([title, url], async () => {
-      if (url.value.trim() !== address) {
-        const result = await api.editTabs({ op: 'setUrl', tabId: tab.id, url: url.value });
+      if (typed.value() !== address) {
+        const result = await api.editTabs({ op: 'setUrl', tabId: tab.id, url: typed.value() });
         if (result.error) return result.error;
       }
       if (title.value.trim() !== label(tab)) await api.editTabs({ op: 'renameTab', tabId: tab.id, title: title.value });
@@ -845,8 +848,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
       // The macOS emoji picker types into this field; keep its last emoji.
       emoji.addEventListener('focus', () => void api.showEmojiPanel());
       emoji.addEventListener('input', () => {
-        const chars = [...emoji!.value.trim()];
-        void update({ emoji: chars.slice(-1).join('') });
+        void update({ emoji: lastGrapheme(emoji!.value) ?? '' });
       });
       node.append(
         el('div', { class: 'tm-pop-row' }, emoji, name),
