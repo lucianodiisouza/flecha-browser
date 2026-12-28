@@ -1242,6 +1242,8 @@ async function start() {
       SEPARATOR,
       { label: 'Show What It Did', run: does('openSettings', `agents/${encodeURIComponent(sessionId)}`) },
       { label: session.blocked ? 'Unblock This Session' : 'Block This Session', run: does('agents:block', sessionId, !session.blocked) },
+      // Every agent has the same token: one that hides gets past a block, but not past a new token.
+      ...(session.blocked ? [{ label: 'New Token in Settings…', run: does('openSettings', 'agents') }] : []),
       SEPARATOR,
       { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
       { label: 'Close the Tabs It Opened', enabled: session.tabs.some((t) => t.opened), run: does('agents:close-tabs', sessionId) },

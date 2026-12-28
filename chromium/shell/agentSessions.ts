@@ -137,7 +137,7 @@ export function agentSessions(ctx: AgentSessionsContext) {
     name: (id: string | undefined) => (id && sessions.has(id) ? sessionTitle(sessions.get(id)!) : undefined),
     /**
      * Runs a tool for a session and writes it down, unless you blocked it. A block also counts for
-     * what was already under way: its answer doesn't leave Flecha.
+     * what was already under way: its answer doesn't leave Flecha, though what it did isn't undone.
      */
     async run(peer: AgentPeer, tool: AgentToolName, args: Record<string, unknown>, active: string | undefined, work: () => Promise<AgentResult>): Promise<AgentResult> {
       await ready;

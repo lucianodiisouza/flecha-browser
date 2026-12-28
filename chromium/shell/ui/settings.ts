@@ -27,7 +27,7 @@ function icon(name: IconName) {
 }
 
 setupTabsPane(icon);
-const agentsPane = setupAgentsPane(icon);
+const agentsPane = setupAgentsPane(icon, () => document.getElementById('newAgentToken')!.click());
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));
 

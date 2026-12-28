@@ -8,7 +8,7 @@ import { sessionPlace, sessionTitle, stepText } from '../lib/agentSessions';
  * used and what it did, with a button that blocks it. What a page or an agent calls itself is
  * only ever put in as text.
  */
-export function setupAgentsPane(icon: (name: IconName) => SVGSVGElement) {
+export function setupAgentsPane(icon: (name: IconName) => SVGSVGElement, newToken: () => void) {
   const api = window.settings;
   const list = document.getElementById('agentSessions')!;
   const clear = document.getElementById('clearAgentHistory') as HTMLButtonElement;
@@ -71,6 +71,19 @@ export function setupAgentsPane(icon: (name: IconName) => SVGSVGElement) {
     return parts;
   }
 
+  /** Blocks it before asking anything, then offers what a block can't do. */
+  async function blockSession(session: AgentSessionView) {
+    await api.blockAgent(session.id, true).then(load);
+    const answer = await askDialog({
+      message: `“${sessionTitle(session)}” is blocked. Make a new token too?`,
+      detail: 'Every agent has the same token, so one that hides may come back as another session. A new token shuts out all of them, until you give it to those you want.',
+      buttons: ['New Token', 'Not Now'],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (answer === 0) newToken();
+  }
+
   function draw(session: AgentSessionView) {
     const item = Object.assign(document.createElement('details'), { className: `agent-session${session.blocked ? ' blocked' : ''}`, open: unfolded.has(session.id) });
     item.dataset.id = session.id;
@@ -84,7 +97,7 @@ export function setupAgentsPane(icon: (name: IconName) => SVGSVGElement) {
     const chevron = el('span', 'chevron');
     chevron.append(icon('chevron'));
     // The name first: a list of buttons that all say "Block" tells a screen reader nothing.
-    const block = button(session.blocked ? 'Unblock' : 'Block', () => api.blockAgent(session.id, !session.blocked).then(load), session.blocked ? 'button' : 'button danger');
+    const block = button(session.blocked ? 'Unblock' : 'Block', () => (session.blocked ? api.blockAgent(session.id, false).then(load) : blockSession(session)), session.blocked ? 'button' : 'button danger');
     block.setAttribute('aria-label', `${session.blocked ? 'Unblock' : 'Block'} ${sessionTitle(session)}`);
     head.append(chevron, text, block);
     item.append(head);

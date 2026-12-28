@@ -146,7 +146,8 @@ async function find(port: number): Promise<Found | undefined> {
 
 /**
  * The Claude Code session a request is from: the program's own, or that of the one that started
- * it, since a session also runs scripts, and blocking it is to stop those too.
+ * it, since a session also runs scripts, and blocking it is to stop those too. One that is let go
+ * of (nohup, launchd) has no such parent any more, and counts as a program of its own.
  */
 async function claudeSession(line: Process[]) {
   for (const p of line) {
@@ -179,7 +180,7 @@ export async function agentPeer(socket: Socket, client: Client): Promise<AgentPe
   const own = `${p.pid}:${p.started}`;
   if (at.tunnel) {
     const device = at.address ?? 'another computer';
-    // Without an address, a block lasts as long as this tunnel.
+    // Without an address, a block lasts as long as this tunnel; with one, until the device gets another.
     return { id: `device:${device}:${own}`, lock: at.address ? `device:${at.address}` : `device:${own}`, app: said ?? 'Unknown program', device, tunnel: at.tunnel };
   }
   // Read each time: the session's name may change, and one process may start another session.

@@ -336,7 +336,7 @@ function agentFolder(folder: AgentFolder, s: UiState, space: Space) {
         onclick: (e: Event) => {
           e.stopPropagation();
           api.blockAgent(folder.id, !folder.blocked);
-          showFlash(folder.blocked ? 'Unblocked' : 'Blocked: it can’t use Flecha any more');
+          showFlash(folder.blocked ? 'Unblocked' : 'Session blocked. Only a new token, in Settings, shuts out every agent');
         },
       },
       icon(folder.blocked ? 'unlocked' : 'block'),

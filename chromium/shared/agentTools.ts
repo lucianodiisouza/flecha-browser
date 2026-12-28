@@ -18,7 +18,7 @@ export interface AgentTab {
 export interface AgentPeer {
   /** The same for as long as the session lasts. */
   id: string;
-  /** What blocking it goes by, so that starting again doesn't get it back in. */
+  /** What blocking it goes by, so that merely starting again doesn't get it back in. */
   lock: string;
   /** "Claude Code", "Cursor"… */
   app: string;
