@@ -8,6 +8,8 @@ import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
 import { setupTorrents } from './torrents.js';
 import { webAddress } from '../lib/url';
+import { finder, firstGrapheme, fold, initial, readableHost, readableUrl } from '../../shared/unicode.ts';
+import { addressField } from './addressField.js';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { NotePad, continueList, findLinks, mapCaret, parseNote, toggleBox } from '../lib/notes';
 import { boostMatches } from '../lib/boostFiles';
@@ -71,7 +73,7 @@ function host(url: string) {
   try {
     // Flecha's own pages (Boosts, in the Chromium build) are named, not shown as an extension id.
     if (url.startsWith(location.origin + '/') && location.protocol === 'chrome-extension:') return 'Flecha';
-    return new URL(url).host.replace(/^www\./, '');
+    return readableHost(new URL(url).host.replace(/^www\./, ''));
   } catch {
     return url;
   }
@@ -88,7 +90,7 @@ function favicon(tab: TabInfo) {
   if (tab.emoji) return h('span', { class: 'favicon tab-emoji' }, tab.emoji);
   const site = host(tab.url);
   const letter = () =>
-    h('span', { class: 'favicon letter', style: `--hue: ${hueFor(site)}` }, (site.replace(/^[^a-z0-9]+/i, '')[0] ?? '•').toUpperCase());
+    h('span', { class: 'favicon letter', style: `--hue: ${hueFor(site)}` }, initial(site, { letters: true }));
   let hostname = '';
   try {
     hostname = new URL(tab.url).hostname;
@@ -216,7 +218,7 @@ function render(s: UiState) {
             api.spaceMenu(sp.id);
           },
         },
-        sp.emoji ? h('span', { class: 'space-emoji' }, spaceIcon(sp.emoji)) : h('span', { class: 'space-initial' }, sp.name[0]?.toUpperCase() ?? '•'),
+        sp.emoji ? h('span', { class: 'space-emoji' }, spaceIcon(sp.emoji)) : h('span', { class: 'space-initial' }, initial(sp.name)),
       );
       return reorderable(dot, SPACE_DRAG, sp.id, api.moveSpace);
     }),
@@ -259,7 +261,7 @@ function renderEmptyState(s: UiState, space: Space, show: boolean) {
         ...topSites.map((site) =>
           h(
             'button',
-            { class: 'top-site', title: site.url, onclick: () => api.newTab(site.url) },
+            { class: 'top-site', title: readableUrl(site.url), onclick: () => api.newTab(site.url) },
             h('span', { class: 'top-site-icon' }, favicon({ id: '', url: site.url, title: '', lastActive: 0 })),
             h('span', { class: 'top-site-name' }, siteName(site)),
           ),
@@ -286,7 +288,7 @@ function siteName(entry: HistoryEntry) {
   const parts = entry.title.split(/\s+[-|–—·:]\s+/).map((p) => p.trim()).filter(Boolean);
   const named = parts.find((p) => p.length <= 18 && p.toLowerCase().replace(/\s/g, '').includes(site.split('.').pop()!.toLowerCase()));
   // A bare domain reads as a name ("X", "Figma"); hosts with ports stay as they are.
-  return named ?? (site === full ? site : site[0].toUpperCase() + site.slice(1));
+  return named ?? (site === full ? site : initial(site) + site.slice(firstGrapheme(site)?.length));
 }
 
 /** Host, a padlock or code icon for the kind of connection, and the environment badge. */
@@ -986,7 +988,7 @@ function openExtension(button: HTMLElement, id: string, name: string) {
 }
 
 function extensionButton(extension: ExtensionsView['items'][number]): HTMLElement {
-  const letter = () => h('span', { class: 'favicon letter', style: `--hue: ${hueFor(extension.name)}` }, extension.name[0]?.toUpperCase() ?? '•');
+  const letter = () => h('span', { class: 'favicon letter', style: `--hue: ${hueFor(extension.name)}` }, initial(extension.name));
   const image = extension.icon ? (h('img', { src: extension.icon, draggable: 'false', alt: '' }) as HTMLImageElement) : letter();
   if (image instanceof HTMLImageElement) image.onerror = () => image.replaceWith(letter());
   const button: HTMLElement = h(
@@ -1311,6 +1313,7 @@ interface PaletteItem {
 
 const palette = $('palette');
 const paletteInput = $<HTMLInputElement>('palette-input');
+const paletteAddress = addressField(paletteInput);
 const paletteList = $('palette-results');
 let paletteMode: PaletteMode = 'new-tab';
 let paletteItems: PaletteItem[] = [];
@@ -1321,7 +1324,7 @@ function openPalette(mode: PaletteMode) {
   palette.hidden = false;
   const space = state?.spaces.find((s) => s.id === state!.activeSpaceId);
   const active = space?.activeTabId ? state?.tabs[space.activeTabId] : undefined;
-  paletteInput.value = mode === 'navigate' && active && active.url !== 'about:blank' ? active.url : '';
+  paletteAddress.show(mode === 'navigate' && active && active.url !== 'about:blank' ? active.url : '');
   paletteInput.focus();
   paletteInput.select();
   selected = 0;
@@ -1388,10 +1391,10 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
 ];
 
 function matchingActions(q: string) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length || q.length < 2) return [];
   return ACTIONS.filter((a) => {
-    const haystack = `${a.label} ${a.keywords}`.toLowerCase().split(/\s+/);
+    const haystack = fold(`${a.label} ${a.keywords}`).split(/\s+/);
     return words.every((w) => haystack.some((h) => h.startsWith(w)));
   });
 }
@@ -1405,9 +1408,8 @@ function itemIcon(source: IconName | TabInfo | string) {
 
 function updatePalette() {
   if (!state) return;
-  const q = paletteInput.value.trim();
-  const lower = q.toLowerCase();
-  const matches = (title: string, url: string) => !lower || title.toLowerCase().includes(lower) || url.toLowerCase().includes(lower);
+  const q = paletteAddress.value();
+  const matches = finder(q);
   const items: PaletteItem[] = [];
   const open = { navigate: api.navigate, 'new-tab': api.newTab, split: api.splitNew }[paletteMode];
   const activeId = state.spaces.find((s) => s.id === state!.activeSpaceId)?.activeTabId;
@@ -1420,7 +1422,7 @@ function updatePalette() {
     const searchItem: PaletteItem = {
       group: '',
       icon: isUrl ? 'globe' : 'search',
-      label: q,
+      label: readableUrl(q),
       sub: isUrl ? 'Open' : `Search ${state.searchEngineName}`,
       run: () => open(q),
     };
@@ -1532,13 +1534,13 @@ function runItem(i: number) {
 // History lives in the main process; results arrive asynchronously and are dropped if stale.
 let historyResults: HistoryEntry[] = [];
 function refreshHistory() {
-  const q = paletteInput.value.trim();
+  const q = paletteAddress.value();
   if (!q) {
     historyResults = [];
     return;
   }
   api.searchHistory(q).then((results) => {
-    if (paletteInput.value.trim() !== q || palette.hidden) return;
+    if (paletteAddress.value() !== q || palette.hidden) return;
     historyResults = results;
     updatePalette();
   });

@@ -1,6 +1,7 @@
 import type { FolderPlacement, PinnedNode, Space, TabPlacement, TabsEdit, TabsEditResult, TabsMenuAction, TabsView } from '../../shared/types';
 import { findFolder, hasNote, pinnedTabIds, type Store } from '../../shared/store';
 import { webAddress } from './url';
+import { cut } from '../../shared/unicode.ts';
 import { spaceMenuLabel } from '../ui/spaceIcons';
 
 /** A question with buttons; resolves with the index of the button chosen. */
@@ -115,7 +116,7 @@ export class TabManager {
     switch (e.op) {
       case 'renameTab': {
         const id = this.tabId(e.tabId);
-        if (id) this.store.updateTab(id, { customTitle: String(e.title ?? '').trim().slice(0, 200) || undefined });
+        if (id) this.store.updateTab(id, { customTitle: cut(String(e.title ?? '').trim(), 200) || undefined });
         return {};
       }
       case 'setUrl': {
@@ -148,12 +149,12 @@ export class TabManager {
         const url = address(e.url);
         if (!url) return { error: 'Enter a web address, like example.com.' };
         if (!to) return {};
-        return { created: this.store.createTab(url, String(e.title ?? '').trim().slice(0, 200), to)?.id };
+        return { created: this.store.createTab(url, cut(String(e.title ?? '').trim(), 200), to)?.id };
       }
       case 'newFolder':
         return { created: this.store.newFolder('New Folder', { spaceId: String(e.spaceId), parentId: optionalId(e.parentId) }) };
       case 'renameFolder':
-        this.store.renameFolder(String(e.folderId), String(e.name ?? '').slice(0, 80));
+        this.store.renameFolder(String(e.folderId), cut(String(e.name ?? ''), 80));
         return {};
       case 'deleteFolder':
         await this.deleteFolder(String(e.folderId));

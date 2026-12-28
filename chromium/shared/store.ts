@@ -1,5 +1,6 @@
 import type { ArchivedTab, BrowserState, DropTarget, Environment, GlassStrength, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
+import { cut, firstGrapheme, plainHost, plainPath } from './unicode.ts';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
 const SPACE_EMOJIS = ['🏠', '💼', '🎨', '📚', '🧪', '🎮'];
@@ -402,7 +403,7 @@ export class Store {
     const list = where.parentId ? (space && findFolder(space.pinned, where.parentId))?.children : space?.pinned;
     if (!list) return undefined;
     const id = randomUUID();
-    list.push({ kind: 'folder', id, name: name.trim().slice(0, 80) || 'New Folder', open: true, children: [] });
+    list.push({ kind: 'folder', id, name: cut(name.trim(), 80) || 'New Folder', open: true, children: [] });
     this.changed();
     return id;
   }
@@ -500,9 +501,9 @@ export class Store {
   updateSpace(spaceId: string, patch: { name?: string; emoji?: string; color?: string }) {
     const space = this.state.spaces.find((s) => s.id === spaceId);
     if (!space) return;
-    const name = typeof patch.name === 'string' ? patch.name.trim().slice(0, 40) : '';
+    const name = typeof patch.name === 'string' ? cut(patch.name.trim(), 40) : '';
     if (name) space.name = name;
-    if (typeof patch.emoji === 'string') space.emoji = [...patch.emoji.trim()].slice(0, 2).join('') || undefined;
+    if (typeof patch.emoji === 'string') space.emoji = firstGrapheme(patch.emoji);
     if (typeof patch.color === 'string' && /^#[0-9a-f]{6}$/i.test(patch.color)) space.color = patch.color.toLowerCase();
     this.changed();
   }
@@ -1315,11 +1316,11 @@ export function linkRuleSpace(rules: LinkRule[] | undefined, url: string): strin
   }
   if (!/^https?:$/.test(address.protocol)) return undefined;
   const host = address.hostname.toLowerCase().replace(/^www\./, '');
-  const path = address.pathname.toLowerCase();
+  const path = plainPath(address.pathname);
   for (const rule of rules ?? []) {
     const slash = rule.match.indexOf('/');
-    const ruleHost = slash < 0 ? rule.match : rule.match.slice(0, slash);
-    const rulePath = slash < 0 ? '' : rule.match.slice(slash);
+    const ruleHost = plainHost(slash < 0 ? rule.match : rule.match.slice(0, slash));
+    const rulePath = slash < 0 ? '' : plainPath(rule.match.slice(slash));
     if (host !== ruleHost && !host.endsWith(`.${ruleHost}`)) continue;
     if (rulePath && path !== rulePath && !path.startsWith(`${rulePath}/`)) continue;
     return rule.spaceId;
@@ -1359,10 +1360,4 @@ function removePinned(nodes: PinnedNode[], tabId: string) {
     if (n.kind === 'tab' && n.tabId === tabId) nodes.splice(i, 1);
     else if (n.kind === 'folder') removePinned(n.children, tabId);
   }
-}
-
-/** One emoji, whole (flags and skin tones are several code points): the first grapheme. */
-function firstGrapheme(value: string | undefined) {
-  const text = value?.trim();
-  return text ? new Intl.Segmenter().segment(text)[Symbol.iterator]().next().value?.segment : undefined;
 }

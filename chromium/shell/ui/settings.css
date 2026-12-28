@@ -1010,6 +1010,7 @@ code {
   flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
   white-space: nowrap;
 }
 
@@ -1509,6 +1510,8 @@ code {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+  text-align: left;
   white-space: nowrap;
 }
 
