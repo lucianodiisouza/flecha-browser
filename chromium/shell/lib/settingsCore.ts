@@ -4,7 +4,7 @@
  */
 import type { SettingsPatch, SettingsView } from '../../shared/types';
 import type { Store } from '../../shared/store';
-import { t } from '../../shared/i18n';
+import { isLanguage, t } from '../../shared/i18n';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
@@ -41,7 +41,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     askWhereToSave: !!s.askWhereToSave,
     defaultBrowser: env.defaultBrowser,
     theme: s.theme ?? 'system',
-    language: s.language ?? 'auto',
+    language: isLanguage(s.language) ? s.language : 'auto',
     tint: (s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0])?.color ?? '#cdd9f7',
     archiveAfterHours: s.archiveAfterHours ?? 12,
     peekPinnedLinks: s.peekPinnedLinks !== false,

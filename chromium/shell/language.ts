@@ -12,7 +12,7 @@ setLanguage(browserLanguage());
 /** Call this before anything else listens to the Store, so the rest is told once the language has changed. */
 export function followLanguage(store: Store) {
   const tell = () => broadcast('language', language());
-  const apply = () => setLanguage(store.state.language ?? browserLanguage()) && tell();
+  const apply = () => setLanguage(languageFor(store.state.language, chrome.i18n.getUILanguage())) && tell();
   apply();
   store.onChange(apply);
   onConnect(tell);

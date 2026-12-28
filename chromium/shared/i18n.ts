@@ -21,7 +21,9 @@ let current: Language = 'en';
 export const language = () => current;
 
 /** Changes the language of this page or background. Returns whether it was another one. */
-export function setLanguage(next: Language) {
+export function setLanguage(language: Language) {
+  // It may come from a state file: what isn't a language would stop every t() and Intl.
+  const next = isLanguage(language) ? language : 'en';
   const changed = next !== current;
   current = next;
   return changed;
@@ -32,7 +34,8 @@ export const isLanguage = (value: unknown): value is Language => value === 'en' 
 /** The language to show: the one chosen in Settings, else the system's ("fr-CH"), else English. */
 export function languageFor(chosen: Language | undefined, system: string): Language {
   const own = system.toLowerCase().split(/[-_]/)[0];
-  return chosen ?? (isLanguage(own) ? own : 'en');
+  if (isLanguage(chosen)) return chosen;
+  return isLanguage(own) ? own : 'en';
 }
 
 /** For dates and numbers: the system's own variant of the current language ("fr-CH"), if it is one. */
@@ -42,7 +45,8 @@ export function locale(): string {
 }
 
 function lookup(text: string, kind: 'texts' | 'messages' = 'texts', to = current): string | undefined {
-  const texts = to === 'en' ? undefined : TRANSLATIONS[to][kind];
+  // Not one this version has, say from the state file of a later one: English.
+  const texts = to !== 'en' && isLanguage(to) ? TRANSLATIONS[to][kind] : undefined;
   // hasOwn: a word like "constructor" isn't Object.prototype's.
   return texts && Object.hasOwn(texts, text) ? texts[text] : undefined;
 }

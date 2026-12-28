@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
-import { fold, languageFor, setLanguage, t, tMessage, tn, translateCommand } from '../../shared/i18n.ts';
+import { fold, language, languageFor, setLanguage, t, tMessage, tn, translateCommand } from '../../shared/i18n.ts';
 import { fr, frMessages } from '../../shared/fr.ts';
 import type { ImportNode } from '../../shared/importApply.ts';
 import { Store } from '../../shared/store.ts';
@@ -96,6 +96,19 @@ test('the language is the chosen one, else the system’s, else English', () => 
   assert.equal(languageFor(undefined, 'pt-BR'), 'en');
   assert.equal(languageFor(undefined, 'constructor'), 'en');
   assert.equal(languageFor('en', 'fr-CH'), 'en');
+});
+
+test('a language this version doesn’t have, as a state file can say, is the system’s or English', () => {
+  for (const unknown of ['de', '__proto__', 'constructor', '', 3, {}, null] as never[]) {
+    assert.equal(languageFor(unknown, 'fr-CH'), 'fr');
+    assert.equal(languageFor(unknown, 'de-CH'), 'en');
+    assert.equal(t('Copy Link', {}, unknown), 'Copy Link');
+    setLanguage(unknown);
+    assert.equal(language(), 'en');
+    assert.equal(t('Copy Link'), 'Copy Link');
+    assert.equal(tMessage('Delete “Work”?'), 'Delete “Work”?');
+    assert.equal(tn('{n} tab', '{n} tabs', 2), '2 tabs');
+  }
 });
 
 test('a text without a translation stays in English, placeholders filled in', () => {
