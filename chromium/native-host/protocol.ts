@@ -25,6 +25,8 @@ export interface HostMethods {
   defaultBackupFolder(): string;
   /** System Settings at Files & Folders, where macOS keeps who may use Documents and iCloud Drive. macOS only. */
   openPrivacySettings(): void;
+  /** Quits this Flecha and opens it again. Answers only when that failed: 'held' if a page or a download kept it open. macOS only. */
+  restartFlecha(): 'held';
 }
 
 export type ToShell =
