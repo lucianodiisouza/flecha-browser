@@ -89,3 +89,17 @@ test('a torrent app downloads by its own connection: the question says so', asyn
     assert.equal(said('torrents:ask')[0].around, around);
   }
 });
+
+test('a site isn’t saved while the connection isn’t there, not even one whose page only waits', async () => {
+  const { shell, said } = await start(tor);
+  let opened = 0;
+  shell.registerSiteCopy({ host: () => ({ keep: () => () => undefined, call: async () => ({}) }), page: () => ({ chromeId: 1, url: HELD, title: '' }), openTab: async () => (opened++, Promise.reject(new Error('far enough'))), closeTab() {} });
+  shell.call('saveSite', { scope: 'page' });
+  await wait(5);
+  assert.equal(opened, 0);
+  assert.match(said('flash')[0], /connection isn’t ready/);
+  shell.hostEvents.status(up);
+  await until(() => shell.connectionView(HELD, 1)?.state === 'ready');
+  shell.call('saveSite', { scope: 'page' });
+  await until(() => opened);
+});
