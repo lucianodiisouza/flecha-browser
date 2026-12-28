@@ -13,6 +13,7 @@ import { flechaMenus } from './lib/menus';
 import { incognito, sessionKey } from './incognito';
 import { PHONE } from './features/responsive';
 import { SETTINGS_PAGE } from './settingsHandlers';
+import { onPeekPage } from './peekWarning';
 
 export interface NativeContext {
   store: Store;
@@ -240,6 +241,7 @@ if (has('openPeek')) {
   chrome.flechaPrivate.onPeekChanged.addListener(
     when((_ctx, windowId: number, peek?: chrome.flechaPrivate.PeekState) => sendToWindow(windowId, 'peek', peek ?? null, windowId)),
   );
+  chrome.flechaPrivate.onPeekChanged.addListener(when((_ctx, windowId: number, peek?: chrome.flechaPrivate.PeekState) => onPeekPage(windowId, peek?.url)));
 }
 
 // The windows with a Peek open, for the menu bar's Open Peek as Tab. The browser can't be
