@@ -237,6 +237,38 @@
           Drag tabs and folders to reorder them or move them between Spaces. <kbd data-keys="CmdOrCtrl">⌘</kbd>-click or <kbd data-keys="Shift">⇧</kbd>-click
           selects several; <kbd data-keys="Enter">↩</kbd> edits, <kbd data-keys="Backspace">⌫</kbd> deletes. Deleted tabs stay findable in the Archive.
         </p>
+        <h2 class="section-title">Daily Backup</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Back up your Spaces every day</strong>
+              <small>Saves every Space, pinned tab and favorite to a file once a day, while Flecha is open. The last 30 are kept.</small>
+            </div>
+            <input type="checkbox" id="spacesBackup" class="switch" />
+          </label>
+          <div class="row">
+            <div class="row-text">
+              <strong>Save backups to</strong>
+              <small id="backupFolder"></small>
+            </div>
+            <button type="button" id="chooseBackupFolder" class="button">Choose Folder…</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>Last backup</strong>
+              <small id="backupStatus"></small>
+            </div>
+            <button type="button" id="backUpNow" class="button">Back Up Now</button>
+          </div>
+          <div class="row" id="backupPrivacy" hidden>
+            <div class="row-text">
+              <strong>Let Flecha use this folder</strong>
+              <small>In System Settings, open Files &amp; Folders and allow the folder for Flecha, which may be listed as “flecha-node”. Then click Back Up Now.</small>
+            </div>
+            <button type="button" id="openPrivacySettings" class="button">Open System Settings…</button>
+          </div>
+        </div>
+        <p class="footnote">To restore a backup, choose its file with Import… at the top of this page. It replaces the Spaces you have now.</p>
       </section>
 
       <section class="pane" data-pane="privacy">
