@@ -16,7 +16,7 @@ import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools'
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
 import { fail, text } from '../shared/agentResult';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
-import { siteBoostName } from './lib/boostFiles';
+import { siteBoostName, visibleCode } from './lib/boostFiles';
 import type { BoostFile } from './features/boosts';
 import type { AskOptions } from './lib/tabManager';
 import type { CompiledBoost } from '../shared/compileBoost';
@@ -373,7 +373,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   handle({ 'agent:answer': (id: number, response: number) => void (question?.id === id && question.answer(response === 0)) });
 
   /** Asks the person in the window in front; says why not, unless they press the first button. */
-  async function askPerson(options: Pick<AskOptions, 'message' | 'detail' | 'buttons'>, timeoutMs: unknown): Promise<string | undefined> {
+  async function askPerson(options: Pick<AskOptions, 'message' | 'detail' | 'code' | 'buttons'>, timeoutMs: unknown): Promise<string | undefined> {
     if (question) return 'Flecha is already asking about another boost; wait for that answer first';
     const id = nextQuestion++;
     const outcome = await new Promise<boolean | undefined>((resolve) => {
@@ -514,6 +514,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
         {
           message: `Let an agent ${old ? 'replace' : 'add'} the Boost for ${site}?`,
           detail: `Its ${kind} (${lines(code)}) will run on every page of ${site} and its subdomains until you delete it.${old ? ` The ${kind} you have now (${lines(old.code)}) will be lost.` : ''}`,
+          code: visibleCode(String(code)),
           buttons: [old ? 'Replace' : 'Add', 'Cancel'],
         },
         timeoutMs,

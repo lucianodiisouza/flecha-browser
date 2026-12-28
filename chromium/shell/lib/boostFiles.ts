@@ -16,6 +16,10 @@ export function parseBoostName(filename: string): { host: string; kind: BoostKin
   return { host: match[1], kind: match[2] === 'ts' ? 'script' : 'styles' };
 }
 
+/** Code as it is, but with the characters that hide or reorder what is around them written out, for a person to judge. */
+export const visibleCode = (code: string) =>
+  code.replace(/\r\n/g, '\n').replace(/[\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]|[^\P{Cc}\n\t]/gu, (c) => `‹U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`);
+
 /** The name of a boost an agent may save or delete: one site's, never `all` or a whole ending like `com`. */
 export function siteBoostName(filename: string) {
   const name = filename.trim().toLowerCase();

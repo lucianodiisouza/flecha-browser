@@ -216,7 +216,14 @@ export function askDialog(options: AskOptions, signal?: AbortSignal): Promise<nu
       window.dispatchEvent(new CustomEvent('shell-menu-close'));
       resolve(answer);
     });
-    dialog.append(message, detail, buttons);
+    dialog.append(message, detail);
+    if (options.code !== undefined) {
+      const code = Object.assign(document.createElement('pre'), { className: 'shell-dialog-code', textContent: options.code, tabIndex: 0 });
+      code.setAttribute('aria-label', 'Code');
+      dialog.classList.add('with-code');
+      dialog.append(code);
+    }
+    dialog.append(buttons);
     document.body.append(dialog);
     dialog.showModal();
     (buttons.children[options.defaultId] as HTMLButtonElement | undefined)?.focus();
