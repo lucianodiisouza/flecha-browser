@@ -26,7 +26,7 @@ async function load(file: string) {
   return (await import(pathToFileURL(outfile).href)).default;
 }
 const { Connection } = await load('../../native-host/connection.ts');
-const { wireguardConfig } = await load('../../native-host/wireproxy.ts');
+const { clearConfigs, wireguardConfig } = await load('../../native-host/wireproxy.ts');
 const { torrc } = await load('../../native-host/tor.ts');
 const { windowArguments } = await load('../../native-host/privateWindow.ts');
 
@@ -764,6 +764,19 @@ test('a WireGuard file keeps only what a tunnel needs', () => {
   );
   assert.throws(() => wireguardConfig(file.replace(/DNS.*\n/, '')), /no DNS line/);
   assert.throws(() => wireguardConfig('hello'), /isn’t a WireGuard/);
+});
+
+test('a VPN’s key left on disk by a host that was killed goes, and nothing else does', () => {
+  const folder = fs.mkdtempSync(path.join(dir, 'left-'));
+  const old = new Date(Date.now() - 120_000);
+  const put = (name: string, time?: Date) => (fs.writeFileSync(path.join(folder, name), 'x'), time && fs.utimesSync(path.join(folder, name), time, time));
+  put('wireguard-0123456789abcdef.conf', old);
+  // Another Flecha's, starting now.
+  put('wireguard-fedcba9876543210.conf');
+  for (const name of ['wireguard-home.conf', 'wireguard-0123456789abcdef.conf.bak', 'mine.conf']) put(name, old);
+  clearConfigs(folder);
+  assert.deepEqual(fs.readdirSync(folder).sort(), ['mine.conf', 'wireguard-0123456789abcdef.conf.bak', 'wireguard-fedcba9876543210.conf', 'wireguard-home.conf']);
+  clearConfigs(path.join(folder, 'not-there'));
 });
 
 test('a private window is told its proxy, and nothing else to go by', () => {

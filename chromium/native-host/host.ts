@@ -24,7 +24,7 @@ import { deleteSecret, readSecret, saveSecret } from './keychain';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 import { cleanProxy, secretName, type WindowOptions } from '../shared/connection';
 import { findTor } from './tor';
-import { findWireproxy, wireguardConfig } from './wireproxy';
+import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -204,5 +204,10 @@ try {
   clearLeftovers();
 } catch (err) {
   log('private windows', err);
+}
+try {
+  clearConfigs(defaultDir(appSupport));
+} catch (err) {
+  log('WireGuard files', err);
 }
 log('ready', process.pid);
