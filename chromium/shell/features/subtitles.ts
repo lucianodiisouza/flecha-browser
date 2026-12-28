@@ -58,7 +58,7 @@ const NOTES = {
   captions: { title: 'This video has subtitles already', text: 'You can turn them on in its player. Make new ones anyway?', action: 'anyway' },
   streamed: { title: 'This video comes in pieces', text: 'Its player streams it, so subtitles can only be made while it plays. They can be saved at the end.', action: 'live' },
   tooBig: { title: 'This video is too big', text: 'Without FFmpeg, Flecha holds all of it in memory. Install FFmpeg, or use Live Subtitles.', action: 'settings' },
-  blocked: { title: 'This video can’t be read', text: 'Its site didn’t let Flecha read the file again. Live Subtitles work while it plays.', action: 'live' },
+  blocked: { title: 'This video can’t be read', text: 'Its file is on another site, which doesn’t let this page read it. Live Subtitles work while it plays.', action: 'live' },
   noSound: { title: 'This video has no sound', text: 'There is nothing to write down.' },
   tab: { title: 'Go to the tab first', text: 'This player’s sound can only be had while its tab is on screen.' },
   notHeard: { title: 'This page can’t be listened to', text: 'Its player keeps its sound to itself.' },
@@ -261,12 +261,9 @@ export function registerSubtitles(ctx: SubtitlesContext) {
     } else {
       show(of, { phase: 'making', progress: 0 });
       ask({ op: 'file', id: of.id, options, from: found.ffmpeg ? 'bytes' : 'pcm', duration: media!.duration });
-      reading = { of, as: found.ffmpeg ? 'bytes' : 'pcm', url: media!.url };
-      page.postMessage({ op: 'file', size, as: reading.as } satisfies ToPage);
+      page.postMessage({ op: 'file', size, as: found.ffmpeg ? 'bytes' : 'pcm' } satisfies ToPage);
     }
   }
-  /** The recording being read, in case the page may not and the offscreen page has to. */
-  let reading: { of: Run; as: 'bytes' | 'pcm'; url: string } | undefined;
 
   /** Puts the content script in the page's frames, and finds the one with the player being watched. */
   async function lookAt(tabId: number): Promise<{ frameId: number; media?: MediaLook }> {
@@ -300,11 +297,10 @@ export function registerSubtitles(ctx: SubtitlesContext) {
       if (message.why === 'protected') fail(of, NOTES.protected);
       else void listenToTab(of);
     } else if (message.op === 'part') ask({ op: 'part', id: of.id, data: message.data, last: message.last });
-    else if (message.op === 'unread') {
-      // Another site's file: the page may not read it, Flecha may.
-      if (message.why === 'blocked' && reading?.of === of && /^https?:/.test(reading.url)) void readOffscreen(of, reading.url, reading.as);
-      else fail(of, UNREAD[message.why]);
-    } else if (message.op === 'kept') {
+    // Another site's file, say. Flecha could read it with its own rights, but the subtitles go on the
+    // page's player, where the page's scripts would read what was said in a file they may not have.
+    else if (message.op === 'unread') fail(of, UNREAD[message.why]);
+    else if (message.op === 'kept') {
       // Not at every word: each state goes to every page.
       if (!!of.view.words !== !!message.words) show(of, { words: message.words });
     } else if (message.op === 'export') save(of, message.format, message.text);
@@ -347,7 +343,7 @@ export function registerSubtitles(ctx: SubtitlesContext) {
       if (of.page) of.page.postMessage({ op: 'read', words: say.words, language: say.language } satisfies ToPage);
       else of.words.push(...say.words);
       show(of, { progress: say.duration ? Math.min(1, say.at / say.duration) : undefined, language: say.language, words: of.page ? of.view.words || say.words.length : of.words.length });
-    } else if (say.op === 'next') (of.offscreen ?? of.page)?.postMessage({ op: 'next' });
+    } else if (say.op === 'next') of.page?.postMessage({ op: 'next' });
     else if (say.op === 'done') {
       quiet(of);
       if (of.view.words) show(of, { phase: 'done', progress: 1 });
@@ -378,9 +374,7 @@ export function registerSubtitles(ctx: SubtitlesContext) {
       if (message.op === 'audio') {
         // Sound from before a jump is of another passage.
         if (message.at >= of.since) hear(of, of.epoch, message.at, message.pcm, message.peak);
-      } else if (message.op === 'part') ask({ op: 'part', id: of.id, data: message.data, last: message.last });
-      else if (message.op === 'unread') fail(of, UNREAD[message.why]);
-      else if (message.op === 'unheard') fail(of, NOTES.notHeard);
+      } else if (message.op === 'unheard') fail(of, NOTES.notHeard);
     });
     return opened;
   }
@@ -430,13 +424,6 @@ export function registerSubtitles(ctx: SubtitlesContext) {
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     if (info.mutedInfo && run?.chromeId === tabId) run.offscreen?.postMessage({ op: 'audible', audible: !info.mutedInfo.muted } satisfies ToOffscreen);
   });
-
-  async function readOffscreen(of: Run, url: string, as: 'bytes' | 'pcm') {
-    const port = await offscreen(of).catch(() => undefined);
-    if (run !== of) return;
-    if (!port) return fail(of, NOTES.blocked);
-    port.postMessage({ op: 'read', url, as } satisfies ToOffscreen);
-  }
 
   // ---- saving ------------------------------------------------------------------------
 

@@ -73,7 +73,6 @@ function look(): MediaLook | undefined {
   return {
     score,
     kind: media.localName === 'video' ? 'video' : 'audio',
-    url: media.currentSrc,
     duration: Number.isFinite(media.duration) ? media.duration : undefined,
     protected: !!media.mediaKeys,
     captions: captionsOf(media),

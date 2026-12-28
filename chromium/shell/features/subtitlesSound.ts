@@ -1,6 +1,7 @@
 /**
  * Sound for the subtitles, for the two places that can get at it: the page's own content script
- * (subtitlesPage.ts), and the offscreen page (subtitlesOffscreen.ts) for what the page may not read.
+ * (subtitlesPage.ts), and the offscreen page (subtitlesOffscreen.ts) for a player that gives its sound
+ * to nobody.
  */
 import { encodeBytes, encodeSamples } from '../../shared/subtitles';
 import { Resampler, mono, to16Bit } from '../lib/resample';
@@ -61,7 +62,7 @@ export function listenTo(track: MediaStreamTrack, heard: (pcm: string, at: numbe
   };
 }
 
-/** Why a recording couldn't be read. `blocked`: this page may not, but another place might. */
+/** Why a recording couldn't be read. `blocked`: the page may not read it. */
 export class Unread extends Error {
   why: 'blocked' | 'streamed' | 'too-big' | 'no-sound';
   constructor(why: Unread['why']) {
@@ -71,8 +72,10 @@ export class Unread extends Error {
 }
 
 /**
- * Reads what a player plays, through the browser: with its cookies, its proxy and its cache. With
- * FFmpeg on the computer the file goes there as it is (`bytes`); else the browser decodes it (`pcm`).
+ * Reads what a player plays, through the browser: with its cookies, its proxy and its cache. Only in
+ * the page's content script, which may read what the page itself may and no more, wherever the
+ * address redirects to. With FFmpeg on the computer the file goes there as it is (`bytes`); else the
+ * browser decodes it (`pcm`).
  */
 export async function readRecording(url: string, as: 'bytes' | 'pcm', send: (data: string, last: boolean) => Promise<void>, signal: AbortSignal) {
   let answer: Response;

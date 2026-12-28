@@ -10,7 +10,6 @@ export interface MediaLook {
   /** Higher is likelier to be what the person is watching. */
   score: number;
   kind: 'video' | 'audio';
-  url: string;
   /** In seconds; nothing for a live stream. */
   duration?: number;
   /** Encrypted (DRM): the browser hands its sound to nobody. */
@@ -56,12 +55,8 @@ export type FromPage =
 export type ToOffscreen =
   /** Listen to a tab (chrome.tabCapture), and play it on, since capturing it takes it from the speakers. */
   | { op: 'listen'; stream: string; audible: boolean }
-  | { op: 'audible'; audible: boolean }
-  | { op: 'read'; url: string; as: 'bytes' | 'pcm' }
-  | { op: 'next' };
+  | { op: 'audible'; audible: boolean };
 
 export type FromOffscreen =
   | { op: 'audio'; at: number; pcm: string; peak: number }
-  | { op: 'unheard'; detail: string }
-  | { op: 'part'; data: string; last: boolean }
-  | { op: 'unread'; why: UnreadWhy };
+  | { op: 'unheard'; detail: string };
