@@ -1,7 +1,7 @@
 /** Finding seen pages by meaning: what may be kept, how much, and which pages show. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { floorFor, idOf, mayKeep, pack, pageKey, pageText, pickEmbedder, rank, tooMany, unread, type KeptPage } from '../lib/pageSearch.ts';
+import { floorFor, idOf, keptTitle, mayKeep, pack, pageKey, pageText, pickEmbedder, rank, tooMany, unread, type KeptPage } from '../lib/pageSearch.ts';
 
 const page = (n: number, extra: Partial<KeptPage> = {}): KeptPage => ({ space: '', url: `https://site${n}.example/`, title: `Page ${n}`, extract: '', at: n, ...extra });
 
@@ -30,6 +30,12 @@ test('nor the local network, other schemes, passwords in the address and lists o
 
 test('nor onion sites, however the address ends', () => {
   for (const url of ['http://abcdef.onion/', 'https://www.abcdef.onion/x', 'http://abcdef.onion./', 'http://ABCDEF.ONION:8080/', 'http://nas.local./']) assert.ok(!mayKeep(url), url);
+});
+
+test('a page can’t fill the store with its title or its address', () => {
+  assert.equal(keptTitle(' A\n title '), 'A title');
+  assert.equal(keptTitle('x'.repeat(1e6)).length, 300);
+  assert.ok(!mayKeep(`https://site.example/?x=${'y'.repeat(2000)}`));
 });
 
 test('a place in a page is the same page, a # route is not', () => {

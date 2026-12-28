@@ -25,6 +25,10 @@ export const MAX_PAGES = 5000;
 /** How much of a page the model reads: more helps it little and takes it longer. */
 export const MAX_READ = 1600;
 export const MAX_EXTRACT = 300;
+/** A page can make both as long as it likes. A title is cut; a longer address isn't kept, since cut it would go nowhere. */
+const MAX_TITLE = 300;
+const MAX_ADDRESS = 2000;
+export const keptTitle = (title: string) => title.slice(0, 10 * MAX_TITLE).replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE);
 /** Shorter than this, a question says too little. */
 export const MIN_QUERY = 4;
 
@@ -82,6 +86,7 @@ const PRIVATE_PATH = /\/(log-?in|sign-?in|connexion|auth|oauth2?|sso|password|ac
 
 /** Whether a page may be kept, from its address alone. The page itself has a say too (a password field). */
 export function mayKeep(address: string): boolean {
+  if (address.length > MAX_ADDRESS) return false;
   let url: URL;
   try {
     url = new URL(address);

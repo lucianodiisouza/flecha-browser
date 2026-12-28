@@ -11,7 +11,7 @@
 import type { HistoryEntry, PageSearchStatus, Space, WindowView } from '../../shared/types';
 import type { Store } from '../../shared/store';
 import { OLLAMA, trimText, type AiModel } from '../lib/localAi';
-import { MAX_EXTRACT, MAX_READ, MIN_QUERY, idOf, mayKeep, pack, pageKey, pageText, pickEmbedder, rank, unread, type KeptPage } from '../lib/pageSearch';
+import { MAX_EXTRACT, MAX_READ, MIN_QUERY, idOf, keptTitle, mayKeep, pack, pageKey, pageText, pickEmbedder, rank, unread, type KeptPage } from '../lib/pageSearch';
 import { handle } from '../hub';
 import { incognito } from '../incognito';
 import { allowOllama } from '../models';
@@ -70,16 +70,17 @@ async function seen(tabId: number) {
   const read = (await chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [MAX_READ] }))[0]?.result;
   // It may be known from the history, by a title from before this field was there.
   if (!read) return forget((page) => page.url === pageKey(tab.url!));
-  if (!read.title || !mayKeep(read.url) || !on() || !stillThere()) return;
+  const title = keptTitle(read.title);
+  if (!title || !mayKeep(read.url) || !on() || !stillThere()) return;
   const url = pageKey(read.url);
   const id = idOf({ space, url });
   const { text } = trimText(read.text, MAX_READ);
   const extract = trimText(text, MAX_EXTRACT).text;
   const before = (await pages()).get(id);
-  if (before?.vector && before.title === read.title && before.extract === extract) return keep([{ ...before, at: Date.now() }]);
+  if (before?.vector && before.title === title && before.extract === extract) return keep([{ ...before, at: Date.now() }]);
   if (texts.size > 50) texts.clear();
   texts.set(id, text);
-  await keep([{ space, url, title: read.title, extract, at: Date.now() }]);
+  await keep([{ space, url, title, extract, at: Date.now() }]);
   void readWaiting();
 }
 
@@ -109,7 +110,7 @@ async function startFromHistory() {
   const found = new Map<string, KeptPage>();
   for (const { url = '', title = '', lastVisitTime } of await chrome.history.search({ text: '', startTime: 0, maxResults: FROM_HISTORY })) {
     const key = pageKey(url);
-    if (title && title !== url && mayKeep(url) && !known.has(key) && !found.has(key)) found.set(key, { space: '', url: key, title, extract: '', at: lastVisitTime ?? 0 });
+    if (title && title !== url && mayKeep(url) && !known.has(key) && !found.has(key)) found.set(key, { space: '', url: key, title: keptTitle(title), extract: '', at: lastVisitTime ?? 0 });
   }
   if (on()) await keep([...found.values()]);
 }
