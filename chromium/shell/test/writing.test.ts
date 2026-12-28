@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isPrivateField } from '../lib/fieldRules.ts';
 import { compareWords, mergeWords } from '../lib/wordDiff.ts';
-import { cleanAnswer, keepNumbers, missing, pickWriter, splitParts, warnings, writingMessages } from '../lib/writing.ts';
+import { cleanAnswer, keepNumbers, longestAnswer, missing, pickWriter, splitParts, warnings, writingMessages } from '../lib/writing.ts';
 
 const fr = { code: 'fr', name: 'French' };
 const en = { code: 'en', name: 'English' };
@@ -126,6 +126,12 @@ test('tu turned into vous, or mixed with it, is reported, in French only', () =>
   assert.equal(warnings('formal', 'Tu viens avec Léa ? Vous dormez ici ?', 'Viens-tu avec Léa ? Vous dormez ici ?', fr).length, 0);
   assert.equal(warnings('friendly', 'tu as rdv chez Martinez', 'Tu as rendez-vous chez Martinez, allez !', fr).length, 0);
   assert.match(warnings('shorten', 'Un deux trois', 'Un deux trois quatre', fr)[0], /shorter/);
+});
+
+test('an answer may be longer than the text, but not without end', () => {
+  assert.ok(longestAnswer('friendly', 'ok') > 500);
+  assert.ok(longestAnswer('translate', '你'.repeat(1000)) > 4000);
+  assert.ok(longestAnswer('fix', 'x'.repeat(6000)) < 15_000);
 });
 
 test('passwords, cards and codes are never read', () => {

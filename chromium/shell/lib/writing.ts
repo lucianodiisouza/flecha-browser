@@ -146,6 +146,9 @@ const INLINE_INTRO = /^(?:here(?:['’]s| is) the (?:corrected|edited|revised|sh
 const OUTRO = /\n\s*\n\(?\**(?:(?:note|remarque|explanation|explication|changes|corrections?|modifications?|changements?)(?!\p{L})[^\n]{0,60}:|(?:i|j['’]ai|i['’]ve) (?:corrected|changed|fixed|made|corrigé|modifié|changé|remplacé)(?!\p{L}))[\s\S]*$/iu;
 const QUOTES: Array<[string, string]> = [['"', '"'], ['“', '”'], ['«', '»'], ["'", "'"], ['`', '`']];
 
+/** The longest answer that can still be the text rewritten; a translation can take several letters for one (Chinese). Past it, the model is going round in circles. */
+export const longestAnswer = (task: WritingTask, text: string) => 1000 + text.length * (task === 'translate' ? 6 : 2);
+
 /** The rewritten text alone, with the spacing around it and the apostrophes the author had. */
 export function cleanAnswer(raw: string, original: string): string {
   let text = raw.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').replace(/<\/?text>/gi, '').trim();

@@ -9,7 +9,7 @@ import { languageName, modelName, whereItRuns } from './lib/localAi';
 import { compareWords, isRewrite, joinNeighbours, mergeWords, type Change } from './lib/wordDiff';
 import { fillPicker, onPick } from './modelPicker';
 import { ask, listModels, modelFor, type Models } from './models';
-import { WRITING_TASKS, cleanAnswer, keepNumbers, pickWriter, splitParts, warnings, writingMessages, type Language, type WritingTask } from './lib/writing';
+import { WRITING_TASKS, cleanAnswer, keepNumbers, longestAnswer, pickWriter, splitParts, warnings, writingMessages, type Language, type WritingTask } from './lib/writing';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const before = $('before');
@@ -154,7 +154,9 @@ async function rewrite(text: string, messages: ReturnType<typeof writingMessages
   let raw = '';
   for await (const piece of ask(model, messages, { signal, temperature, maxTokens: 300 + text.length })) {
     raw += piece;
-    show(cleanAnswer(raw, text));
+    const now = cleanAnswer(raw, text);
+    if (now.length > longestAnswer(task, text)) throw new Error('The model wrote far more than your text, so it was stopped. Try again, or choose another model below.');
+    show(now);
   }
   signal.throwIfAborted();
   let clean = cleanAnswer(raw, text);

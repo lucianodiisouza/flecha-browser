@@ -26,10 +26,14 @@ function isAlike(a: string, b: string) {
   return same * 2 >= Math.max(a.length, b.length);
 }
 
-/** The two versions side by side. Joining every `before` gives the first text back, every `after` the second. */
+/** Pairs of pieces to compare at most, two bytes each. A text of 6000 letters and its new version have about 6 million. */
+const MAX_PAIRS = 20_000_000;
+
+/** The two versions side by side. Too long to compare, they're one change. Joining every `before` gives the first text back, every `after` the second. */
 export function compareWords(before: string, after: string): Change[] {
   const a = pieces(before);
   const b = pieces(after);
+  if (a.length * b.length > MAX_PAIRS) return [{ before, after, same: before === after }];
   const ka = a.map(key);
   const kb = b.map(key);
   const bare = (piece: string) => (isWord(piece) ? piece.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() : '');

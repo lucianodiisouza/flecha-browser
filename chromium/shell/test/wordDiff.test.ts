@@ -80,3 +80,9 @@ test('lines that come or go leave the others alone', () => {
   // An empty line with no place to write in.
   assert.equal(apply([line({ data: 'un' }), { text: '', letters: [] }], 'un\ndeux'), undefined);
 });
+
+test('versions too long to compare are one change, and quickly', () => {
+  const [before, after] = ['a '.repeat(3000), '. '.repeat(6000)];
+  assert.deepEqual(compareWords(before, after), [{ before, after, same: false }]);
+  assert.equal(compareWords(before, before)[0].same, true);
+});
