@@ -25,7 +25,8 @@ test('who a session is', () => {
   assert.equal(sessionTitle(peer('a', { name: 'Fix the sidebar', folder: '~/flecha' })), 'Fix the sidebar');
   assert.equal(sessionTitle(peer('a', { folder: '~/dev/flecha' })), 'Claude Code · flecha');
   assert.equal(sessionTitle(peer('a', { folder: '~' })), 'Claude Code');
-  assert.equal(sessionPlace(peer('a', { inside: 'Terminal', folder: '~/dev' })), 'Claude Code in Terminal · ~/dev · this computer');
+  assert.equal(sessionPlace(peer('a', { inside: 'Terminal', folder: '~/dev' })), 'Claude Code, in Terminal · ~/dev · this computer');
+  assert.equal(sessionPlace(peer('a', { said: true, program: '/opt/homebrew/bin/node' })), 'calls itself Claude Code · /opt/homebrew/bin/node · this computer');
   assert.equal(sessionPlace(peer('a', { device: '192.168.1.20' })), 'Claude Code · another device (192.168.1.20)');
   assert.equal(sessionPlace(peer('a', { unseen: true })), 'Claude Code · program not identified');
 });

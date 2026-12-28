@@ -95,11 +95,12 @@ export function sessionTitle(s: Pick<AgentSession, 'name' | 'app' | 'folder'>): 
   return s.name || (folder && folder !== '~' ? `${s.app} · ${folder}` : s.app);
 }
 
-/** Where it runs: the app, the one that app is in, the folder and the computer. */
+/** Where it runs: the app, the one that app is in, its executable, the folder and the computer. */
 export function sessionPlace(s: AgentPeer): string {
-  const app = s.inside ? `${s.app} in ${s.inside}` : s.app;
+  const name = s.said ? `calls itself ${s.app}` : s.app;
+  const app = s.inside ? `${name}, in ${s.inside}` : name;
   const device = s.device ? `another device (${s.device})` : s.unseen ? 'program not identified' : 'this computer';
-  return [app, s.folder, device].filter(Boolean).join(' · ');
+  return [app, s.program, s.folder, device].filter(Boolean).join(' · ');
 }
 
 /** The session of a peer, new or known, with what the peer says now (a name may have changed). */
@@ -111,8 +112,8 @@ export function meet(sessions: Map<string, AgentSession>, peer: AgentPeer, now: 
   }
   const { first, tabs, steps, collapsed } = session;
   // Only the known keys: the peer comes from another program.
-  const { id, lock, app, inside, name, folder, device, tunnel, unseen } = peer;
-  return Object.assign(session, { id, lock, app, inside, name: name ?? session.name, folder, device, tunnel, unseen, first, last: now, tabs, steps, collapsed });
+  const { id, lock, app, said, program, inside, name, folder, device, tunnel, unseen } = peer;
+  return Object.assign(session, { id, lock, app, said, program, inside, name: name ?? session.name, folder, device, tunnel, unseen, first, last: now, tabs, steps, collapsed });
 }
 
 /** Adds a step, and its tab to those the session used. */

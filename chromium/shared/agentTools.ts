@@ -14,7 +14,7 @@ export interface AgentTab {
   active: boolean;
 }
 
-/** Who asked for a tool (native-host/agentPeer.ts): a session of a program, as the system tells it. */
+/** Who asked for a tool (native-host/agentPeer.ts): a session of a program. */
 export interface AgentPeer {
   /** The same for as long as the session lasts. */
   id: string;
@@ -22,6 +22,10 @@ export interface AgentPeer {
   lock: string;
   /** "Claude Code", "Cursor"… */
   app: string;
+  /** `app` is what the program calls itself, which any program can. */
+  said?: boolean;
+  /** Its executable, as the system tells it. */
+  program?: string;
   /** The app it runs in, when that is another one: "Terminal". */
   inside?: string;
   /** The session's name, when its app gives it one. */
