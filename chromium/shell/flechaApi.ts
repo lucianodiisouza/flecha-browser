@@ -114,6 +114,7 @@ const api: FlechaApi = {
   },
   onPeek: (cb) => on('peek', cb),
   onDownloads: (cb) => on('downloads', cb),
+  onSpaceNote: (cb) => on('space-note', cb),
   onTourKey: (cb) => on('tour-key', cb),
   onFlash: (cb) => on('flash', cb),
   ready: cmd('ready'),
@@ -236,6 +237,9 @@ const api: FlechaApi = {
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
   exportSpaces: cmd('exportSpaces'),
+  getSpaceNote: (id) => invoke<string | undefined>('getSpaceNote', id).then((note) => note ?? ''),
+  editSpaceNote: (id, base, text, from) => invoke<string | undefined>('editSpaceNote', id, base, text, from),
+  addPageToNotes: cmd('addPageToNotes'),
 };
 
 window.flecha = api;

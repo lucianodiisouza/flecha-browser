@@ -36,6 +36,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Reset Pinned Tabs puts a Space's pinned tabs back to their URLs; Spaces export to a file and import back (Settings › Tabs & Spaces)
 - Daily backup of the Spaces (Settings › Tabs & Spaces, off by default): a file a day in a folder you pick, in iCloud Drive for instance; the last 30 are kept, and Import… restores one (needs the native host)
 - Air Traffic Control (Settings › Tabs): rules that send links from other apps to a Space, by site or site and path
+- Space notes: a notepad for each Space, from the note button in the sidebar's footer or Space Notes in the command bar. Lines that start with `- [ ]` or `- [x]` are boxes you can tick, web addresses open in a new tab, and it saves as you type, shows the same text in every window and goes with the Space (export, import, delete). Add Page to Notes in the command bar adds the page's title, address and selected text. Incognito windows keep none
 
 **Command bar**
 
