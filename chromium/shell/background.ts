@@ -88,6 +88,9 @@ chrome.tabs.onCreated.addListener((tab) => tab.id !== undefined && void tabWindo
 chrome.tabs.onAttached.addListener((tabId, info) => void tabWindows.set(tabId, info.newWindowId));
 chrome.tabs.onRemoved.addListener((tabId) => void tabWindows.delete(tabId));
 
+/** A page that is there this long after it was closed, in ms, is asking whether to leave it. */
+const ASKS_AFTER = 700;
+
 const parseState = (json: unknown) => {
   try {
     return typeof json === 'string' ? (JSON.parse(json) as BrowserState) : undefined;
@@ -686,7 +689,8 @@ async function start() {
    * (Flecha shows its empty state over it), until a Flecha tab opens again.
    */
   async function unload(ids: string[]) {
-    const closing = ids.map((id) => live.get(id)).filter((c): c is number => c !== undefined);
+    const pages = ids.flatMap((id) => (live.has(id) ? [[id, live.get(id)!] as const] : []));
+    const closing = pages.map(([, chromeId]) => chromeId);
     for (const id of ids) {
       live.delete(id);
       livePartition.delete(id);
@@ -694,10 +698,27 @@ async function start() {
     rememberLive();
     if (!closing.length) return;
     for (const win of wins.values()) await keepOpen(win, closing);
-    for (const chromeId of closing) {
-      ours.add(chromeId);
-      void chrome.tabs.remove(chromeId).catch(() => ours.delete(chromeId));
-    }
+    for (const [id, chromeId] of pages) void closePage(id, chromeId);
+  }
+
+  /**
+   * Closes the page of a tab the sidebar has let go. A page may ask "Leave site?" first and be let
+   * stay: it is still there, so its tab is again. Asked for as soon as the page hasn't gone, since
+   * nothing tells of the answer; if it goes after all, it goes like any tab Chromium closes.
+   */
+  async function closePage(id: string, chromeId: number) {
+    ours.add(chromeId);
+    // It answers once the page has gone, so not while the page asks, nor when it stays.
+    void chrome.tabs.remove(chromeId).catch(() => ours.delete(chromeId));
+    await new Promise((resolve) => setTimeout(resolve, ASKS_AFTER));
+    const tab = ours.has(chromeId) ? await chrome.tabs.get(chromeId).catch(() => undefined) : undefined;
+    if (!tab || !ours.delete(chromeId)) return;
+    if (live.has(id) || !store.comeBack(id)) return adoptTab(chromeId);
+    live.set(id, chromeId);
+    rememberLive();
+    void learnPartition(id, chromeId);
+    const win = wins.get(tab.windowId);
+    if (win && tab.active) store.activate(win.view, id);
   }
 
   /** Gives a window its placeholder if `leaving`, tabs about to close or move away, are all it has. */
@@ -811,6 +832,8 @@ async function start() {
     if (win.id < 0) return;
     const [shown] = await chrome.tabs.query({ windowId: win.id, active: true });
     const id = shown?.id !== undefined ? flechaIdFor(shown.id) : undefined;
+    // A page no tab of the sidebar stands for, with nothing there to say what it is: it gets one.
+    if (!id && shown?.id !== undefined && shown.id !== win.placeholder && !creating && !ours.has(shown.id) && isWebPage(url(shown))) return adoptTab(shown.id);
     if (!id || !store.shownElsewhere(id, win.view)) return;
     const have = win.placeholder !== undefined ? await chrome.tabs.update(win.placeholder, { active: true }).catch(() => undefined) : undefined;
     if (have) return;
