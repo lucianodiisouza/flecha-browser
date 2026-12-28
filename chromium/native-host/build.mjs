@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { licensesIn } from '../licenses.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const fvad = path.join(here, '../../node_modules/@echogarden/fvad-wasm');
 
 const outfile = path.join(here, 'dist/flecha-host.cjs');
 
@@ -17,6 +18,11 @@ const { metafile } = await build({
   platform: 'node',
   format: 'cjs',
   target: 'node22',
+  // The voice detector for subtitles goes in whole. Its loader wants an address of its own, which
+  // a single CommonJS file has none of; its license asks to come along.
+  loader: { '.wasm': 'binary' },
+  define: { 'import.meta.url': '"data:"' },
+  footer: { js: `/*! @echogarden/fvad-wasm\n${fs.readFileSync(path.join(fvad, 'LICENSE'), 'utf8').trim()}\n*/` },
   logLevel: 'warning',
   metafile: true,
 });

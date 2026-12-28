@@ -6,7 +6,7 @@
  * The feature modules add their Chromium listeners as they are imported, in the background's
  * first turn, so an event that wakes the background (a page loading, a console error) isn't lost.
  */
-import type { WindowView } from '../shared/types';
+import type { SubtitlesView, WindowView } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
@@ -32,6 +32,7 @@ import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCoo
 import { toggleReader } from './features/readerMode';
 import { setDark, syncDarkMode } from './features/darkSites';
 import { darkFor, darkSiteOf } from './lib/darkMode';
+import { registerSubtitles } from './features/subtitles';
 
 export interface FeaturesContext {
   store: Store;
@@ -57,6 +58,7 @@ export interface Features {
   cookieBannersLeft(): string[];
   /** Whether Tidy Tabs can be undone in a Space. */
   canUndoTidy(spaceId: string): boolean;
+  subtitling(): SubtitlesView | undefined;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -78,6 +80,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- finding seen pages by meaning ----
   registerPageSearch(store, ctx.view);
+
+  // ---- automatic subtitles ----
+  const subtitles = registerSubtitles(ctx);
 
   // ---- responsive view ----
   const phone = responsive(ctx);
@@ -208,5 +213,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     boostedHosts: () => boosts.boostedHosts(),
     cookieBannersLeft: () => Object.values(store.state.tabs).flatMap(({ id, url }) => (leftAlone(ctx.liveTabId(id), url) ? [id] : [])),
     canUndoTidy: tidy.canUndo,
+    subtitling: () => subtitles.view(),
   };
 }

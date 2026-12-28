@@ -572,6 +572,7 @@ async function start() {
       torrents: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) && !asleep.has(live.get(media.tabId)!) ? media : undefined,
+      subtitling: features?.subtitling(),
       nav: win.nav,
     };
   }

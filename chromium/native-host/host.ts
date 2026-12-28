@@ -8,6 +8,8 @@
  * - The daily backup of the Spaces (spacesBackup.ts), in a folder of the user's.
  * - Restarting Flecha (restart.ts), which an extension can't ask for.
  * - Websites saved in Downloads (siteCopy.ts): the shell reads and fetches, the host writes.
+ * - Automatic subtitles (subtitles.ts): the shell sends sound, whisper.cpp on this computer
+ *   writes down what is said in it.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
  *
@@ -18,12 +20,16 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { AGENT_TOOLS, McpBridge, fail, type AgentResult } from './agentServer';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 import { SiteCopies } from './siteCopy';
+import { voiceDetector } from './speech';
+import { Subtitles, sweepRecordings } from './subtitles';
+import { chooseModelFile, modelFolders } from './whisper';
 
 const SHELL_ORIGIN = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 /** Chromium refuses messages from a host over 1 MB; leave room for the chunk's own fields. */
@@ -78,7 +84,10 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => void Promise.allSettled([bridge.stop(), copies.endAll()]).then(() => process.exit(0)));
+process.stdin.on('end', () => {
+  subtitles.stop();
+  void Promise.allSettled([bridge.stop(), copies.endAll()]).then(() => process.exit(0));
+});
 
 // ---- what the shell asks for --------------------------------------------------
 
@@ -124,6 +133,9 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       // pgrep ends with 1 when nothing matches, and higher when it couldn't look.
       execFile('pgrep', ['-i', name], (err) => (!err ? resolve(true) : err.code === 1 ? resolve(false) : reject(err)));
     }),
+  subtitlesStatus: (prefs) => subtitles.status(prefs ?? {}),
+  removeSubtitlesModel: (file: string) => subtitles.removeModel(String(file)),
+  chooseSubtitlesModel: (prompt: string) => chooseModelFile(String(prompt)),
   readFlechaState: () => {
     const file = path.join(appSupport('Flecha'), 'flecha-state.json');
     try {
@@ -161,8 +173,19 @@ async function receive(message: ToHost) {
     await setAgent(!!message.enabled && !!token);
   } else if (message.type === 'toolResult') {
     tools.get(message.id)?.(message.result);
+  } else if (message.type === 'subtitles') {
+    await subtitles.take(message.ask);
   }
 }
+
+// ---- subtitles --------------------------------------------------------------------
+
+const subtitles = new Subtitles({
+  say: (say) => send({ type: 'subtitles', say }),
+  detector: () => voiceDetector(fvadWasm),
+  folders: modelFolders(path.join(appSupport('Flecha Browser'), 'Subtitle Models'), appSupport),
+});
+sweepRecordings();
 
 // ---- the agent bridge -----------------------------------------------------------
 
