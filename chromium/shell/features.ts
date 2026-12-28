@@ -11,6 +11,7 @@ import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
 import type { AiTask } from './lib/localAi';
+import type { WritingTask } from './lib/writing';
 import { describe as describeEnvironment } from './lib/environments';
 import { navigateTab } from './lib/navigate';
 import { displayKeys } from './lib/shortcuts';
@@ -20,6 +21,7 @@ import { compareTabs, openAi } from './features/localAi';
 import { peekIn } from './native';
 import './features/aiMenu';
 import { registerTidyTabs } from './features/tidyTabs';
+import { openWriting } from './features/writing';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
@@ -126,6 +128,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       const tabs = await Promise.all(chosen.map((id) => callAs(from, () => ctx.loadTab(id))));
       await compareTabs(tabs.filter((id) => id !== undefined));
     },
+    openWriting: (task: WritingTask) => openWriting(task, ctx.activeChromeTabId()),
     openBoostsFolder: () => boosts.openPage(),
     'settings:open-boosts': () => boosts.openPage(),
     'boosts:list': () => boosts.list(),

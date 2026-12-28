@@ -14,6 +14,7 @@ export const featureEntries = {
   magnetLinks: path.join(here, 'features/magnetLinks.ts'),
   typedFields: path.join(here, 'features/typedFields.ts'),
   tidyPage: path.join(here, 'tidyPage.ts'),
+  writingPage: path.join(here, 'writingPage.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
 };
 
@@ -24,9 +25,10 @@ export const wrappedEntries = {
   reader: path.join(here, 'features/reader.ts'),
   darkMode: path.join(here, 'features/darkMode.ts'),
   flechaIsDark: path.join(here, 'features/flechaIsDark.ts'),
+  writingField: path.join(here, 'features/writingField.ts'),
 };
 
 export function copyFeatureStatic(out) {
-  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'tidy.html', 'tidy.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'tidy.html', 'tidy.css', 'writing.html', 'writing.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   fs.copyFileSync(path.join(here, 'features/darkMode.css'), path.join(out, 'darkMode.css'));
 }
