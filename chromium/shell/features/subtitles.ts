@@ -17,6 +17,7 @@ import { OFFSCREEN_PAGE, OFFSCREEN_PORT, PAGE_PORT, type FromOffscreen, type Fro
 import type { MenuEntry } from '../settingsUi';
 import type { MenuRun } from '../protocol';
 import { otherWay } from '../connection';
+import { incognito } from '../incognito';
 import { openSettings } from '../settingsHandlers';
 
 export interface SubtitlesContext {
@@ -62,6 +63,7 @@ const NOTES = {
   captions: { title: 'This video has subtitles already', text: 'You can turn them on in its player. Make new ones anyway?', action: 'anyway' },
   streamed: { title: 'This video comes in pieces', text: 'Its player streams it, so subtitles can only be made while it plays. They can be saved at the end.', action: 'live' },
   tooBig: { title: 'This video is too big', text: 'Without FFmpeg, Flecha holds all of it in memory. Install FFmpeg, or use Live Subtitles.', action: 'settings' },
+  tooBigToKeep: { title: 'This video is too big', text: 'It would have to be written to the disk, which this window never does. Live Subtitles work while it plays.', action: 'live' },
   tooBigAtAll: { title: 'This video is too big', text: 'Flecha reads videos of up to 4 GB. Live Subtitles work while it plays.', action: 'live' },
   blocked: { title: 'This video can’t be read', text: 'Its file is on another site, which doesn’t let this page read it. Live Subtitles work while it plays.', action: 'live' },
   noSound: { title: 'This video has no sound', text: 'There is nothing to write down.' },
@@ -271,7 +273,8 @@ export function registerSubtitles(ctx: SubtitlesContext) {
         page.postMessage({ op: 'file', size, as } satisfies ToPage);
       };
       // The browser first: it decodes what a site sends in its sandbox, which FFmpeg doesn't have.
-      if (found.ffmpeg) of.useFfmpeg = () => read('bytes');
+      // It reads from the disk, where nothing of an incognito or a Tor window may be written.
+      if (found.ffmpeg && !incognito) of.useFfmpeg = () => read('bytes');
       read('pcm');
     }
   }
@@ -316,7 +319,7 @@ export function registerSubtitles(ctx: SubtitlesContext) {
       if (useFfmpeg && (message.why === 'too-big' || message.why === 'no-sound')) {
         of.withFfmpeg = true;
         useFfmpeg();
-      } else fail(of, of.withFfmpeg && message.why === 'too-big' ? NOTES.tooBigAtAll : UNREAD[message.why]);
+      } else fail(of, of.withFfmpeg && message.why === 'too-big' ? NOTES.tooBigAtAll : incognito && message.why === 'too-big' ? NOTES.tooBigToKeep : UNREAD[message.why]);
     } else if (message.op === 'kept') {
       // Not at every word: each state goes to every page.
       if (!!of.view.words !== !!message.words) show(of, { words: message.words });
