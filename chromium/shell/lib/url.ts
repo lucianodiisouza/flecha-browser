@@ -1,4 +1,5 @@
 import type { SearchEngineId } from '../../shared/types';
+import { endsInIdnDomain } from '../../shared/unicode.ts';
 
 export const SEARCH_ENGINES: Record<SearchEngineId, { name: string; url: string }> = {
   google: { name: 'Google', url: 'https://www.google.com/search?q=%s' },
@@ -26,7 +27,7 @@ export function webAddress(raw: string): string | undefined {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(input) || /^(about|data|file|mailto):/i.test(input)) return input;
   // Dev servers and devices on the network speak plain http, so these don't get https.
   if (/^(localhost|[a-z0-9.-]+\.localhost|(\d{1,3}\.){3}\d{1,3}|\[::1\])(:\d+)?([/?#].*)?$/i.test(input)) return `http://${input}`;
-  if (!/\s/.test(input) && /^[^/?#]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(input)) return `https://${input}`;
+  if (!/\s/.test(input) && (/^[^/?#]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(input) || endsInIdnDomain(input))) return `https://${input}`;
   return undefined;
 }
 

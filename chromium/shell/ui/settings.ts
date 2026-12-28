@@ -5,6 +5,7 @@ import { setupTabsPane } from './tabsPane.js';
 import { setupTorrentSettings } from './torrentSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { reducedTransparency, shownTint, wearGlass } from './glass.js';
+import { finder, fold, readableHost, readableUrl } from '../../shared/unicode.ts';
 import { askDialog } from '../settingsUi';
 
 /** Yes or no in Settings' own dialog: the destructive button first, Cancel the default. */
@@ -91,13 +92,13 @@ function searchIndex(): SearchHit[] {
 }
 
 function runSearch() {
-  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = fold(search.value).split(/\s+/).filter(Boolean);
   if (!words.length) return closeSearch();
   // Settings whose name matches come first, then those whose description does, then whole panes.
-  const rank = (hit: SearchHit) => (words.every((w) => hit.title.toLowerCase().includes(w)) ? 0 : hit.target ? 1 : 2);
+  const rank = (hit: SearchHit) => (words.every((w) => fold(hit.title).includes(w)) ? 0 : hit.target ? 1 : 2);
   const matches = searchIndex()
     .filter((hit) => {
-      const text = `${hit.title} ${hit.detail} ${hit.pane.textContent}`.toLowerCase();
+      const text = fold(`${hit.title} ${hit.detail} ${hit.pane.textContent}`);
       return words.every((w) => text.includes(w));
     })
     .sort((a, b) => rank(a) - rank(b));
@@ -806,8 +807,8 @@ const dayLabel = (time: number) => {
 };
 
 function renderArchive() {
-  const q = archiveSearch.value.trim().toLowerCase();
-  const items = archive.filter((a) => !q || a.title.toLowerCase().includes(q) || a.url.toLowerCase().includes(q));
+  const matches = finder(archiveSearch.value);
+  const items = archive.filter((a) => matches(a.title, a.url));
   const list = document.getElementById('archiveList')!;
   (document.getElementById('clearArchive') as HTMLButtonElement).disabled = !archive.length;
   if (!items.length) {
@@ -821,10 +822,10 @@ function renderArchive() {
     if (label !== day) rows.push(Object.assign(document.createElement('div'), { className: 'day', textContent: (day = label) }));
     const row = document.createElement('div');
     row.className = 'list-row';
-    row.title = item.url;
+    row.title = readableUrl(item.url);
     let site = item.url;
     try {
-      site = new URL(item.url).hostname.replace(/^www\./, '');
+      site = readableHost(new URL(item.url).hostname.replace(/^www\./, ''));
     } catch {
       // Not a web address; show it whole.
     }
