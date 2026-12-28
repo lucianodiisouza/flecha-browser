@@ -16,6 +16,7 @@ import path from 'node:path';
 import { pageKey, type CopyEnd, type CopyFileResult, type CopyFileStart, type CopyLink, type CopyPageInput, type CopyRef, type CopyStart, type CopyTotals, type LeftOut } from '../shared/siteCopy';
 import { readCss, type Css } from './siteCopyCss';
 import { readHtml, relink, type Html } from './siteCopyHtml';
+import { markFromWeb } from './siteCopyMark';
 import { Names, folderName, relative } from './siteCopyNames';
 import { joinPieces, readPlaylist } from './siteCopyStream';
 
@@ -137,7 +138,14 @@ export class SiteCopies {
     if (!name) return undefined;
     const target = this.at(copy, name);
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    copy.open.set(number, { ...file, path: name, handle: await fs.promises.open(target, 'wx'), bytes: 0 });
+    const handle = await fs.promises.open(target, 'wx');
+    // Marked while empty, so that no crash leaves one without. A disk that can't hold the mark gets no document.
+    if (file.kind === 'document' && !(await markFromWeb(target))) {
+      await handle.close();
+      await fs.promises.rm(target, { force: true });
+      return undefined;
+    }
+    copy.open.set(number, { ...file, path: name, handle, bytes: 0 });
     return number;
   }
 
