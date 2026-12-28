@@ -10,6 +10,7 @@ import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
 import { folderLabel } from './spacesBackup';
 import { IS_MAC, SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
+import { DRM_HOSTS, parseDrmHosts } from './drm';
 
 /** A modifier and a key, or a function key alone: "Alt+Cmd+K", "F5". */
 const ACCELERATOR = /^((Ctrl|Alt|Shift|Cmd)\+){1,4}[^+]+$|^F\d{1,2}$/;
@@ -52,6 +53,8 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     peekShiftClick: s.peekShiftClick !== false,
     monochromeIcons: !!s.monochromeIcons,
     compactFavorites: !!s.compactFavorites,
+    glass: !!s.glass,
+    glassStrength: s.glassStrength ?? 'normal',
     sectionTitles: s.sectionTitles !== false,
     spaceNameFirst: !!s.spaceNameFirst,
     favoritesPerSpace: !!s.favoritesPerSpace,
@@ -64,6 +67,9 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     spaces: s.spaces.map((sp) => ({ id: sp.id, name: sp.name, emoji: sp.emoji })),
     blockThirdPartyCookies: !!s.blockThirdPartyCookies,
     cleanLinks: s.cleanLinks !== false,
+    refuseCookieBanners: !!s.refuseCookieBanners,
+    openDrmInSafari: !!s.openDrmInSafari,
+    drmHosts: (s.drmHosts ?? DRM_HOSTS).join('\n'),
     autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
@@ -127,13 +133,15 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
-  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
+  if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.glass !== undefined || patch.glassStrength !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,
       peekPinnedLinks: patch.peekPinnedLinks,
       peekShiftClick: patch.peekShiftClick,
       monochromeIcons: patch.monochromeIcons,
       compactFavorites: patch.compactFavorites,
+      glass: patch.glass,
+      glassStrength: patch.glassStrength,
       sectionTitles: patch.sectionTitles,
       spaceNameFirst: patch.spaceNameFirst,
       restoreWindows: patch.restoreWindows,
@@ -149,11 +157,15 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.autoPictureInPicture !== undefined) store.setAutoPictureInPicture(patch.autoPictureInPicture);
   if (typeof patch.archiveAfterHours === 'number') store.setArchiveAfter(patch.archiveAfterHours);
   if (patch.linkRules !== undefined) store.setLinkRules(patch.linkRules);
+  if (patch.openDrmInSafari !== undefined) store.setDrm({ openInSafari: !!patch.openDrmInSafari });
+  if (typeof patch.drmHosts === 'string') store.setDrm({ hosts: parseDrmHosts(patch.drmHosts) ?? null });
   if (patch.blockThirdPartyCookies !== undefined) {
     store.setBlockThirdPartyCookies(patch.blockThirdPartyCookies);
     await effects.thirdPartyCookies?.(!!patch.blockThirdPartyCookies).catch((err) => console.error('Third-party cookies setting failed', err));
   }
   if (patch.cleanLinks !== undefined) store.setCleanLinks(patch.cleanLinks);
+  // features/refuseCookies.ts follows it.
+  if (patch.refuseCookieBanners !== undefined) store.setRefuseCookieBanners(patch.refuseCookieBanners);
   if (patch.agentEnabled !== undefined) {
     store.setAgent({ enabled: patch.agentEnabled, token: store.state.agent?.token || newToken() });
     await effects.agent(patch.agentEnabled).catch((err) => console.error('Agent bridge failed', err));

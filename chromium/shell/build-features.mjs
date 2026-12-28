@@ -10,7 +10,14 @@ export const featureEntries = {
   boostsPage: path.join(here, 'boostsPage.ts'),
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
+  magnetLinks: path.join(here, 'features/magnetLinks.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
+};
+
+// Scripts that keep something in a page. They share one global scope there, where a plain
+// `close` or `status` is the window's own, so each is wrapped in a function of its own.
+export const wrappedEntries = {
+  cookieBanner: path.join(here, 'features/cookieBanner.ts'),
 };
 
 export function copyFeatureStatic(out) {

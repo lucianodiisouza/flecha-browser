@@ -20,6 +20,7 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
 import type { CompiledBoost } from '../shared/compileBoost';
+import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
 
 export interface FeaturesContext {
   store: Store;
@@ -41,6 +42,7 @@ export interface Features {
   getBoost(name: string): Promise<boosts.BoostFile | undefined>;
   deleteBoost(name: string): Promise<void>;
   saveBoost(name: string, code: string, build?: CompiledBoost): Promise<boosts.BoostFile | undefined>;
+  cookieBannersLeft(): string[];
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -82,9 +84,14 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
+  // ---- cookie banners: follows state.refuseCookieBanners and the sites left out ----
+  refuseCookies(() => ({ on: !!store.state.refuseCookieBanners, exceptions: store.state.cookieBannerExceptions ?? [] }), ctx.broadcastState);
+  void setRefuseCookies(!!store.state.refuseCookieBanners);
+
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
+    void setRefuseCookies(!!store.state.refuseCookieBanners);
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));
@@ -147,5 +154,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     getBoost,
     saveBoost,
     deleteBoost,
+    cookieBannersLeft: () => Object.values(store.state.tabs).flatMap(({ id, url }) => (leftAlone(ctx.liveTabId(id), url) ? [id] : [])),
   };
 }

@@ -12,7 +12,7 @@ import { IS_MAC, shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
-import { drmSite } from './lib/drm';
+import { graphicsNews } from './graphics';
 import { hold, release, send } from './features/debuggee';
 import type { MenuRun } from './protocol';
 import type { MenuEntry } from './settingsUi';
@@ -22,15 +22,19 @@ import { registerNativeHost } from './nativeHost';
 import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
+import { registerDrmSites } from './features/drmSites';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
 import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
+// On the first turn too, for the magnet link or the finished .torrent file that woke the background.
+import { registerTorrents } from './torrents';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
 import { parseSavedWindows, reopenOrder, savedOnDesktop, type SavedWindow } from './lib/savedWindows';
 import { registerExtensions } from './extensions';
+import { watchFramePages } from './frameRecovery';
 import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
@@ -477,17 +481,27 @@ async function start() {
 
   // Icons fetched from the sites themselves, for those Chromium has none of yet.
   const siteIcons = new SiteIcons((icons) => broadcast('site-icons', icons));
-  // Widevine streaming sites can't play here: the sidebar says so, once per site and session.
-  const drmNoted = new Set<string>();
-  chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
-    const site = frameId === 0 ? drmSite(url) : undefined;
-    if (!site || drmNoted.has(site)) return;
-    drmNoted.add(site);
-    void chrome.tabs.get(tabId).then(
-      (tab) => tab.active && toWindow(tab.windowId, 'drm-site', { site, url }),
-      () => undefined,
-    );
+  // Graphics acceleration that Chromium turned off stays off until Flecha is started again: the
+  // sidebar says so, once. A few seconds after a page came up, so as not to slow it down.
+  chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+    if (frameId !== 0) return;
+    setTimeout(async () => {
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      if (tab?.active && !(await isFlechinhaWindow(tab.windowId))) void sayGraphics(tab.windowId);
+    }, 3000);
   });
+  async function sayGraphics(windowId: number) {
+    const news = await graphicsNews();
+    if (news === 'back') flashIn(windowId, 'Graphics acceleration is back');
+    else if (news) {
+      toWindow(windowId, 'graphics-off', {
+        still: news === 'still off',
+        // Flecha's helper restarts it, on a Mac (native-host/restart.ts); incognito windows have none.
+        canRestart: IS_MAC && !!nativeHost,
+        windowsReopen: canRestore && store.state.restoreWindows !== false,
+      });
+    }
+  }
   const favicons = new Favicons(
     () => sendStateSoon(),
     (hosts) => void siteIcons.want(hosts),
@@ -516,12 +530,15 @@ async function start() {
       localServers: (features?.localServers() ?? []).filter((s) => !store.state.ignoredLocalPorts?.includes(s.port)),
       consoleErrors: features?.consoleErrors() ?? {},
       boostedHosts: features?.boostedHosts() ?? [],
+      cookieBannersLeft: features?.cookieBannersLeft() ?? [],
       faviconHosts: favicons.list(),
       faviconUrl: favicons.url,
       shortcuts: shortcutHints(store.state),
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
       agentFolders: nativeHost?.sessions.folders(store.activeSpaceOf(win.view)),
+      // It holds a password; what the pages need of it, torrents.ts tells them.
+      torrents: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) ? media : undefined,
       nav: win.nav,
@@ -1019,6 +1036,8 @@ async function start() {
     // A blank tab keeps its "New Tab" name: the new tab page's own title and icon aren't its.
     const blank = (patch.url ?? store.state.tabs[id]?.url) === 'about:blank';
     if (info.title && !blank) patch.title = info.title;
+    // Going back to a page Chromium had kept says nothing of its title, and a page can be quicker than its tab here.
+    else if (info.status === 'complete' && tab.title && !blank) patch.title = tab.title;
     if (blank) patch.title = 'New Tab';
     if (info.favIconUrl && !blank) patch.favicon = info.favIconUrl;
     if (blank) patch.favicon = undefined;
@@ -1480,6 +1499,15 @@ async function start() {
       if (!open) return copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome');
       return open.catch(() => copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome'));
     },
+    // Answers only if Flecha is still here after all.
+    restartFlecha: async () => {
+      try {
+        return (await nativeHost?.restartFlecha()) ?? 'failed';
+      } catch (err) {
+        console.warn('Flecha shell: Flecha couldn’t restart itself:', err);
+        return 'failed';
+      }
+    },
     setTabSelection: (ids: string[]) => {
       here().selected = Array.isArray(ids) ? ids.map(String).filter((id) => store.state.tabs[id]) : [];
     },
@@ -1595,6 +1623,24 @@ async function start() {
 
   registerSiteControls({ store, activeChromeId: () => activeChromeId(), window: () => windowIdOf(here()) });
   registerExtensions((url) => openTab(url));
+  registerDrmSites({
+    store,
+    incognito,
+    openInSafari: (address) => nativeHost?.openInSafari(address),
+    flechaTabId: flechaIdFor,
+    close: (id, backTo) => {
+      const shown = backTo && [...wins.values()].find((win) => store.activeTabIdIn(win.view, store.activeSpaceOf(win.view)) === id);
+      if (shown) store.activate(shown.view, backTo);
+      store.closeTab(id);
+      void unload([id]);
+    },
+    agentTabId: () => {
+      const agent = nativeHost?.agentActivity();
+      return agent?.connected ? agent.tabId : undefined;
+    },
+    notice: (windowId, site, address) => toWindow(windowId, 'drm-site', { site, url: address }),
+    flash: flashIn,
+  });
 
   // ---- commands by id, for keyboard shortcuts (the Electron spike's buildMenu) ----
 
@@ -1838,11 +1884,14 @@ async function start() {
   });
 
   if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
+  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
     if (page.windowId !== undefined && !page.flechinha && !wins.has(page.windowId)) void ensureWin(page.windowId).then(sendState);
     sendState();
+    // As Flecha starts, so that after a restart it says whether graphics are back.
+    if (page.windowId !== undefined && !page.flechinha) setTimeout(sayGraphics, 3000, page.windowId);
     void siteIcons.all().then((icons) => broadcast('site-icons', icons));
   });
 
@@ -1977,6 +2026,7 @@ chrome.tabs.onRemoved.addListener((id, info) => void ready.then((r) => r.onRemov
 chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_ID_NONE && void ready.then((r) => r.onFocus(id)));
 chrome.windows.onRemoved.addListener((id) => void ready.then((r) => r.closeWin(id)));
 chrome.windows.onBoundsChanged.addListener(() => void ready.then((r) => r.saveWindowsSoon()));
+watchFramePages();
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name !== ARCHIVE_ALARM) return;
   void ready.then((r) => {

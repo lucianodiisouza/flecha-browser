@@ -71,6 +71,17 @@ test('a backup imports back unchanged, and the computer keeps its own agent, bac
   assert.deepEqual(kept(fresh.state), { agent: undefined, spacesBackup: undefined, window: undefined });
 });
 
+test('the torrent app’s login never leaves in a file, nor comes from one', () => {
+  const store = new Store({ load: () => undefined, save: () => undefined });
+  const mine = { app: 'qbittorrent', password: 'my-password' } as unknown as Store['state']['torrents'];
+  store.setTorrents(mine);
+  const json = spacesJson(store.state);
+  assert.ok(!json.includes('my-password'));
+  const theirs = JSON.stringify({ ...JSON.parse(json), torrents: { app: 'qbittorrent', url: 'https://theirs.example' } });
+  assert.ok(store.replaceState(parseSpaces(theirs, store.state)!));
+  assert.deepEqual(store.state.torrents, mine);
+});
+
 test('a file that isn’t a backup changes nothing', () => {
   const { store } = setup();
   const before = spacesJson(store.state);
