@@ -1,0 +1,64 @@
+/** What would leave Flecha by another way than its pages take, against a stand-in Chromium: Safari, the native host's downloads, torrent apps, site copies. Run with `npm test`. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { standIn, type StandIn } from './fixtures/standInChrome.ts';
+
+const contents = ['./connection', './features/drmSites', './features/subtitles', './torrents', './siteCopy', './siteIcons', './models'].map((file) => `export * from '${file}';`).join('\n');
+const { outputFiles } = await build({ stdin: { contents: `${contents}\nexport { call, listen } from './hub';`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) }, bundle: true, platform: 'browser', format: 'iife', globalName: 'shell', write: false, logLevel: 'silent' });
+const patient = (timer: typeof setTimeout | typeof setInterval) => (work: () => void, ms = 0) => timer(work, ms | 0).unref();
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function until(what: () => unknown, ms = 5000) {
+  for (const deadline = Date.now() + ms; !what(); await wait(10)) if (Date.now() > deadline) throw new Error(`never: ${what}`);
+}
+
+/** Whatever these modules touch beyond the stand-in: events nobody fires, and calls that answer nothing. */
+function lenient(part: any): any {
+  return new Proxy(part, {
+    get: (has, name) => {
+      if (name in has || typeof name === 'symbol' || name === 'then') return typeof has[name] === 'object' && has[name] ? lenient(has[name]) : has[name];
+      return lenient(Object.assign(async () => undefined, { addListener() {}, removeListener() {}, hasListener: () => false }));
+    },
+  });
+}
+
+const HELD = 'https://films.example/watch';
+const direct = { normal: 'direct', proxies: [] };
+const tor = { normal: 'tor', proxies: [] };
+const up = { relay: { port: 5555, password: 'p' }, tor: { state: 'on', progress: 100 }, problems: {} };
+
+async function start(connection: object, { before, incognito }: { before?(c: StandIn): void; incognito?: boolean } = {}) {
+  const chromium = standIn({ incognito, local: { connection }, session: { windowClaim: { password: 'relay-password' } } });
+  before?.(chromium);
+  const { chrome, fetch, navigator } = chromium.globals as any;
+  /** What went to a native host of its own, and to a page. */
+  const posted: any[] = [];
+  const heard: any[] = [];
+  chrome.downloads = { search: async () => [] };
+  chrome.runtime.connectNative = () => ({ postMessage: (message: any) => void posted.push(message), disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener() {} } });
+  const shell = new Function('chrome', 'fetch', 'navigator', 'setTimeout', 'setInterval', `${outputFiles[0].text}; return shell;`)(lenient(chrome), fetch, navigator, patient(setTimeout), patient(setInterval));
+  await shell.begun;
+  const registered = shell.registerConnection({ broadcastState() {}, here: () => ({ windowId: 1, chromeId: 1 }), openSettings() {}, open() {}, closeTabs: async () => {}, preferences: () => ({}) });
+  if (!incognito) registered.attach({ send() {}, running: () => true, call: async () => ({}) });
+  shell.listen(Promise.resolve());
+  const own = { addListener() {}, removeListener() {} };
+  chromium.fire('onConnect', { name: 'flecha', sender: { id: chrome.runtime.id, url: chrome.runtime.getURL('window.html?window=1') }, onMessage: own, onDisconnect: own, postMessage: (message: any) => void heard.push(message), disconnect() {} });
+  await wait(5);
+  return { chromium, shell, posted, heard, said: (name: string) => heard.filter((message) => message.name === name).map(({ args }) => args[0]) };
+}
+/** A Store of nothing but these settings. */
+const store = (state: object) => ({ state: { tabs: {}, ...state }, onChange() {}, setTorrents() {}, setSubtitles() {} });
+
+test('streaming sites open in Safari by themselves only while pages go direct, as Safari does', async () => {
+  for (const [connection, goes] of [[direct, true], [tor, false]] as const) {
+    const { chromium, shell } = await start(connection, { before: (c) => c.tabs.push({ id: 1, url: 'https://example.com/' }) });
+    const safari: string[] = [];
+    const nothing = () => undefined;
+    shell.registerDrmSites({ store: store({ openDrmInSafari: true, drmHosts: ['films.example'] }), incognito: false, relayed: shell.isRelayed, openInSafari: async (url: string) => void safari.push(url), flechaTabId: nothing, close: nothing, agentTabId: nothing, notice: nothing, flash: nothing });
+    chromium.fire('onBeforeNavigate', { tabId: 1, frameId: 0, url: HELD });
+    await wait(30);
+    assert.deepEqual(safari, goes ? [HELD] : []);
+  }
+});

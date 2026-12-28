@@ -12,6 +12,8 @@ import { isFlechinhaWindow } from '../native';
 export interface DrmContext {
   store: Store;
   incognito: boolean;
+  /** Whether pages take another way than direct, which Safari wouldn't. */
+  relayed(): boolean;
   /** Opens an address in Safari; rejects, or is undefined, when Flecha can't. */
   openInSafari(url: string): Promise<void> | undefined;
   flechaTabId(chromeTabId: number): string | undefined;
@@ -37,8 +39,8 @@ export function registerDrmSites(ctx: DrmContext) {
   /** Tabs being sent to Safari: their page can still move on meanwhile, which isn't another request. */
   const leaving = new Set<number>();
 
-  /** Whether these sites go to Safari now. Not from incognito: Safari would keep what such a window is meant to forget. */
-  const sends = () => IS_MAC && !!store.state.openDrmInSafari && !ctx.incognito && Date.now() - startedAt > STARTING;
+  /** Whether these sites go to Safari now. Not from incognito: Safari would keep what such a window is meant to forget. Nor while pages go through Tor or a proxy: Safari goes direct. */
+  const sends = () => IS_MAC && !!store.state.openDrmInSafari && !ctx.incognito && !ctx.relayed() && Date.now() - startedAt > STARTING;
 
   const seen = async (tabId: number, url: string, committed: boolean) => {
     const site = drmSite(url, store.state.drmHosts);

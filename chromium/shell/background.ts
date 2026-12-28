@@ -1962,6 +1962,7 @@ async function start() {
   registerDrmSites({
     store,
     incognito,
+    relayed: isRelayed,
     openInSafari: (address) => nativeHost?.openInSafari(address),
     flechaTabId: flechaIdFor,
     close: (id, backTo) => {
