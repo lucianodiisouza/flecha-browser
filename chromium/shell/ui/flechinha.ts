@@ -1,3 +1,4 @@
+import { t, tMessage } from '../../shared/i18n';
 import { ICONS, type IconName } from './icons.js';
 import type { FlechinhaApi, FlechinhaState } from '../../shared/types';
 import { wearGlass } from './glass';
@@ -26,9 +27,9 @@ const copy = $<HTMLButtonElement>('copy');
 const password = $<HTMLButtonElement>('password');
 const openInFlecha = $<HTMLButtonElement>('open-in-flecha');
 
-back.title = `Back  ${displayKeys('CmdOrCtrl+[')}`;
-forward.title = `Forward  ${displayKeys('CmdOrCtrl+]')}`;
-copy.title = `Copy link  ${displayKeys('CmdOrCtrl+Shift+C')}`;
+back.title = `${t('Back')}  ${displayKeys('CmdOrCtrl+[')}`;
+forward.title = `${t('Forward')}  ${displayKeys('CmdOrCtrl+]')}`;
+copy.title = `${t('Copy link')}  ${displayKeys('CmdOrCtrl+Shift+C')}`;
 showKeys();
 document.documentElement.classList.toggle('windows', IS_WINDOWS);
 
@@ -52,7 +53,7 @@ function siteOf(url: string) {
   try {
     const u = new URL(url);
     if (u.protocol === 'http:' || u.protocol === 'https:') return readableHost(u.host.replace(/^www\./, ''));
-    if (u.protocol === 'file:') return decodeURIComponent(u.pathname.split('/').pop() || 'File');
+    if (u.protocol === 'file:') return decodeURIComponent(u.pathname.split('/').pop() || t('File'));
     return u.protocol.replace(/:$/, '');
   } catch {
     return url;
@@ -79,26 +80,26 @@ function render(s: FlechinhaState) {
   const empty = !s.url;
   document.body.classList.toggle('is-empty', empty);
   $('empty').hidden = !empty;
-  $('empty-hint').textContent = `Type an address, or anything to search ${s.searchEngineName}.`;
+  $('empty-hint').textContent = t('Type an address, or anything to search {engine}.', { engine: s.searchEngineName });
 
   back.disabled = !s.canGoBack;
   forward.disabled = !s.canGoForward;
   reload.disabled = empty;
   reload.replaceChildren(icon(s.loading ? 'close' : 'reload'));
-  reload.title = s.loading ? 'Stop' : `Reload  ${displayKeys('CmdOrCtrl+R')}`;
+  reload.title = s.loading ? t('Stop') : `${t('Reload')}  ${displayKeys('CmdOrCtrl+R')}`;
   copy.disabled = empty;
   // A sign-in or sign-up form on the page brings the key, as in the sidebar.
   password.hidden = !s.signIn;
   password.title = s.signIn ? KEY_TIPS[s.signIn] : '';
   openInFlecha.disabled = empty;
   const space = `${s.space.emoji ? s.space.emoji + ' ' : ''}${s.space.name}`;
-  openInFlecha.title = `Move this page to ${space} as a tab  ${displayKeys('CmdOrCtrl+O')}`;
+  openInFlecha.title = `${t('Move this page to {space} as a tab', { space })}  ${displayKeys('CmdOrCtrl+O')}`;
 
   address.classList.toggle('loading', s.loading);
   $('host').textContent = siteOf(s.url);
   const title = s.title && s.title !== s.url ? s.title : '';
   $('page-title').textContent = title;
-  show.title = `${readableUrl(s.url)}\nEdit address  ${displayKeys('CmdOrCtrl+L')}`;
+  show.title = `${readableUrl(s.url)}\n${t('Edit address')}  ${displayKeys('CmdOrCtrl+L')}`;
   siteIcon(s);
 
   if (empty && !editing) startEditing();
@@ -171,7 +172,7 @@ document.addEventListener('keydown', (e) => {
 
 let flashTimer: number | undefined;
 api.onFlash((message) => {
-  address.dataset.flash = message;
+  address.dataset.flash = tMessage(message);
   address.classList.add('flashing');
   clearTimeout(flashTimer);
   flashTimer = window.setTimeout(() => address.classList.remove('flashing'), 1400);

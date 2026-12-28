@@ -50,6 +50,8 @@ import { isDevUrl } from './lib/consoleBadge';
 import { pageScroll, pageUse, scrollPage } from './tabSleep';
 import { MAX_PAGES } from './lib/aiCompare';
 import { ClosedWindows } from './lib/closedWindows';
+import { followLanguage } from './language';
+import { t, tn } from '../shared/i18n';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 import { clearLastSession } from './features/privacy';
 // Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
@@ -146,6 +148,7 @@ async function start() {
   if (inPrivateFlecha() && !incognito) store.setOnboarded(true);
   await clearLastSession(store.state).catch((err) => console.error('Flecha shell: clearing the last session failed', err));
   for (const tab of await chrome.tabs.query({})) if (tab.id !== undefined) tabWindows.set(tab.id, tab.windowId);
+  followLanguage(store);
 
   // ---- the windows --------------------------------------------------------------------
   // The Store is one, for every window; each main window has a view of it (store.ts,
@@ -1592,7 +1595,7 @@ async function start() {
         submenu: otherSpaces.map((s) => ({ ...spaceMenuLabel(s, store.state.monochromeIcons), run: does('moveFolderToSpace', folderId, s.id) })),
       },
       SEPARATOR,
-      { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
+      { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: tn('Link copied', '{n} links copied', links.length) } },
       { label: 'Copy as Markdown List', enabled: links.length > 0, run: { copy: markdown.join('\n'), message: 'Markdown list copied' } },
       { label: 'Close Its Tabs', enabled: tabs.some((t) => live.has(t.id)), run: does('unloadFolder', folderId) },
       SEPARATOR,
@@ -1716,10 +1719,10 @@ async function start() {
       editSpace(store.newSpace(win.view).id, win);
     }),
     editSpace: spacesOnly((id: string) => editSpace(String(id))),
-    newFolder: spacesOnly(() => store.newFolder('New Folder', { view: here().view })),
+    newFolder: spacesOnly(() => store.newFolder(undefined, { view: here().view })),
     moveToNewFolder: spacesOnly((tabId: string) => {
       const { view } = here();
-      const folderId = store.newFolder('New Folder', { view });
+      const folderId = store.newFolder(undefined, { view });
       if (folderId) store.moveTab(view, String(tabId), { zone: 'pinned', folderId });
     }),
     tabMenu: (id: string) => tabMenu(String(id)),
@@ -1730,7 +1733,7 @@ async function start() {
     moveFolder: spacesOnly((id: string, to: { folderId?: string; beforeId?: string }) =>
       store.moveFolder(String(id), { spaceId: store.activeSpaceOf(here().view).id, folderId: to?.folderId, beforeId: to?.beforeId }),
     ),
-    newFolderIn: spacesOnly((parentId: string) => store.newFolder('New Folder', { parentId: String(parentId) })),
+    newFolderIn: spacesOnly((parentId: string) => store.newFolder(undefined, { parentId: String(parentId) })),
     moveToFolder: spacesOnly((tabId: string, folderId: string) => store.moveTab(here().view, String(tabId), { zone: 'pinned', folderId: String(folderId) })),
     setTabEmoji: spacesOnly((tabId: string, emoji: string) => store.setTabEmoji(String(tabId), typeof emoji === 'string' ? emoji : undefined)),
     setFolderEmoji: spacesOnly((folderId: string, emoji: string) => store.setFolderEmoji(String(folderId), typeof emoji === 'string' ? emoji : undefined)),
@@ -1752,7 +1755,7 @@ async function start() {
         const chromeId = live.get(tabId);
         if (chromeId !== undefined) void goTo(tabId, address);
       }
-      flash(here(), moved.length ? `${moved.length} pinned tab${moved.length === 1 ? '' : 's'} reset` : 'Pinned tabs are already home');
+      flash(here(), moved.length ? tn('{n} pinned tab reset', '{n} pinned tabs reset', moved.length) : 'Pinned tabs are already home');
     }),
     mediaControl: (tabId: string, action: string) => {
       const win = here();
@@ -2004,7 +2007,8 @@ async function start() {
       // The imported Spaces come with their notes; the editors that have a note open take them up.
       for (const space of store.state.spaces) broadcast('space-note', space.id, store.noteOf(space.id));
       const tabs = Object.keys(state.tabs).length;
-      flash(win, `Imported ${state.spaces.length} Spaces and ${tabs} tabs`);
+      const spaces = tn('{n} Space', '{n} Spaces', state.spaces.length);
+      flash(win, t('Imported {spaces} and {tabs}', { spaces, tabs: tn('{n} tab', '{n} tabs', tabs) }));
     }),
   });
 
@@ -2136,12 +2140,13 @@ async function start() {
   };
 
   /** ⌘⇧C and ⌥⌘C: every selected tab when more than one is, else the active tab. */
-  const copyTabs = (one: (tab: TabInfo) => string, many: (tabs: TabInfo[]) => string, noun: string) => () => {
+  const copyTabs = (one: (tab: TabInfo) => string, many: (tabs: TabInfo[]) => string, noun: 'link' | 'Markdown link') => () => {
+    const copied = (n: number) => (noun === 'link' ? tn('Link copied', '{n} links copied', n) : tn('Markdown link copied', '{n} Markdown links copied', n));
     const win = here();
     const tabs = win.selected.map((id) => store.state.tabs[id]).filter((t): t is NonNullable<typeof t> => !!t);
-    if (tabs.length > 1) return copyToClipboard(many(tabs), `${tabs.length} ${noun}s copied`, win);
+    if (tabs.length > 1) return copyToClipboard(many(tabs), copied(tabs.length), win);
     const tab = store.activeTabOf(win.view);
-    if (tab) return copyToClipboard(one(tab), `${noun[0].toUpperCase()}${noun.slice(1)} copied`, win);
+    if (tab) return copyToClipboard(one(tab), copied(1), win);
   };
   const markdownLink = (tab: TabInfo) => `[${tab.customTitle ?? tab.title}](${copyable(tab.url)})`;
 
