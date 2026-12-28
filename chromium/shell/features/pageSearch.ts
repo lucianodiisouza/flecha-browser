@@ -10,7 +10,7 @@
  */
 import type { HistoryEntry, PageSearchStatus, Space, WindowView } from '../../shared/types';
 import type { Store } from '../../shared/store';
-import { OLLAMA, trimText, type AiModel } from '../lib/localAi';
+import { OLLAMA, isCloud, trimText, type AiModel } from '../lib/localAi';
 import { MAX_EXTRACT, MAX_READ, MIN_QUERY, idOf, keptTitle, mayKeep, pack, pageKey, pageText, pickEmbedder, rank, unread, type KeptPage } from '../lib/pageSearch';
 import { handle } from '../hub';
 import { incognito } from '../incognito';
@@ -36,7 +36,7 @@ async function embedder() {
   await allowOllama();
   const res = await fetch(`${OLLAMA}/api/tags`);
   if (!res.ok) throw new Error(`Ollama answered ${res.status}`);
-  return pickEmbedder(((await res.json()) as { models?: AiModel[] }).models ?? []);
+  return pickEmbedder((((await res.json()) as { models?: AiModel[] }).models ?? []).filter((model) => !isCloud(model)));
 }
 
 /** `stay` is how long Ollama holds the model in memory afterwards. */
