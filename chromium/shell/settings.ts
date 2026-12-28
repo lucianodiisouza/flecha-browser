@@ -6,6 +6,7 @@
 import './noPageMenu';
 import './settingsApi';
 import './ui/settings';
+import './connectionPane';
 import { showKeys } from './lib/shortcuts';
 
 showKeys();

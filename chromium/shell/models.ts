@@ -2,6 +2,7 @@
  * The one way from Flecha's AI features to a model on this computer, through Ollama. A page that
  * uses it needs `connect-src http://127.0.0.1:11434` in its Content-Security-Policy.
  */
+import { WINDOW_HOST } from '../shared/connection';
 import { CONTEXT, MAX_TEXT, OLLAMA, canChat, fitPage, pickModel, readAnswer, type AiMessage, type AiModel, type AiTask } from './lib/localAi';
 
 /** There is no model to ask, with what to do about it. */
@@ -43,10 +44,17 @@ async function localModels(): Promise<{ models: AiModel[]; running: boolean }> {
   }
 }
 
+/** Whether this is a private window's own Flecha, where nothing on this computer can be reached (native-host/privateWindow.ts). */
+async function outOfReach() {
+  const { value } = await chrome.proxy.settings.get({ incognito: chrome.extension.inIncognitoContext });
+  return !!value?.rules?.bypassList?.includes(WINDOW_HOST);
+}
+
 /** What can be used now. Throws NoModel when there's nothing. */
 export async function listModels(): Promise<Models> {
   const local = await localModels();
   if (local.models.length) return { local: local.models };
+  if (await outOfReach()) throw new NoModel('A private window can’t reach the models on this computer. Use this in a normal window.');
   throw new NoModel(local.running ? 'Ollama has no model that can write yet. In Terminal, run: ollama pull llama3.1' : 'Ollama isn’t running. Open it (or install it from ollama.com), then try again.');
 }
 

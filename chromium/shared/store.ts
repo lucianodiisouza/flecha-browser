@@ -1,4 +1,4 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, GlassStrength, LinkRule, PinnedNode, SearchEngineId, SnoozedTab, Space, TabInfo, TabPlacement, TidyUndo, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, GlassStrength, LinkRule, PinnedNode, PrivacySettings, SearchEngineId, SnoozedTab, Space, TabInfo, TabPlacement, TidyUndo, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
 import { cut, firstGrapheme, plainHost, plainPath } from './unicode.ts';
 
@@ -180,8 +180,9 @@ export class Store {
    * Today tabs are archived and removed. Pinned tabs and favorites stay in the
    * sidebar and only unload, going back to their home URL (Arc's behaviour).
    * Without `keep`, a Today tab leaves nothing in the archive.
+   * `goOn`: a window that showed it goes on to the next one; otherwise it shows none.
    */
-  closeTab(tabId: string, keep = true): 'removed' | 'unloaded' {
+  closeTab(tabId: string, { keep = true, goOn = true } = {}): 'removed' | 'unloaded' {
     const tab = this.state.tabs[tabId];
     const loc = this.locate(tabId);
     if (!tab || !loc) return 'removed';
@@ -200,19 +201,19 @@ export class Store {
 
     if (keep) this.archive(tab);
     this.letGo(tab, loc.space, loc.space.today.indexOf(tabId));
-    this.dropToday(loc.space, tabId);
+    this.dropToday(loc.space, tabId, goOn);
     this.changed();
     return 'removed';
   }
 
   /** Takes a tab out of a Space's Today list, and out of the sidebar. */
-  private dropToday(space: Space, tabId: string) {
+  private dropToday(space: Space, tabId: string, goOn = true) {
     const index = space.today.indexOf(tabId);
     space.today.splice(index, 1);
     delete this.state.tabs[tabId];
     // The windows that showed it go on to the tab that took its place in Today.
-    if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
-    for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = this.nextInToday(view, space, index);
+    if (space.activeTabId === tabId) space.activeTabId = goOn ? space.today[Math.min(index, space.today.length - 1)] : undefined;
+    for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = goOn ? this.nextInToday(view, space, index) : null;
   }
 
   /**
@@ -997,6 +998,12 @@ export class Store {
     this.changed();
   }
 
+  setPrivacy(patch: PrivacySettings) {
+    const on = Object.entries(patch ?? {}).filter(([, value]) => typeof value === 'boolean');
+    this.state.privacy = { ...this.state.privacy, ...Object.fromEntries(on) };
+    this.changed();
+  }
+
   setCleanLinks(enabled: boolean) {
     this.state.cleanLinks = !!enabled;
     this.changed();
@@ -1409,6 +1416,8 @@ export class Store {
 
   private archive(tab: Pick<TabInfo, 'url' | 'title'> | undefined) {
     if (!tab || tab.url === 'about:blank') return;
+    // Onion sites are in no list of what was opened: not here, nor in the history (connection.ts).
+    if (/^https?:\/\/[^/?#]*\.onion\.?(:\d+)?([/?#]|$)/i.test(tab.url)) return;
     this.state.archive.unshift({ url: tab.url, title: tab.title, closedAt: Date.now() });
     this.state.archive.length = Math.min(this.state.archive.length, ARCHIVE_LIMIT);
   }

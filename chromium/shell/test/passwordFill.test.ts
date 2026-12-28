@@ -35,11 +35,11 @@ async function onPage(...frames: Frame[]) {
   let focused = -1;
   const event = { addListener: () => undefined };
   const tab = { id: 7, windowId: 1, url: `${PAGE}/checkout` };
-  const port = { name: 'flecha', sender: { url: 'chrome-extension://flecha/window.html?window=1' }, onMessage: { ...event, removeListener: () => undefined }, onDisconnect: event, postMessage: (m: { args?: unknown[]; name?: string }) => said.push(m.args?.[0] ?? m.name) };
+  const port = { name: 'flecha', sender: { id: 'flecha', url: 'chrome-extension://flecha/window.html?window=1' }, onMessage: { ...event, removeListener: () => undefined }, onDisconnect: event, postMessage: (m: { args?: unknown[]; name?: string }) => said.push(m.args?.[0] ?? m.name) };
   let connect = (_port: object) => Promise.resolve();
   (globalThis as any).chrome = {
     storage: { session: { get: async () => ({}), set: async () => undefined } },
-    runtime: { onMessage: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) }, onConnect: { addListener: (fn: typeof connect) => (connect = fn) } },
+    runtime: { id: 'flecha', getURL: (path: string) => `chrome-extension://flecha/${path}`, onMessage: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) }, onConnect: { addListener: (fn: typeof connect) => (connect = fn) } },
     webNavigation: { onCommitted: event },
     debugger: {
       onDetach: event,

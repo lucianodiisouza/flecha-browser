@@ -21,6 +21,12 @@ export interface HostMethods {
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
   openApplePasswords(): void;
+  /** Whether a `tor` and a `wireproxy` are on this computer, by path. */
+  findConnectionTools(): { tor?: string; wireproxy?: string };
+  /** Keeps a proxy's password or a WireGuard file in the keychain; nothing to forget it. */
+  setProxySecret(id: string, secret?: string): void;
+  /** Opens a private window that goes through the relay, in a Flecha of its own (privateWindow.ts). */
+  openWindow(options: import('../shared/connection').WindowOptions): void;
   /** Writes today's backup of the Spaces into a folder (an absolute path) and deletes this computer's oldest ones. Says what went wrong, if anything did. */
   writeBackup(folder: string, json: string): import('../shared/types').BackupFailure | undefined;
   /** The system's folder picker; nothing when it is cancelled. macOS only. */
@@ -64,6 +70,8 @@ export type ToShell =
   | { type: 'reply'; id: number; value?: unknown; error?: string }
   /** The agent bridge started (with its address), stopped, or failed. */
   | { type: 'agent'; endpoint?: string; error?: string }
+  /** How the relay, Tor and the proxies are doing: after each `connection`, and at every change. */
+  | { type: 'connection'; status: import('../shared/connection').ConnectionStatus }
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */
   | { type: 'subtitles'; say: import('../shared/subtitles').SubtitlesSay }
   | { type: 'tool'; id: number; name: string; args: Record<string, unknown>; peer: import('../shared/agentTools').AgentPeer }
@@ -74,5 +82,7 @@ export type ToHost =
   | { type: 'call'; id: number; method: keyof HostMethods; params: unknown[] }
   /** Starts or stops the agent bridge; the token is checked on every request. */
   | { type: 'agent'; enabled: boolean; token: string }
+  /** Which way pages go (connection.ts); the relay, Tor and wireproxy start and stop to match. */
+  | { type: 'connection'; plan: import('../shared/connection').ConnectionPlan }
   | { type: 'toolResult'; id: number; result: import('../shared/agentTools').AgentResult }
   | { type: 'subtitles'; ask: import('../shared/subtitles').SubtitlesAsk };

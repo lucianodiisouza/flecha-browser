@@ -12,6 +12,7 @@
  *   writes down what is said in it.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
+ * - Tor and proxies (connection.ts): the relay pages go through when they don't go direct.
  *
  * Chromium starts it when the shell calls chrome.runtime.connectNative and stops it (closes
  * stdin) when the port closes. stdout carries only messages; logs go to stderr.
@@ -24,6 +25,12 @@ import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
+import { Connection, defaultDir } from './connection';
+import { clearLeftovers } from './privateWindow';
+import { deleteSecret, readSecret, saveSecret } from './keychain';
+import { cleanProxy, secretName, type WindowOptions } from '../shared/connection';
+import { findTor } from './tor';
+import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
@@ -85,10 +92,13 @@ process.stdin.on('data', (data: Buffer) => {
     }
   }
 });
-process.stdin.on('end', () => {
+const quit = () => {
   subtitles.stop();
-  void Promise.allSettled([bridge.stop(), copies.endAll()]).then(() => process.exit(0));
-});
+  void Promise.allSettled([connection.stop(), bridge.stop(), copies.endAll()]).then(() => process.exit(0));
+};
+process.stdin.on('end', quit);
+// Flecha is gone without a word: writing to it would otherwise end this process mid-sentence.
+process.stdout.on('error', quit);
 
 // ---- what the shell asks for --------------------------------------------------
 
@@ -157,6 +167,24 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  openWindow: (options: WindowOptions) =>
+    connection.openWindow({
+      route: options?.route === 'normal' ? 'normal' : 'tor',
+      url: /^https?:\/\//i.test(String(options?.url)) ? String(options.url) : undefined,
+      preferences: options?.preferences,
+    }),
+  findConnectionTools: () => ({ tor: findTor(), wireproxy: findWireproxy() }),
+  setProxySecret: (id: string, secret?: string) => {
+    if (!cleanProxy({ id: String(id), kind: 'wireguard' })) throw new Error('Not a proxy');
+    if (!secret) return deleteSecret(secretName(id));
+    // A WireGuard file that can't do is refused here, while it's being added.
+    if (/^\s*\[interface\]/im.test(secret)) wireguardConfig(secret);
+    // What the keychain cut short (it takes about 3 kB) mustn't stay in it.
+    return saveSecret(secretName(id), String(secret)).catch(async (err) => {
+      await deleteSecret(secretName(id));
+      throw err;
+    });
+  },
   // One at a time: asked again while Flecha is quitting, it's the same restart.
   restartFlecha: () => (restarting ??= restartFlecha(appSupport('Flecha Browser')).finally(() => (restarting = undefined))),
   copyStart: (options) => copies.start(options),
@@ -186,10 +214,18 @@ async function receive(message: ToHost) {
     await setAgent(!!message.enabled && !!token);
   } else if (message.type === 'toolResult') {
     tools.get(message.id)?.(message.result);
+  } else if (message.type === 'connection') {
+    await connection.apply(message.plan);
   } else if (message.type === 'subtitles') {
     await subtitles.take(message.ask);
   }
 }
+
+const connection = new Connection({
+  dir: defaultDir(appSupport),
+  readSecret,
+  onStatus: (status) => send({ type: 'connection', status }),
+});
 
 // ---- subtitles --------------------------------------------------------------------
 
@@ -252,4 +288,14 @@ function setAgent(enabled: boolean) {
   return agentChange;
 }
 
+try {
+  clearLeftovers();
+} catch (err) {
+  log('private windows', err);
+}
+try {
+  clearConfigs(defaultDir(appSupport));
+} catch (err) {
+  log('WireGuard files', err);
+}
 log('ready', process.pid);

@@ -16,6 +16,12 @@ export const featureEntries = {
   tidyPage: path.join(here, 'tidyPage.ts'),
   writingPage: path.join(here, 'writingPage.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
+  heldPage: path.join(here, 'heldPage.ts'),
+  checkPage: path.join(here, 'checkPage.ts'),
+  noWebrtc: path.join(here, 'features/noWebrtc.ts'),
+  onionLinks: path.join(here, 'features/onionLinks.ts'),
+  gpcPage: path.join(here, 'features/gpcPage.ts'),
+  referrerPage: path.join(here, 'features/referrerPage.ts'),
   subtitlesPage: path.join(here, 'features/subtitlesPage.ts'),
   subtitlesOffscreen: path.join(here, 'features/subtitlesOffscreen.ts'),
 };
@@ -32,7 +38,7 @@ export const wrappedEntries = {
 };
 
 export function copyFeatureStatic(out) {
-  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'tidy.html', 'tidy.css', 'writing.html', 'writing.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'check.html', 'held.html', 'held.css', 'tidy.html', 'tidy.css', 'writing.html', 'writing.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   fs.copyFileSync(path.join(here, 'features/darkMode.css'), path.join(out, 'darkMode.css'));
   // The page nobody sees that listens to a tab for its subtitles.
   fs.writeFileSync(path.join(out, 'subtitlesOffscreen.html'), '<!doctype html>\n<meta charset="utf-8" />\n<script type="module" src="subtitlesOffscreen.js"></script>\n');

@@ -292,6 +292,7 @@ export interface BrowserState {
   linkRules?: LinkRule[];
   /** Chromium's "block third-party cookies", applied through chrome.privacy. */
   blockThirdPartyCookies?: boolean;
+  privacy?: PrivacySettings;
   /** A copied link loses its tracking parameters (utm_*, fbclid…). On unless turned off. */
   cleanLinks?: boolean;
   /** Streaming sites that need Widevine open in Safari by themselves (features/drmSites.ts). */
@@ -300,6 +301,24 @@ export interface BrowserState {
   drmHosts?: string[];
   /** Keeps what the pages you see are about, on this computer, to find them by meaning. Default off. */
   pageSearch?: boolean;
+}
+
+/** Privacy for every day (features/privacy.ts); each is off unless turned on, noPings aside. */
+export interface PrivacySettings {
+  /** Tells sites not to sell or share your data (Global Privacy Control). */
+  gpc?: boolean;
+  /** Other sites aren't told which page you come from. */
+  trimReferrer?: boolean;
+  /** Pages open without the tracking parameters in their address. */
+  cleanUrls?: boolean;
+  /** No report to a site when you click a link that asks for one (<a ping>). Default on. */
+  noPings?: boolean;
+  /** Tor windows run no scripts. */
+  torNoScripts?: boolean;
+  /** Cleared when Flecha starts again. */
+  clearHistory?: boolean;
+  clearCookies?: boolean;
+  clearCache?: boolean;
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -398,8 +417,28 @@ export interface UiState extends BrowserState {
   defaultBrowser: { isDefault: boolean; canSet: boolean };
   /** The tab that last played sound, for the sidebar's media card while you're on another tab. */
   media?: { tabId: string; playing: boolean };
+  /** Unset while pages go direct. */
+  connection?: ConnectionView;
   /** Subtitles being made for a tab, or made and still there to save. */
   subtitling?: SubtitlesView;
+}
+
+/** The way a window's pages go, for the sidebar (connection.ts). */
+export interface ConnectionView {
+  /** direct: nothing but an onion version to offer. */
+  kind: 'direct' | 'tor' | 'proxy';
+  /** "Tor", "Home VPN, then Tor". */
+  name: string;
+  state: 'ready' | 'starting' | 'down';
+  /** 0–100 while Tor starts. */
+  progress?: number;
+  message?: string;
+  /** A window of its own that keeps nothing (New Tor Window). */
+  privateWindow?: boolean;
+  /** An incognito window, which can't go this way and so opens nothing. */
+  shut?: boolean;
+  /** The onion version the active page says it has. */
+  onionVersion?: string;
 }
 
 /** Something to say about a tab's subtitles, with a button for what can be done about it. */
@@ -544,6 +583,7 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  privacy: PrivacySettings;
   cleanLinks: boolean;
   refuseCookieBanners: boolean;
   openDrmInSafari: boolean;
@@ -787,6 +827,17 @@ export interface ExtensionsView {
 }
 
 export interface FlechaApi {
+  /** A window of its own that goes through Tor and keeps nothing. */
+  newTorWindow(): void;
+  /** The same through the connection normal windows use. */
+  newPrivateWindow(): void;
+  /** New Tor circuits for every site; in a Tor window, a fresh window too. */
+  newIdentity(): void;
+  /** A new Tor circuit for the active tab's site. */
+  newCircuit(): void;
+  openOnionVersion(): void;
+  retryConnection(): void;
+  checkConnection(): void;
   onExtensions(cb: (view: ExtensionsView) => void): void;
   /** Opens its popup beside `anchor`, in this page's coordinates. */
   openExtension(id: string, name: string, anchor: { x: number; y: number; width: number; height: number }): void;
