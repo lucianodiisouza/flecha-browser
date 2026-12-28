@@ -65,6 +65,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     spaces: s.spaces.map((sp) => ({ id: sp.id, name: sp.name, emoji: sp.emoji })),
     blockThirdPartyCookies: !!s.blockThirdPartyCookies,
     cleanLinks: s.cleanLinks !== false,
+    refuseCookieBanners: !!s.refuseCookieBanners,
     autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
@@ -156,6 +157,8 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
     await effects.thirdPartyCookies?.(!!patch.blockThirdPartyCookies).catch((err) => console.error('Third-party cookies setting failed', err));
   }
   if (patch.cleanLinks !== undefined) store.setCleanLinks(patch.cleanLinks);
+  // features/refuseCookies.ts follows it.
+  if (patch.refuseCookieBanners !== undefined) store.setRefuseCookieBanners(patch.refuseCookieBanners);
   if (patch.agentEnabled !== undefined) {
     store.setAgent({ enabled: patch.agentEnabled, token: store.state.agent?.token || newToken() });
     await effects.agent(patch.agentEnabled).catch((err) => console.error('Agent bridge failed', err));
