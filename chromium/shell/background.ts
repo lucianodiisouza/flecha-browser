@@ -561,6 +561,7 @@ async function start() {
       consoleErrors: features?.consoleErrors() ?? {},
       asleep: [...asleep].flatMap((chromeId) => flechaIdFor(chromeId) ?? []),
       boostedHosts: features?.boostedHosts() ?? [],
+      signIn: features?.signIn() ?? {},
       cookieBannersLeft: features?.cookieBannersLeft() ?? [],
       canUndoTidy: features?.canUndoTidy(win.view.activeSpaceId) ?? false,
       faviconHosts: favicons.list(),
@@ -1516,6 +1517,17 @@ async function start() {
     return out.slice(0, 40);
   }
 
+  /** Right-clicking the key: the other places a password can come from. */
+  function passwordMenu(): MenuEntry<MenuRun>[] {
+    return [
+      { label: 'Fill Password', run: does('fillPassword') },
+      ...(IS_MAC ? [{ label: 'Fill from Apple Passwords', run: does('applePasswords') }, { label: 'Open Apple Passwords', run: does('openApplePasswords') }] : []),
+      SEPARATOR,
+      { label: 'Suggest a Strong Password', run: does('suggestPassword') },
+      { label: 'Passwords for This Site', run: does('sitePasswords') },
+    ];
+  }
+
   /** The menu of the folder with a coding agent's tabs. */
   function agentFolderMenu(sessionId: string): MenuEntry<MenuRun>[] | undefined {
     const session = nativeHost?.sessions.about(sessionId);
@@ -1686,6 +1698,7 @@ async function start() {
       if (folderId) store.moveTab(view, String(tabId), { zone: 'pinned', folderId });
     }),
     tabMenu: (id: string) => tabMenu(String(id)),
+    passwordMenu: () => passwordMenu(),
     spaceMenu: (id: string) => spaceMenu(String(id)),
     folderMenu: (id: string) => folderMenu(String(id)),
     agentFolderMenu: (id: string) => agentFolderMenu(String(id)),
@@ -1824,6 +1837,11 @@ async function start() {
     closeTabs: (id: string, which: string) => void unload(store.closeTodayTabs(id, which === 'others' ? 'others' : 'below')),
     updateSpace: (id: string, patch: { name?: string; emoji?: string; color?: string }) => store.updateSpace(id, patch ?? {}),
     setPinnedCollapsed: (id: string, collapsed: boolean) => store.setPinnedCollapsed(String(id), !!collapsed),
+    openApplePasswords: () => {
+      const win = here();
+      const opening = nativeHost?.openApplePasswords() ?? Promise.reject(new Error('no native host'));
+      opening.catch(() => flash(win, 'The Passwords app didn’t open'));
+    },
     openInSafari: (url: string) => {
       const open = nativeHost?.openInSafari(String(url));
       // No helper (incognito, or it isn't installed): the link, to paste into another browser.
@@ -2189,6 +2207,10 @@ async function start() {
       await refreshDefaultBrowser();
     },
     reopen: (address) => void openTab(address),
+    openFullDiskAccess: async () => {
+      if (!nativeHost) throw new Error('Flecha’s helper isn’t running');
+      await nativeHost.openFullDiskAccess();
+    },
     clearAgentHistory: (since) => nativeHost?.sessions.clearSince(since),
     clearIsolatedSpaces: async () => {
       if (!canIsolate) return;
@@ -2205,6 +2227,7 @@ async function start() {
     broadcastState: sendState,
     liveTabId: (id) => live.get(id),
     activeChromeTabId: () => activeChromeId(),
+    openTab: (url) => void openTab(url),
     selectedTabIds: () => here().selected.filter((id) => store.state.tabs[id]),
     loadTab: async (id) => live.get(id) ?? (await openChromeTab(id, false, here())),
   });

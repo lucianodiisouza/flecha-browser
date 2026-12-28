@@ -1,6 +1,6 @@
 import type { IconName } from './icons.js';
 import type { FlechaApi, UiState } from '../../shared/types';
-import { browserDetail, importSummary } from './browserImport.js';
+import { browserDetail, importSummary, needsFullDiskAccess } from './browserImport.js';
 import { IS_MAC } from '../lib/shortcuts.js';
 
 /**
@@ -52,6 +52,8 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
   /** Imports that came over without their cookies, since the keychain said no. */
   const refused = new Set<string>();
   const importing = new Set<string>();
+  /** Imports that brought nothing over, with why. */
+  const failed = new Map<string, string>();
   const tried = new Set<string>();
   let drawn = '';
   /** The step the last draw showed; its entrance animation only plays when the step changes. */
@@ -228,12 +230,21 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
     importing.add(b.id);
     draw();
     try {
-      const r = await (refused.has(b.id) ? api.importBrowserCookies(b.id) : api.importBrowser(b.id));
-      imported.set(b.id, importSummary(r));
-      if (r.cookiesRefused) refused.add(b.id);
-      else refused.delete(b.id);
+      const retrying = refused.has(b.id);
+      const r = await (retrying ? api.importBrowserCookies(b.id) : api.importBrowser(b.id));
+      // Nothing came over (Safari without Full Disk Access, say): the row says why and offers to try again.
+      if (!retrying && !r.spaces && !r.bookmarks && !r.history && !r.cookies && r.warnings.length) {
+        imported.delete(b.id);
+        failed.set(b.id, r.warnings[0]);
+      } else {
+        failed.delete(b.id);
+        imported.set(b.id, importSummary(r));
+        if (r.cookiesRefused) refused.add(b.id);
+        else refused.delete(b.id);
+      }
     } catch {
-      imported.set(b.id, 'Couldn’t import this one');
+      imported.delete(b.id);
+      failed.set(b.id, 'Couldn’t import this one');
     }
     importing.delete(b.id);
     draw();
@@ -255,22 +266,25 @@ export function setupOnboarding(api: FlechaApi, h: H, icon: (name: IconName) => 
             { class: 'tour-browsers' },
             ...browsers.map((b) => {
               const done = imported.get(b.id);
+              const why = failed.get(b.id);
               const busy = importing.has(b.id);
               return h(
                 'div',
                 { class: `tour-browser${done ? ' done' : ''}${busy ? ' busy' : ''}` },
                 browserIcon(b),
-                h('span', { class: 'tour-browser-text' }, h('strong', {}, b.name), h('small', {}, done ?? browserDetail(b))),
+                h('span', { class: 'tour-browser-text' }, h('strong', {}, b.name), h('small', {}, done ?? why ?? browserDetail(b))),
+                // Settings › Import has the button to System Settings' Full Disk Access.
+                needsFullDiskAccess(why) && !busy ? h('button', { class: 'tour-ghost', onclick: () => api.openSettings('import') }, 'Allow…') : null,
                 done && !refused.has(b.id)
                   ? h('span', { class: 'tour-done' }, icon('check'))
-                  : h('button', { class: 'tour-ghost', disabled: busy, onclick: () => runImport(b) }, busy ? 'Importing…' : refused.has(b.id) ? 'Try Again' : 'Import'),
+                  : h('button', { class: 'tour-ghost', disabled: busy, onclick: () => runImport(b) }, busy ? 'Importing…' : why || refused.has(b.id) ? 'Try Again' : 'Import'),
               );
             }),
           );
     return h(
       'div',
       { class: 'tour-step' },
-      heading('Move in', 'Bring your stuff over', 'Bookmarks become pinned tabs in a Space of their own; history makes the command bar smart from day one. Passwords stay put.'),
+      heading('Move in', 'Bring your stuff over', 'Bookmarks become pinned tabs in a Space of their own; history makes the command bar smart from day one. Passwords come over from a file, in Settings › Passwords.'),
       list,
       // macOS guards each browser's cookie key: say so before its Keychain prompt shows up.
       browsers?.length && IS_MAC

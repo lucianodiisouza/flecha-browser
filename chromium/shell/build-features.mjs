@@ -28,6 +28,7 @@ export const wrappedEntries = {
   darkMode: path.join(here, 'features/darkMode.ts'),
   flechaIsDark: path.join(here, 'features/flechaIsDark.ts'),
   writingField: path.join(here, 'features/writingField.ts'),
+  signInFields: path.join(here, 'features/signInFields.ts'),
 };
 
 export function copyFeatureStatic(out) {

@@ -315,6 +315,8 @@ export interface ShortcutInfo {
   fixed?: boolean;
 }
 
+/** A field to fill a saved password in, only new ones (a sign-up page), or one for a one-time code. */
+export type SignInKind = 'fill' | 'new' | 'code';
 /** Something a coding agent did. `detail` is what lib/agentSessions.ts keeps of its arguments. */
 export interface AgentStep {
   at: number;
@@ -372,6 +374,8 @@ export interface UiState extends BrowserState {
   asleep: string[];
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
   boostedHosts: string[];
+  /** What the key does on each page that has a field for it, by tab id; a Flechinha's page, by Chromium's. */
+  signIn: Record<string, SignInKind>;
   /** Tabs whose site forgets that its cookie banner was refused, so it isn't answered any more. */
   cookieBannersLeft: string[];
   /** Tidy Tabs made folders in the active Space this session, and can still take them back. */
@@ -471,6 +475,8 @@ export interface FlechinhaState {
   /** Where "Open in Flecha" puts the page. */
   space: { name: string; emoji?: string };
   searchEngineName: string;
+  /** What the key does on this page; no key without it. */
+  signIn?: SignInKind;
 }
 
 /** A Flechinha toolbar's bridge: the small window for links from other apps and quick lookups. */
@@ -488,6 +494,8 @@ export interface FlechinhaApi {
   /** A URL or a search, resolved like the command bar. */
   navigate(input: string): void;
   copyLink(): void;
+  /** The key: fills the page's password, suggests one or pastes the code, by its `signIn`. */
+  signIn(): void;
   /** Moves the page into the main window as a Today tab and closes the Flechinha. */
   openInFlecha(): void;
   close(): void;
@@ -632,6 +640,20 @@ export interface TabsEditResult {
 /** What a right-click on tabs or a folder asks the page to do; the rest happens in main. */
 export type TabsMenuAction = 'rename' | 'edit';
 
+/** Chromium's autofill switches that Settings › Passwords shows. */
+export type AutofillSetting = 'passwordSaving' | 'addresses' | 'cards';
+
+/** Settings › Passwords: Chromium's switches as they are now, and whether Apple Passwords is installed. */
+export interface PasswordsView {
+  passwordSaving?: boolean;
+  addresses?: boolean;
+  cards?: boolean;
+  /** Switches a policy or another extension holds, or that this build doesn't have. */
+  locked: AutofillSetting[];
+  /** The iCloud Passwords extension, which fills from the Passwords app. */
+  iCloudPasswords: boolean;
+}
+
 export interface SettingsApi {
   get(): Promise<SettingsView>;
   set(patch: SettingsPatch): Promise<SettingsView>;
@@ -650,6 +672,18 @@ export interface SettingsApi {
   importBrowserCookies(id: string): Promise<ImportResult>;
   /** Imports the bookmarks in a file exported from any browser as HTML, given its text. */
   importBookmarksFile(html: string, fileName?: string): Promise<ImportResult>;
+  /** System Settings at Full Disk Access, which Safari's import needs. */
+  openFullDiskAccess(): Promise<void>;
+  passwords(): Promise<PasswordsView>;
+  setAutofill(key: AutofillSetting, on: boolean): Promise<PasswordsView>;
+  /** Chromium's password manager in a tab: saved passwords and passkeys, or its import. */
+  openPasswords(page: 'passwords' | 'import'): Promise<void>;
+  /** The Passwords app, on macOS. */
+  openApplePasswords(): Promise<void>;
+  /** The iCloud Passwords extension's Web Store page, in a tab. */
+  installICloudPasswords(): Promise<void>;
+  /** Bitwarden's Web Store page, in a tab. */
+  getPasswordManager(): Promise<void>;
   onPane(cb: (pane: string) => void): void;
   /** ⌘F while Settings is in front: focus its search field. */
   onFind(cb: () => void): void;
@@ -766,6 +800,8 @@ export interface FlechaApi {
   /** Main asks the sidebar to start renaming a tab in place. */
   onRenameTab(cb: (tabId: string) => void): void;
   onPeek(cb: (peek: PeekState | null) => void): void;
+  /** The page in a Peek has a sign-in or sign-up form, or no longer; no address when it's in a frame of the page. */
+  onPeekSignIn(cb: (url: string | null | undefined, kind?: SignInKind) => void): void;
   /** `started` is set when this update is a new download beginning. */
   onDownloads(cb: (items: DownloadInfo[], started?: DownloadInfo) => void): void;
   /** A Space's note changed (typed in another window, or a page added to it): its whole text now. `from` is the editor that wrote it. */
@@ -807,6 +843,8 @@ export interface FlechaApi {
   onDrmSite(cb: (info: { site: string; url: string }) => void): void;
   /** Opens a page in Safari, or copies its link where Flecha can't. */
   openInSafari(url: string): void;
+  /** The cursor is in the page's field: macOS's own menu fills it from Apple Passwords. */
+  onApplePasswords(cb: () => void): void;
   /** Chromium turned graphics acceleration off until Flecha is started again, or that didn't help (`still`) (lib/graphics.ts). */
   onGraphicsOff(cb: (info: { still: boolean; canRestart: boolean; windowsReopen: boolean }) => void): void;
   /** Quits Flecha and opens it again. Answers only if it is still open: a page or a download held it, or it couldn't be asked. */
@@ -822,6 +860,8 @@ export interface FlechaApi {
   setSpaceIsolated(spaceId: string, isolated: boolean): void;
   deleteSpace(spaceId: string): void;
   tabMenu(tabId: string): void;
+  /** Right-clicking the key in the address bar. */
+  passwordMenu(): void;
   spaceMenu(spaceId: string): void;
   folderMenu(folderId: string): void;
   /** Moves a folder within the active Space's pinned tabs: into `folderId`, before `beforeId` (a tab or folder). */
@@ -923,6 +963,18 @@ export interface FlechaApi {
   /** Dark Mode for the active page's site, or not. */
   toggleDarkSite(): void;
   exportSpaces(): void;
+  /** Opens Chromium's list of the site's accounts, on the page's sign-in field. */
+  fillPassword(): void;
+  /** Puts the cursor in the page's sign-in field and says how macOS fills it from Apple Passwords. */
+  applePasswords(): void;
+  /** The Passwords app. */
+  openApplePasswords(): void;
+  /** Types a new strong password in the page's new password fields. */
+  suggestPassword(): void;
+  /** Types the one-time code found in what you copied, in the page's field for it. */
+  pasteCode(): void;
+  /** Chromium's password manager, searched for the active tab's site. */
+  sitePasswords(): void;
   /** A Space's note, to start editing it. */
   getSpaceNote(spaceId: string): Promise<string>;
   /**

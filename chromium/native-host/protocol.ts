@@ -17,6 +17,10 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** Opens System Settings › Privacy & Security › Full Disk Access, which Safari's import needs. macOS only. */
+  openFullDiskAccess(): void;
+  /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
+  openApplePasswords(): void;
   /** Writes today's backup of the Spaces into a folder (an absolute path) and deletes this computer's oldest ones. Says what went wrong, if anything did. */
   writeBackup(folder: string, json: string): import('../shared/types').BackupFailure | undefined;
   /** The system's folder picker; nothing when it is cancelled. macOS only. */

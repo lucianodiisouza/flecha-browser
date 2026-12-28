@@ -11,6 +11,7 @@ import { findInHistory } from './findPages';
 import { saveSiteDialog } from './siteCopyDialog';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
+import { pasteCode } from './pasteCode';
 import { isShared, ownDownloads } from './lib/ownDownloads';
 import { resolveInput } from './lib/url';
 
@@ -115,6 +116,7 @@ const api: FlechaApi = {
     on('rename-tab', cb);
   },
   onPeek: (cb) => on('peek', cb),
+  onPeekSignIn: (cb) => on('peek:signIn', cb),
   onDownloads: (cb) => on('downloads', cb),
   onSpaceNote: (cb) => on('space-note', cb),
   onTourKey: (cb) => on('tour-key', cb),
@@ -146,6 +148,7 @@ const api: FlechaApi = {
   setLocalServersCollapsed: cmd('setLocalServersCollapsed'),
   setTabSelection: cmd('setTabSelection'),
   onDrmSite: (cb) => on('drm-site', cb),
+  onApplePasswords: (cb) => on('apple-passwords', cb),
   openInSafari: cmd('openInSafari'),
   onGraphicsOff: (cb) => on('graphics-off', cb),
   restartFlecha: () => invoke('restartFlecha'),
@@ -157,6 +160,7 @@ const api: FlechaApi = {
   deleteSpace: (id) => void confirmDeleteSpace(id),
   // Electron pops native menus; the page draws them, from items the background builds.
   tabMenu: (id) => void showMenu('tabMenu', id),
+  passwordMenu: () => void showMenu('passwordMenu', ''),
   spaceMenu: (id) => void showMenu('spaceMenu', id),
   folderMenu: (id) => void showMenu('folderMenu', id),
   moveFolder: cmd('moveFolder'),
@@ -260,6 +264,12 @@ const api: FlechaApi = {
   toggleReader: cmd('toggleReader'),
   toggleDarkSite: cmd('toggleDarkSite'),
   exportSpaces: cmd('exportSpaces'),
+  fillPassword: cmd('fillPassword'),
+  suggestPassword: cmd('suggestPassword'),
+  pasteCode: () => void pasteCode(cmd('flash')),
+  applePasswords: cmd('applePasswords'),
+  openApplePasswords: cmd('openApplePasswords'),
+  sitePasswords: cmd('sitePasswords'),
   getSpaceNote: (id) => invoke<string | undefined>('getSpaceNote', id).then((note) => note ?? ''),
   editSpaceNote: (id, base, text, from) => invoke<string | undefined>('editSpaceNote', id, base, text, from),
   addPageToNotes: cmd('addPageToNotes'),

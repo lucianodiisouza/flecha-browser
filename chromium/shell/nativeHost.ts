@@ -794,6 +794,10 @@ export function registerNativeHost(ctx: NativeHostContext) {
   return {
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
+    /** System Settings at Full Disk Access, for Safari's import. */
+    openFullDiskAccess: () => call('openFullDiskAccess'),
+    /** The Passwords app. */
+    openApplePasswords: () => call('openApplePasswords'),
     /** Quits Flecha and opens it again; answers only if it is still here. */
     restartFlecha: () => call('restartFlecha'),
     /** What torrents.ts needs of this computer. */

@@ -59,7 +59,7 @@ export function setupWindowUi(h: WindowUiHooks) {
 }
 
 /** Asks for the background's menu `name` about `id`, shows it at the pointer and runs the pick. */
-export async function showMenu(name: 'tabMenu' | 'spaceMenu' | 'folderMenu' | 'agentFolderMenu' | 'extensionMenu' | 'subtitlesMenu', id: string) {
+export async function showMenu(name: 'tabMenu' | 'spaceMenu' | 'folderMenu' | 'agentFolderMenu' | 'extensionMenu' | 'subtitlesMenu' | 'passwordMenu', id: string) {
   const items = await invoke<MenuEntry<MenuRun>[] | undefined>(name, id);
   if (!items?.length) return;
   const picked = await overWindow('menu', () => popupMenu(items));

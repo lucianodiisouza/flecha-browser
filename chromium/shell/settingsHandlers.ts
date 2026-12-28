@@ -10,6 +10,8 @@ import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
 import type { SpacesBackup } from './lib/spacesBackup';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
+import { ICLOUD_PASSWORDS_PAGE, PASSWORD_MANAGER_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, type PasswordPage } from './passwords';
+import type { AutofillSetting } from '../shared/types';
 import { forgetPagesSince } from './features/pageSearch';
 
 export interface SettingsContext {
@@ -42,6 +44,8 @@ export interface SettingsContext {
   clearAgentHistory?(since: number): Promise<void> | undefined;
   /** Clears the cookies and site data of every Space that keeps its own. */
   clearIsolatedSpaces?(): Promise<void>;
+  /** System Settings at Full Disk Access, through the native host (Safari's import needs it). */
+  openFullDiskAccess?(): Promise<void>;
 }
 
 /** Chromium's "block third-party cookies" (chrome.privacy, which needs the privacy permission). */
@@ -172,6 +176,26 @@ export function registerSettings(ctx: SettingsContext) {
       }
       return store.state.archive;
     },
+    // Settings → Import: Safari's files need Full Disk Access, turned on in System Settings.
+    'settings:open-full-disk-access': async () => {
+      if (!ctx.openFullDiskAccess) return notYet('Opening System Settings');
+      await ctx.openFullDiskAccess();
+    },
+    // Settings → Passwords. Chromium's password manager pages open as a tab in the window in front.
+    'settings:passwords': () => passwordsView(),
+    'settings:set-autofill': (key: AutofillSetting, on: boolean) => setAutofill(key, !!on),
+    'settings:open-passwords': async (page: PasswordPage) => {
+      ctx.reopen?.(PASSWORD_PAGES[page] ?? PASSWORD_PAGES.passwords);
+      await focusMain();
+    },
+    'settings:install-icloud-passwords': async () => {
+      ctx.reopen?.(ICLOUD_PASSWORDS_PAGE);
+      await focusMain();
+    },
+    'settings:get-password-manager': async () => {
+      ctx.reopen?.(PASSWORD_MANAGER_PAGE);
+      await focusMain();
+    },
     // The snoozed tabs, in the same pane.
     'settings:snoozed': snoozed,
     'settings:edit-snoozed': (edit: { op: string; id?: string }) => {
@@ -225,6 +249,12 @@ export function registerSettings(ctx: SettingsContext) {
   if (store.state.blockThirdPartyCookies) void applyThirdPartyCookies(true);
 
   return { tabs, view };
+}
+
+/** Brings Flecha's window forward, past the Settings window, to show a tab just opened there. */
+async function focusMain() {
+  const main = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined);
+  if (main?.id !== undefined) await chrome.windows.update(main.id, { focused: true });
 }
 
 /** The Settings page's address; a hash picks the pane (`#shortcuts`). */

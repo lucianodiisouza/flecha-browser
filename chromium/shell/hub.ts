@@ -127,12 +127,12 @@ export function sendToWindow(windowId: number, name: string, ...args: unknown[])
 export const windowOf = (page: Page | undefined) => (page?.flechinha ? undefined : page?.windowId);
 
 /**
- * A short message in one window's sidebar: `windowId`'s. Every sidebar shows it when that
- * isn't a window with one (a Flechinha, stock Chromium's side panel, nobody asking).
+ * A short message in one window's sidebar, or its toolbar in a Flechinha: `windowId`'s. Every
+ * sidebar shows it when that window has neither (stock Chromium's side panel, nobody asking).
  */
 export function flashIn(windowId: number | undefined, message: string) {
-  const has = windowId !== undefined && [...ports.values()].some((page) => windowOf(page) === windowId);
-  if (has) sendToWindow(windowId, 'flash', message);
+  const page = [...ports.values()].find((p) => p.windowId !== undefined && p.windowId === windowId);
+  if (page) sendToWindow(windowId!, page.flechinha ? 'flechinha:flash' : 'flash', message);
   else broadcast('flash', message);
 }
 

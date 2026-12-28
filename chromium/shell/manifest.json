@@ -7,6 +7,7 @@
   "minimum_chrome_version": "158",
   "incognito": "split",
   "permissions": ["tabs", "contextMenus", "cookies", "management", "storage", "unlimitedStorage", "sidePanel", "history", "topSites", "favicon", "clipboardWrite", "flechaPrivate", "nativeMessaging", "debugger", "downloads", "downloads.open", "downloads.ui", "browsingData", "contentSettings", "privacy", "alarms", "scripting", "userScripts", "webNavigation", "declarativeNetRequest", "tabCapture", "offscreen"],
+  "optional_permissions": ["clipboardRead"],
   "host_permissions": ["<all_urls>", "chrome://downloads/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidebar.html" },
@@ -16,7 +17,8 @@
     { "matches": ["http://*/*", "https://*/*"], "js": ["consoleHook.js"], "world": "MAIN", "run_at": "document_start" },
     { "matches": ["http://*/*", "https://*/*"], "js": ["consoleBridge.js"], "run_at": "document_start" },
     { "matches": ["http://*/*", "https://*/*"], "js": ["typedFields.js"], "run_at": "document_start", "all_frames": true, "match_origin_as_fallback": true },
-    { "matches": ["https://chromewebstore.google.com/*"], "js": ["webstoreBanner.js"], "run_at": "document_idle" }
+    { "matches": ["https://chromewebstore.google.com/*"], "js": ["webstoreBanner.js"], "run_at": "document_idle" },
+    { "matches": ["http://*/*", "https://*/*"], "js": ["signInFields.js"], "run_at": "document_idle", "all_frames": true }
   ],
   "declarative_net_request": {
     "rule_resources": [

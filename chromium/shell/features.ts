@@ -6,7 +6,7 @@
  * The feature modules add their Chromium listeners as they are imported, in the background's
  * first turn, so an event that wakes the background (a page loading, a console error) isn't lost.
  */
-import type { SubtitlesView, WindowView } from '../shared/types';
+import type { SubtitlesView, WindowView, SignInKind } from '../shared/types';
 import type { Store } from '../shared/store';
 import type { LocalServer } from '../shared/types';
 import type { BoostKind } from './lib/boostFiles';
@@ -28,6 +28,8 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
+import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
+import { showPasswordMenu } from './features/passwordMenu';
 import type { CompiledBoost } from '../shared/compileBoost';
 import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
 import { toggleReader } from './features/readerMode';
@@ -45,6 +47,8 @@ export interface FeaturesContext {
   liveTabId(flechaTabId: string): number | undefined;
   /** The Chromium tab of the active Flecha tab. */
   activeChromeTabId(): number | undefined;
+  /** Opens a page in a tab of the window the running command is for. */
+  openTab(url: string): void;
   /** The Flecha tabs selected in the calling window's sidebar. */
   selectedTabIds(): string[];
   /** The Chromium tab showing a Flecha tab, opened in the background if it wasn't. */
@@ -56,6 +60,7 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  signIn(): Record<string, SignInKind>;
   getBoost(name: string): Promise<boosts.BoostFile | undefined>;
   deleteBoost(name: string): Promise<void>;
   saveBoost(name: string, code: string, build?: CompiledBoost): Promise<boosts.BoostFile | undefined>;
@@ -96,6 +101,12 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
+
+  // ---- passwords: the key in the address bar, and the right-click menu, follow the page ----
+  watchSignInFields(() => {
+    void showPasswordMenu();
+    ctx.broadcastState();
+  });
 
   // ---- finding seen pages by meaning ----
   registerPageSearch(store, ctx.view);
@@ -183,6 +194,14 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
     toggleResponsive: () => phone.toggle(),
 
+    // A Flechinha's toolbar names its page; elsewhere it's the active tab.
+    fillPassword: (tabId?: number) => fillPassword(tabId ?? ctx.activeChromeTabId()),
+    suggestPassword: (tabId?: number) => suggestPassword(tabId ?? ctx.activeChromeTabId()),
+    applePasswords: () => applePasswords(ctx.activeChromeTabId()),
+    fillCode: (code: string, tabId?: number) => fillCode(tabId ?? ctx.activeChromeTabId(), String(code)),
+    peekPromoted: (windowId?: number) => peekPromoted(windowId),
+    sitePasswords: () => ctx.openTab(sitePasswordsPage(store.activeTabOf(ctx.view())?.url)),
+
     toggleDarkSite: async () => {
       const win = windowOf(caller());
       const url = store.activeTabOf(ctx.view())?.url;
@@ -226,6 +245,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    signIn: () => signInKinds(flechaIdFor),
     getBoost,
     saveBoost,
     deleteBoost,
