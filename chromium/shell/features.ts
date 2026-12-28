@@ -29,7 +29,7 @@ import { responsive } from './features/responsive';
 import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
 import { followPrivacy } from './features/privacy';
-import { inTorWindow } from './connection';
+import { inPrivateFlecha, inTorWindow } from './connection';
 import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
 import { toggleReader } from './features/readerMode';
 import { setDark, syncDarkMode } from './features/darkSites';
@@ -75,7 +75,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   void boosts.ready().then(ctx.broadcastState);
 
   // ---- local dev servers ----
-  const servers = watchLocalServers(() => ctx.broadcastState());
+  // Not from a private window: they don't open there (native-host/privateWindow.ts).
+  const servers = inPrivateFlecha() ? { servers: () => [] } : watchLocalServers(() => ctx.broadcastState());
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
