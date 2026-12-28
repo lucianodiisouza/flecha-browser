@@ -19,7 +19,7 @@ export interface Models {
  * Ollama turns away requests that name an extension as their origin (403), to keep unknown ones
  * out. This drops that header from this extension's own requests to it, and from no others.
  */
-async function allowOllama() {
+export async function allowOllama() {
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [1],
     addRules: [
