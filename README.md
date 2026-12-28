@@ -34,7 +34,9 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Arrange the sidebar (Settings › Appearance): hide the Pinned and Today titles, so a line parts them and the Space's name folds its pinned tabs, and put the Space's name above the favorites
 - Switch with ⌃1 to ⌃9, or next and previous Space with ⌥⌘← and ⌥⌘→
 - Reset Pinned Tabs puts a Space's pinned tabs back to their URLs; Spaces export to a file and import back (Settings › Tabs & Spaces)
+- Daily backup of the Spaces (Settings › Tabs & Spaces, off by default): a file a day in a folder you pick, in iCloud Drive for instance; the last 30 are kept, and Import… restores one (needs the native host)
 - Air Traffic Control (Settings › Tabs): rules that send links from other apps to a Space, by site or site and path
+- Space notes: a notepad for each Space, from the note button in the sidebar's footer or Space Notes in the command bar. Lines that start with `- [ ]` or `- [x]` are boxes you can tick, web addresses open in a new tab, and it saves as you type, shows the same text in every window and goes with the Space (export, import, delete). Add Page to Notes in the command bar adds the page's title, address and selected text. Incognito windows keep none
 
 **Command bar**
 
@@ -46,7 +48,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Type `boost` to open the Boosts page
 
 **Peek, split view and Flechinha**
-- Peek: links that open a new tab from a pinned tab or favourite show in a floating preview, and so does any link you Shift-click; a link's right-click menu offers it too. Esc or a click outside closes it, Open as Tab (⌘O) turns it into a tab
+- Peek: links that open a new tab from a pinned tab or favourite show in a floating preview, and so does any link you Shift-click; a link's right-click menu offers it too. Esc or a click outside closes it, Open as Tab (⌘O) turns it into a tab. A site without https opens as a tab instead, where Chromium asks before going on
 - Split view: right-click a tab, Open in Split View, drag a tab onto another tab's row, or ⌃⇧= to split with a new tab (⌃⇧- exits). Swap Sides, or drag one half to the other side, swaps them
 - Flechinha: a small standalone window for a quick page (⌥⌘N), which can be sent back into the main window
 
@@ -78,7 +80,9 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 
 - Built-in ad and tracker blocking (EasyList and EasyPrivacy as declarativeNetRequest rules, plus element hiding), toggled in Settings
 - Block third-party cookies, and clear browsing data by time range (Spaces with their own logins included)
+- Copied links lose their trackers (`utm_*`, `fbclid`, `gclid`, and YouTube, Spotify, X and Amazon share ids) in Copy Link, Copy as Markdown Link and the quote; the rest of the link stays byte for byte. On by default, Settings › Privacy turns it off
 - Flecha keeps its encryption key in its own Keychain item, "Flecha Safe Storage", rather than Chromium's shared one, so a Mac with Chromium or another fork isn't asked to let Flecha into that app's key. Profiles from 0.1.3 or earlier carry the old key over once: macOS asks one time after the update (Always Allow), and you stay signed in
+- Downloads that need you say so in the sidebar: a file that came over plain http has Keep and Delete, and one from an incognito window says that it waits for its Save dialog
 - Incognito windows get the same Flecha frame, with one in-memory Space that is forgotten when the last incognito window closes
 - Import bookmarks, history and cookies (so you stay signed in) from other browsers, and Arc's sidebar (needs the native host): Spaces keep their colour and icon, and Spaces from other Arc profiles get their own logins. Chromium browsers' cookies are decrypted with the key in your keychain, so macOS asks first
 - Chrome extensions: install from the Chrome Web Store, without its "Switch to Chrome" banner; their buttons appear under the address bar

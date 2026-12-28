@@ -9,6 +9,7 @@ import { cmd, invoke, on } from './client';
 import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
+import { isShared, ownDownloads } from './lib/ownDownloads';
 import { resolveInput } from './lib/url';
 
 const surface = document.documentElement.dataset.surface;
@@ -113,6 +114,7 @@ const api: FlechaApi = {
   },
   onPeek: (cb) => on('peek', cb),
   onDownloads: (cb) => on('downloads', cb),
+  onSpaceNote: (cb) => on('space-note', cb),
   onTourKey: (cb) => on('tour-key', cb),
   onFlash: (cb) => on('flash', cb),
   ready: cmd('ready'),
@@ -201,12 +203,17 @@ const api: FlechaApi = {
   // Chromium opens a download only in answer to a click, which a message to the background loses.
   openDownload: (id) => {
     if (typeof chrome.downloads?.open !== 'function') return cmd('openDownload')(id);
-    void chrome.downloads.search({ id: Number(id) }).then(([item]) => {
-      if (item?.state === 'complete') return chrome.downloads.open(item.id);
+    void chrome.downloads.search({ limit: 0 }).then((all) => {
+      const item = ownDownloads(all, incognito).find((one) => one.id === Number(id));
+      if (item?.state !== 'complete') return;
+      // An incognito download's number can be a regular one's too, which would open instead.
+      return isShared(all, item.id) ? cmd('revealDownload')(id) : chrome.downloads.open(item.id);
     });
   },
   revealDownload: cmd('revealDownload'),
   cancelDownload: cmd('cancelDownload'),
+  keepDownload: cmd('keepDownload'),
+  deleteDownload: cmd('deleteDownload'),
   clearDownloads: cmd('clearDownloads'),
   promotePeek: cmd('promotePeek'),
   finishOnboarding: cmd('finishOnboarding'),
@@ -230,6 +237,9 @@ const api: FlechaApi = {
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
   exportSpaces: cmd('exportSpaces'),
+  getSpaceNote: (id) => invoke<string | undefined>('getSpaceNote', id).then((note) => note ?? ''),
+  editSpaceNote: (id, base, text, from) => invoke<string | undefined>('editSpaceNote', id, base, text, from),
+  addPageToNotes: cmd('addPageToNotes'),
 };
 
 window.flecha = api;

@@ -14,6 +14,7 @@ import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../sh
 import type { Store } from '../shared/store';
 import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
+import { fail, text } from '../shared/agentResult';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
 import { siteBoostName } from './lib/boostFiles';
 import type { BoostFile } from './features/boosts';
@@ -23,6 +24,7 @@ import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../nativ
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
 import { agentKey } from './lib/agentKeys';
+import type { BackupHost } from './lib/spacesBackup';
 import { isBrowserPage, resolveInput } from './lib/url';
 
 export interface NativeHostContext {
@@ -62,6 +64,12 @@ const RETRY_MAX = 60_000;
 
 /** Chromium's reasons for not starting a host at all (native_message_process_host.cc), as opposed to one that stopped. */
 const isMissing = (reason: string) => /host not found|host is forbidden|invalid native messaging host/i.test(reason);
+
+/** Rejects again with a reason to show in Settings. */
+function explain(err: unknown): never {
+  const message = String(err instanceof Error ? err.message : err);
+  throw new Error(isMissing(message) ? NOT_INSTALLED : message);
+}
 
 export function registerNativeHost(ctx: NativeHostContext) {
   const { store } = ctx;
@@ -709,6 +717,13 @@ export function registerNativeHost(ctx: NativeHostContext) {
         }
       );
     },
+    /** What the daily backup asks of the host (lib/spacesBackup.ts). */
+    backup: {
+      write: (folder, json) => call('writeBackup', folder, json).catch(explain),
+      chooseFolder: () => call('chooseBackupFolder').catch(explain),
+      defaultFolder: () => call('defaultBackupFolder').catch(explain),
+    } satisfies BackupHost,
+    openPrivacySettings: () => call('openPrivacySettings'),
     /** The bridge's address while it runs, for Settings. */
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */
@@ -717,11 +732,6 @@ export function registerNativeHost(ctx: NativeHostContext) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const text = (value: unknown): AgentResult => ({
-  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
-});
-const fail = (message: string): AgentResult => ({ content: [{ type: 'text', text: message }], isError: true });
 
 /** Waits for navigation the last action may have started, up to a few seconds. */
 async function settle(chromeId: number) {

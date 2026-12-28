@@ -19,10 +19,7 @@ export type AgentResult = {
   isError?: boolean;
 };
 
-export const text = (value: unknown): AgentResult => ({
-  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
-});
-export const fail = (message: string): AgentResult => ({ content: [{ type: 'text', text: message }], isError: true });
+export { fail, text } from './agentResult';
 
 const tabId = z.string().optional().describe('Flecha tab id from list_tabs; defaults to the active tab');
 
