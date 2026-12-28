@@ -125,8 +125,8 @@ function safeLabel(label: string, domain: string): boolean {
   // An accent is all that tells "chasẹ.com" from the bank's site. Chromium compares such a name with
   // those of thousands of known sites, a list the shell doesn't have, so they all stay encoded.
   if (scripts.has('Latin')) return false;
-  // Under a domain of the same kind of letters, nobody expects Latin ones.
-  return IDN_DOMAINS.has(domain) || !LIKE_LATIN.test(label);
+  // Under a domain in the same letters, nobody expects Latin ones.
+  return !LIKE_LATIN.test(label) || (IDN_DOMAINS.has(domain) && Array.from(domain).every((char) => scripts.has(scriptOf(char))));
 }
 
 const shownHosts = new Map<string, string>();

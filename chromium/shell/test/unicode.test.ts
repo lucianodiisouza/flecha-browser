@@ -76,7 +76,7 @@ test('a search minds neither accents, capitals nor the way letters are stored', 
 
 test('hosts show in the letters they were registered in', () => {
   for (const host of [
-    'пример.рф', 'россия.рф', 'президент.рф', 'παράδειγμα.ελ', '例え.jp', '東京タワー.jp', 'スーパー.みんな',
+    'пример.рф', 'россия.рф', 'сасао.рф', 'президент.рф', 'παράδειγμα.ελ', '例え.jp', '東京タワー.jp', 'スーパー.みんな',
     '中国政府.政务.cn', '삼성.한국', 'مثال.السعودية', 'דוגמה.קום', 'उदाहरण.भारत', 'ตัวอย่าง.ไทย', 'jr東日本.jp', 'www.пример.example.com',
   ]) {
     const encoded = domainToASCII(host);
@@ -92,6 +92,7 @@ test('a host that could pass for another stays encoded', () => {
     'аpple.com', // Cyrillic а, then Latin letters
     'аррӏе.com', // Cyrillic from end to end
     'сасао.com', 'раураӏ.com',
+    'аррӏе.みんな', 'сасао.中国', 'сасао.ελ', 'οοο.рф', // a domain in other letters explains nothing
     'googlé.com', 'pаypal.com', 'páypal.com', 'mícrosoft-login.com', 'www.fácebook.com',
     'chasẹ.com', 'bankofamerịca.com', 'microsoftonlịne.com', 'paypálsecure.com',
     'münchen.de', 'việtnam.vn', 'www.bücher.example.com', 'пример.vermögensberater', // Latin with an accent, whoever it belongs to
