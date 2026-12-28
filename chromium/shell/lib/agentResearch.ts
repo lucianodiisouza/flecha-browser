@@ -9,6 +9,24 @@ export const PER_SITE = 2;
 /** Between two pages of the same site, in milliseconds. */
 export const SITE_PAUSE = 700;
 
+/**
+ * What `work` answers, unless it takes past `until`: a page that hangs never answers at all.
+ * It can't be stopped, so `late` gets what it still comes up with.
+ */
+export function within<T>(work: Promise<T>, until: number, late?: (value: T) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let over = false;
+    const timer = setTimeout(() => {
+      over = true;
+      reject(new Error('it took too long to load'));
+    }, Math.max(0, until - Date.now()));
+    work.then(
+      (value) => (clearTimeout(timer), over ? late?.(value) : resolve(value)),
+      (err) => (clearTimeout(timer), reject(err)),
+    );
+  });
+}
+
 export const siteOf = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');

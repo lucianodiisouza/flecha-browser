@@ -1,7 +1,9 @@
 /** Research by agents: few pages of a site at a time, checks left alone, and what a search found. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentSearch, inTurn, resultUrl, searchAnswer, searchRequest, searchResults, verdict, webPages, type PageRead } from '../lib/agentResearch.ts';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { agentSearch, inTurn, resultUrl, searchAnswer, searchRequest, searchResults, verdict, webPages, within, type PageRead } from '../lib/agentResearch.ts';
 
 test('web addresses only, each once', () => {
   assert.deepEqual(webPages(['https://a.test', ' https://a.test/ ', 'http://b.test/x', 'file:///etc/passwd', 'javascript:1', 'chrome://settings', 'a.test', 5]), ['https://a.test/', 'http://b.test/x']);
@@ -94,4 +96,49 @@ test('a search service: its request and its answer', () => {
   assert.deepEqual(searchAnswer({ web: { results: [{ title: 'A', url: 'https://a.test/', description: 'the <strong>a</strong> page' }, { title: 'x', url: 'data:x' }] } }, 5), [{ title: 'A', url: 'https://a.test/', snippet: 'the a page' }]);
   assert.deepEqual(searchAnswer({ results: [{ title: 'B', url: 'https://b.test/', content: 'b' }] }, 5), [{ title: 'B', url: 'https://b.test/', snippet: 'b' }]);
   for (const odd of [undefined, null, 'x', { web: null }, { results: 5 }]) assert.deepEqual(searchAnswer(odd, 5), []);
+});
+
+test('a page that hangs is given up on in time, and what comes late is handed over', async () => {
+  assert.equal(await within(Promise.resolve(1), Date.now() + 1000), 1);
+  await assert.rejects(within(Promise.reject(new Error('no')), Date.now() + 1000), /no/);
+  await assert.rejects(within(new Promise(() => {}), Date.now() + 20), /too long/);
+  let late: unknown;
+  await assert.rejects(within(new Promise((r) => setTimeout(r, 40, 'tab')), Date.now() + 10, (value) => (late = value)), /too long/);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(late, 'tab');
+});
+
+// Its imports have no .ts, which only a bundler finds.
+const bundle = await build({ entryPoints: [fileURLToPath(new URL('../agentResearch.ts', import.meta.url))], bundle: true, format: 'esm', write: false });
+const { researchTools } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+
+const research = (more: object) => {
+  const open = new Set<string>();
+  let next = 0;
+  const tools = researchTools({
+    engine: () => 'duckduckgo',
+    service: () => undefined,
+    open: async (url: string) => (open.add(url), { tabId: url, chromeId: next++ }),
+    close: (tabId: string) => void open.delete(tabId),
+    evaluate: () => new Promise(() => {}),
+    ...more,
+  });
+  return { tools, open };
+};
+const run = { stopped: () => false, note: () => {} };
+
+test('hanging pages neither hold a call up nor keep their tabs', async () => {
+  const { tools, open } = research({});
+  const before = Date.now();
+  const [pages, search] = await Promise.all([tools.read_pages({ urls: ['https://a.test/', 'https://b.test/'], timeoutMs: 100 }, run), tools.web_search({ queries: ['x', 'y'], timeoutMs: 100 }, run)]);
+  assert.ok(Date.now() - before < 3000);
+  assert.deepEqual([pages.isError, search.isError, open.size], [true, true, 0]);
+});
+
+test('a tab that opens too late is closed', async () => {
+  let shut: string | undefined;
+  const { tools } = research({ open: () => new Promise((r) => setTimeout(r, 60, { tabId: 't', chromeId: 1 })), close: (id: string) => (shut = id) });
+  await tools.read_pages({ urls: ['https://a.test/'], timeoutMs: 20 }, run);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(shut, 't');
 });

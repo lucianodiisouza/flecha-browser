@@ -6,7 +6,7 @@
 import { fail, text } from '../shared/agentResult';
 import type { AgentResult } from '../shared/agentTools';
 import type { AgentStep, SearchEngineId } from '../shared/types';
-import { READ_PAGE, READ_RESULTS, SITE_PAUSE, WHY, inTurn, searchAnswer, searchRequest, searchResults, siteOf, verdict, webPages, type AgentSearch, type PageRead, type SearchResult } from './lib/agentResearch';
+import { READ_PAGE, READ_RESULTS, SITE_PAUSE, WHY, inTurn, searchAnswer, searchRequest, searchResults, siteOf, verdict, webPages, within, type AgentSearch, type PageRead, type SearchResult } from './lib/agentResearch';
 import { searchEngine } from './lib/url';
 
 /** What a tool that takes many steps gets of its session. */
@@ -40,18 +40,23 @@ export function researchTools(ctx: ResearchContext) {
     let last: PageRead | undefined;
     for (;;) {
       // It fails while the tab goes from one page to the next.
-      const page = (await ctx.evaluate(chromeId, READ_PAGE).catch(() => undefined)) as PageRead | undefined;
-      const over = Date.now() > until;
+      const page = (await within(ctx.evaluate(chromeId, READ_PAGE), until).catch(() => undefined)) as PageRead | undefined;
+      const over = Date.now() >= until;
       if (page && page.ready !== 'loading' && page.url !== 'about:blank') {
         if (page.status >= 400 || page.check) return page;
         if (page.text.length > 200 && (page.ready === 'complete' || page.text.length === last?.text.length)) return page;
       }
-      if (over && page) return page;
+      // One that hangs now may have said something before.
+      const said = page ?? last;
+      if (over && said) return said;
       if (over) throw new Error('it took too long to load');
-      last = page;
+      last = said;
       await pause(300);
     }
   }
+
+  /** Opens a tab before `until`; one that only comes later is closed again. */
+  const open = (url: string, until: number) => within(ctx.open(url), until, (tab) => tab && ctx.close(tab.tabId));
 
   async function readPages({ urls, maxChars = 6000, timeoutMs = 90_000 }: { urls: string[]; maxChars?: number; timeoutMs?: number }, run: AgentRun): Promise<AgentResult> {
     const pages = webPages(urls);
@@ -68,7 +73,7 @@ export function researchTools(ctx: ResearchContext) {
       async (url) => {
         const no = closed.get(siteOf(url));
         if (no) return void missed.set(url, no);
-        const tab = await ctx.open(url);
+        const tab = await open(url, deadline).catch(() => undefined);
         if (!tab) return void missed.set(url, 'it couldn’t be opened');
         let keep = false;
         try {
@@ -103,9 +108,9 @@ export function researchTools(ctx: ResearchContext) {
     return found.size ? answer : { ...answer, isError: true };
   }
 
-  async function askService(service: AgentSearch, query: string, limit: number): Promise<SearchResult[]> {
+  async function askService(service: AgentSearch, query: string, limit: number, deadline: number): Promise<SearchResult[]> {
     const { url, headers } = searchRequest(service, query, limit);
-    const answer = await fetch(url, { headers, credentials: 'omit', signal: AbortSignal.timeout(15_000) });
+    const answer = await fetch(url, { headers, credentials: 'omit', signal: AbortSignal.timeout(Math.max(1, Math.min(15_000, deadline - Date.now()))) });
     if (answer.status === 429) throw new Error('the search service says there were too many requests: wait before searching again');
     if (answer.status === 401 || answer.status === 422) throw new Error('the search service refused the key in Settings › Coding Agents');
     if (answer.status === 403 && service.service === 'searxng') throw new Error('this SearXNG server doesn’t answer programs: its settings need "json" among the search formats');
@@ -113,20 +118,20 @@ export function researchTools(ctx: ResearchContext) {
     return searchAnswer(await answer.json(), limit);
   }
 
-  async function askEngine(query: string, limit: number, run: AgentRun): Promise<SearchResult[]> {
+  async function askEngine(query: string, limit: number, deadline: number, run: AgentRun): Promise<SearchResult[]> {
     const engine = searchEngine(ctx.engine());
-    const tab = await ctx.open(engine.url.replace('%s', encodeURIComponent(query)));
+    const tab = await open(engine.url.replace('%s', encodeURIComponent(query)), deadline);
     if (!tab) throw new Error('its page couldn’t be opened');
     let keep = false;
     try {
       let results: SearchResult[] = [];
       let page: PageRead | undefined;
       // Its results are there long before the page is done.
-      for (const until = Date.now() + 10_000; Date.now() < until && !results.length; await pause(300)) {
-        page = ((await ctx.evaluate(tab.chromeId, READ_PAGE).catch(() => undefined)) as PageRead | undefined) ?? page;
+      for (const until = Math.min(Date.now() + 10_000, deadline); Date.now() < until && !results.length; await pause(300)) {
+        page = ((await within(ctx.evaluate(tab.chromeId, READ_PAGE), until).catch(() => undefined)) as PageRead | undefined) ?? page;
         if (!page || page.ready === 'loading' || page.url === 'about:blank') continue;
         if (/\/sorry\//.test(page.url) || verdict(page) === 'busy' || verdict(page) === 'check') break;
-        results = searchResults(((await ctx.evaluate(tab.chromeId, READ_RESULTS).catch(() => [])) as SearchResult[]) ?? [], page.url, limit);
+        results = searchResults(((await within(ctx.evaluate(tab.chromeId, READ_RESULTS), until).catch(() => [])) as SearchResult[]) ?? [], page.url, limit);
       }
       run.note({ tool: 'read_page', tabId: tab.tabId, url: page?.url, title: page?.title, failed: results.length ? undefined : 'failed' }, true);
       if (results.length) return results;
@@ -157,7 +162,7 @@ export function researchTools(ctx: ResearchContext) {
       }
       if (i) await pause(service ? 1100 : SITE_PAUSE);
       try {
-        const results = service ? await askService(service, query, limit) : await askEngine(query, limit, run);
+        const results = service ? await askService(service, query, limit, deadline) : await askEngine(query, limit, deadline, run);
         any ||= results.length > 0;
         parts.push(`# ${query}\n${results.map((r, n) => `${n + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ''}`).join('\n') || 'No results.'}`);
       } catch (err) {
