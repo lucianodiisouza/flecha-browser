@@ -7,8 +7,9 @@ import type { Store } from '../shared/store';
 import { fail } from '../shared/agentResult';
 import type { AgentPeer, AgentResult, AgentToolName } from '../shared/agentTools';
 import type { AgentFolder, AgentSession, AgentSessionView, Space } from '../shared/types';
+import type { AgentRun } from './agentResearch';
 import { broadcast, handle } from './hub';
-import { addStep, agentFolders, dropSince, keptUrl, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';
+import { addStep, addTab, agentFolders, dropSince, keptUrl, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';
 
 const INDEX_KEY = 'agentSessions';
 const BLOCKED_KEY = 'agentBlocked';
@@ -25,7 +26,7 @@ const UNSURE: AgentResult = fail(
 );
 
 /** Tools about no tab in particular. */
-const NO_TAB = new Set<AgentToolName>(['list_tabs', 'open_tab', 'save_boost', 'delete_boost', 'list_extensions', 'install_extension']);
+const NO_TAB = new Set<AgentToolName>(['list_tabs', 'open_tab', 'save_boost', 'delete_boost', 'list_extensions', 'install_extension', 'read_pages', 'web_search']);
 
 export interface AgentSessionsContext {
   store: Store;
@@ -139,7 +140,7 @@ export function agentSessions(ctx: AgentSessionsContext) {
      * Runs a tool for a session and writes it down, unless you blocked it. A block also counts for
      * what was already under way: its answer doesn't leave Flecha, though what it did isn't undone.
      */
-    async run(peer: AgentPeer, tool: AgentToolName, args: Record<string, unknown>, active: string | undefined, work: () => Promise<AgentResult>): Promise<AgentResult> {
+    async run(peer: AgentPeer, tool: AgentToolName, args: Record<string, unknown>, active: string | undefined, work: (run: AgentRun) => Promise<AgentResult>): Promise<AgentResult> {
       await ready;
       // One you blocked that starts again goes on as the same line in the list, not as a new one.
       const known = sessions.has(peer.id) || !blocked.has(peer.lock) ? undefined : [...sessions.values()].find((s) => s.lock === peer.lock);
@@ -166,7 +167,18 @@ export function agentSessions(ctx: AgentSessionsContext) {
       running.set(session.id, (running.get(session.id) ?? 0) + 1);
       try {
         const before = new Set(Object.keys(store.state.tabs));
-        const result = await work();
+        const result = await work({
+          stopped: () => blocked.has(session.lock),
+          opens: (tabId, url) => {
+            addTab(session, { tabId, url: keptUrl(url), at: Date.now() }, true);
+            changed(session);
+            ctx.broadcastState();
+          },
+          note: (step, own) => {
+            addStep(session, { ...step, at: Date.now(), url: step.url && keptUrl(step.url), title: step.title?.slice(0, 150) }, own);
+            changed(session);
+          },
+        });
         const opened = tool === 'open_tab' && !result.isError ? openedTab(result) : undefined;
         if (blocked.has(session.lock)) return write('blocked', opened ?? about, !!opened && !before.has(opened)), BLOCKED;
         // A tab id nobody has is no tab of its folder.

@@ -21,6 +21,7 @@ import type { BoostFile } from './features/boosts';
 import type { AskOptions } from './lib/tabManager';
 import type { CompiledBoost } from '../shared/compileBoost';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
+import { researchTools, type AgentRun } from './agentResearch';
 import { agentSessions } from './agentSessions';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
@@ -47,7 +48,8 @@ export interface NativeHostContext {
     /** The Chromium tab showing a Flecha tab, opened (in the background) if it has none yet. */
     chromeTab(tabId: string): Promise<number | undefined>;
     activate(tabId: string): void;
-    close(tabId: string): void;
+    /** `keep`: it can be found in the archive afterwards. */
+    close(tabId: string, keep?: boolean): void;
   };
 }
 
@@ -365,10 +367,10 @@ export function registerNativeHost(ctx: NativeHostContext) {
   });
 
   const runTool = (name: AgentToolName, args: Record<string, any>, peer: AgentPeer): Promise<AgentResult> =>
-    sessions.run(peer, name, args, store.activeTabOf(ctx.view())?.id, async () => {
+    sessions.run(peer, name, args, store.activeTabOf(ctx.view())?.id, async (run) => {
       try {
         acting = peer.id;
-        return await tools[name](args);
+        return await tools[name](args, run);
       } catch (err) {
         return fail(err instanceof Error ? err.message : String(err));
       }
@@ -383,6 +385,40 @@ export function registerNativeHost(ctx: NativeHostContext) {
     if (chromeId === undefined) throw new Error(`Tab ${tabId} couldn’t be opened`);
     return { tabId, chromeId };
   }
+
+  /** Runs `fn` with a page drawing as if it were in front, also in a tab that isn't on screen, and only for that long. */
+  async function awake<T>(chromeId: number, fn: () => Promise<T>): Promise<T> {
+    await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+    try {
+      return await fn();
+    } finally {
+      await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+    }
+  }
+
+  /** The tabs being read, with when each was last gone to: at its opening, unless you went to it since. */
+  const untouched = new Map<string, number | undefined>();
+  /** Closes a tab that was read, unless you went to it or put it elsewhere than in Today: then it is yours to close. */
+  function closeRead(tabId: string) {
+    const since = untouched.get(tabId);
+    untouched.delete(tabId);
+    if (store.state.tabs[tabId]?.lastActive === since && store.locate(tabId)?.zone === 'today') ctx.tabs.close(tabId, false);
+  }
+
+  const research = researchTools({
+    engine: () => store.state.searchEngine,
+    service: () => store.state.agent?.search,
+    open: async (url, run) => {
+      const tabId = ctx.tabs.open(url, true);
+      untouched.set(tabId, store.state.tabs[tabId]?.lastActive);
+      run.opens(tabId, url);
+      const chromeId = await ctx.tabs.chromeTab(tabId);
+      if (chromeId === undefined) closeRead(tabId);
+      return chromeId === undefined ? undefined : { tabId, chromeId };
+    },
+    close: closeRead,
+    evaluate,
+  });
 
   /** Brings a tab on screen and waits for Chromium to show it. */
   async function bringForward(tabId: string, chromeId: number) {
@@ -416,7 +452,15 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return outcome === undefined ? 'Nobody answered Flecha’s question, so nothing changed' : 'The person said no, so nothing changed';
   }
 
-  const tools: Record<AgentToolName, (args: Record<string, any>) => Promise<AgentResult>> = {
+  const tools: Record<AgentToolName, (args: Record<string, any>, run: AgentRun) => Promise<AgentResult>> = {
+    read_pages: async (args, run) => {
+      showActivity(undefined, `reading ${args.urls.length} pages`);
+      return research.read_pages(args as Parameters<typeof research.read_pages>[0], run);
+    },
+    web_search: async (args, run) => {
+      showActivity(undefined, 'searching the web');
+      return research.web_search(args as Parameters<typeof research.web_search>[0], run);
+    },
     list_tabs: async () => {
       showActivity(undefined, 'listing tabs');
       return text(listTabs());
@@ -467,9 +511,10 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     screenshot: async ({ tabId }) => {
       const t = await target(tabId, 'taking a screenshot');
-      await bringForward(t.tabId, t.chromeId);
-      await wait(300);
-      const shot = (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
+      const shot = await awake(t.chromeId, async () => {
+        await wait(300);
+        return (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
+      });
       return { content: [{ type: 'image', data: await shrink(shot.data, 1280), mimeType: 'image/png' }] };
     },
     console_logs: async ({ tabId, level, limit = 50 }) => {

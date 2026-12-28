@@ -273,7 +273,7 @@ export interface BrowserState {
   /** Hosts (and their subdomains) whose cookie banners are left to you. */
   cookieBannerExceptions?: string[];
   /** The MCP bridge for coding agents: off unless turned on in Settings. */
-  agent?: { enabled: boolean; token: string };
+  agent?: { enabled: boolean; token: string; search?: import('../shell/lib/agentResearch').AgentSearch };
   /** The daily backup of the Spaces: off unless turned on in Settings. It is this computer's own, so it stays out of exports. */
   spacesBackup?: {
     enabled: boolean;
@@ -506,7 +506,7 @@ export interface SettingsView {
   environments: Array<{ id: string; name: string; targetsText: string }>;
   /** Edited as text: one host pattern per line. */
   consoleBadgeHiddenHosts: string;
-  agent: { enabled: boolean; endpoint?: string; token?: string };
+  agent: { enabled: boolean; endpoint?: string; token?: string; /** Where agents search: the person's engine, or a service, with its address (never its key). */ search: { service: '' | 'brave' | 'searxng'; url?: string } };
   /** Why Flecha's native host (imports, the agent bridge) last failed; undefined while it works. */
   hostError?: string;
   theme: 'system' | 'light' | 'dark';
@@ -557,6 +557,8 @@ export interface BackupFailure {
 /** The downloads folder is only changed through the folder picker, never set directly. */
 export type SettingsPatch = Partial<Omit<SettingsView, 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint' | 'spacesBackup'>> & {
   agentEnabled?: boolean;
+  /** A search service for agents: a key for Brave, an address for SearXNG; `service: ''` for the engine. */
+  agentSearch?: { service: string; value?: string };
   spacesBackupEnabled?: boolean;
   /** An accelerator, null for no shortcut, or 'default' to go back to Flecha's. */
   shortcut?: { id: string; keys: string | null };
