@@ -580,6 +580,25 @@ test('the Archive, which the exports take along, keeps no onion site', () => {
   assert.deepEqual(store.state.archive.map(({ url }) => url), ['https://clear.example/?from=secret.onion']);
 });
 
+/** What the shell answers a proxy that asks for a login; undefined while it hasn't. */
+function login(chromium: StandIn, port: number, requestId: string, more: object = {}) {
+  return new Promise<any>((resolve) => chromium.fire('onAuthRequired', { isProxy: true, challenger: { host: '127.0.0.1', port }, requestId, ...more }, resolve));
+}
+
+test('the relay’s password goes to the relay alone, and another proxy on this computer keeps its own login', async () => {
+  const beside = await start(direct);
+  assert.deepEqual(await login(beside.chromium, 3128, 'a'), {});
+  const { chromium, shell } = await start(tor);
+  shell.hostEvents.status(up());
+  assert.deepEqual(await login(chromium, 5555, 'a'), { authCredentials: { username: 'flecha', password: 'relay-password' } });
+  // Refused once, it is refused for good.
+  assert.deepEqual(await login(chromium, 5555, 'a'), { cancel: true });
+  assert.deepEqual(await login(chromium, 3128, 'b'), {});
+  // A site that asks, on the very same port, and a proxy elsewhere.
+  assert.deepEqual(await login(chromium, 5555, 'c', { isProxy: false }), {});
+  assert.deepEqual(await login(chromium, 5555, 'd', { challenger: { host: 'proxy.example', port: 5555 } }), {});
+});
+
 test('only Flecha’s own pages can give commands, not a content script in a site', async () => {
   const { chromium, shell } = await start(direct);
   const ran: string[] = [];

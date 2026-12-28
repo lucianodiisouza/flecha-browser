@@ -812,8 +812,10 @@ chrome.webRequest.onAuthRequired.addListener(
     if (!details.isProxy || details.challenger.host !== '127.0.0.1') return void callback?.({});
     void begun.then(() => {
       const relay = own ? { port: own.port, password: own.password } : status?.relay;
+      // Another proxy on this computer, macOS's or an extension's: Chromium, or that extension, answers it.
+      if (relay?.port !== details.challenger.port) return callback?.({});
       // Asked twice for one request: the password isn't the relay's, or it isn't the relay.
-      if (!relay?.password || relay.port !== details.challenger.port || answered.has(details.requestId)) return callback?.({ cancel: true });
+      if (!relay.password || answered.has(details.requestId)) return callback?.({ cancel: true });
       answered.add(details.requestId);
       if (answered.size > 500) answered.delete(answered.values().next().value!);
       callback?.({ authCredentials: { username: 'flecha', password: relay.password } });
