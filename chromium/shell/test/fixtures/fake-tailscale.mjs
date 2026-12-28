@@ -27,5 +27,9 @@ if (!socket) {
   process.stdout.write(fs.readFileSync(file));
 } else if (command === 'up') {
   if (!args.includes('--accept-dns=false')) fail('it would change the DNS');
+  if (!args.includes('--shields-up=true')) fail('it would let the network in');
   while ((await ask()).startsWith('https:')) await new Promise((resolve) => setTimeout(resolve, 100));
+} else if (command === 'set') {
+  if (!args.includes('--shields-up=true') || process.env.FAKE_TAILSCALE_NO_SET) fail('it can’t be set');
+  await ask();
 } else process.stdout.write(await ask());

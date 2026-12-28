@@ -6,7 +6,8 @@
  *   with `tailscale status --json`. It is never turned on or off, or changed, from here.
  * - Or a `tailscaled` of Flecha's own, in userspace mode (tailscale.com/kb/1112): no administrator
  *   rights, no change to the system's network, a folder of its own, and the network behind a
- *   SOCKS5 proxy on 127.0.0.1. It runs while the shell has a use for it.
+ *   SOCKS5 proxy on 127.0.0.1. It runs while the shell has a use for it, with its shields up: it
+ *   would otherwise pass what the network's other devices ask of it on to this computer's 127.0.0.1.
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -103,7 +104,7 @@ export class Tailscale {
   private tailnet: Tailnet | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private linger: ReturnType<typeof setTimeout> | undefined;
-  private own: { child: ChildProcess; port: number; socket: string; program: string } | undefined;
+  private own: { child: ChildProcess; port: number; socket: string; program: string; shielded?: boolean } | undefined;
   private starting: Promise<void> | undefined;
   /** Goes up each time it is stopped: one that was still being started then has to know. */
   private stops = 0;
@@ -205,13 +206,31 @@ export class Tailscale {
       await (this.starting ??= this.start(stops).finally(() => (this.starting = undefined)));
       if (!this.own) return this.fails ? { state: 'failed', message: STOPPED } : { state: 'starting' };
       const status = parseStatus(await ask(this.own.program, [`--socket=${this.own.socket}`, 'status', '--json']));
-      // Signed in before, and told to stop.
+      // Signed in before, perhaps by a Flecha that left it open to the network.
+      if (status.state !== 'signin') await this.shield();
+      // And told to stop.
       if (status.state === 'off') this.runUp();
       return status.state === 'off' ? { ...status, state: 'starting', message: undefined } : status;
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       if (this.own && /failed to connect to local|not running|starting/i.test(why)) return { state: 'starting' };
       return { state: this.find().own ? 'failed' : 'missing', message: why };
+    }
+  }
+
+  /** Lets nobody in from the network. One that can't be told so doesn't run. */
+  private async shield() {
+    const { own } = this;
+    if (!own || own.shielded) return;
+    try {
+      await ask(own.program, [`--socket=${own.socket}`, 'set', '--shields-up=true']);
+      own.shielded = true;
+    } catch (err) {
+      if (this.own !== own) throw err;
+      const fails = this.fails + 1;
+      await this.stopOwn();
+      this.fails = fails;
+      throw new Error(`Tailscale couldn’t be closed to the network’s other devices, so it was stopped: ${err instanceof Error ? err.message : err}`);
     }
   }
 
@@ -267,7 +286,7 @@ export class Tailscale {
   private runUp() {
     if (this.up || !this.own) return;
     const host = `flecha-${os.hostname().split('.')[0]}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 60);
-    const up = spawn(this.own.program, [`--socket=${this.own.socket}`, 'up', '--accept-routes=true', '--accept-dns=false', `--hostname=${host}`, `--timeout=${SIGN_IN / 1000}s`], { stdio: 'ignore' });
+    const up = spawn(this.own.program, [`--socket=${this.own.socket}`, 'up', '--accept-routes=true', '--accept-dns=false', '--shields-up=true', `--hostname=${host}`, `--timeout=${SIGN_IN / 1000}s`], { stdio: 'ignore' });
     this.up = up;
     const over = () => {
       if (this.up !== up) return;

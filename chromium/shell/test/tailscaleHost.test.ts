@@ -120,6 +120,7 @@ test('Flecha’s own stops when nothing uses it, comes back signed in, and goes 
   await until(() => h.status?.tailscale?.state === 'on' || h.status?.tailscale?.state === 'failed');
   if (h.status.tailscale.state === 'failed') return t.skip(h.status.tailscale.message);
   assert.ok(h.running());
+  assert.ok(fs.existsSync(path.join(h.state, 'shielded')), 'signed in by an older Flecha: closed to the network before it is said to be on');
   await h.apply(REST);
   await until(() => !h.running());
   await h.apply(OWN);
@@ -129,6 +130,19 @@ test('Flecha’s own stops when nothing uses it, comes back signed in, and goes 
   await h.apply(OWN);
   await until(() => h.running());
   await h.stop();
+  await until(() => !h.running());
+});
+
+test('Flecha’s own can’t be closed to the network’s other devices: it doesn’t run', options, async (t) => {
+  const h = host();
+  process.env.FAKE_TAILSCALE_NO_SET = '1';
+  t.after(() => (h.stop(), void delete process.env.FAKE_TAILSCALE_NO_SET));
+  fs.mkdirSync(h.state, { recursive: true });
+  fs.writeFileSync(path.join(h.state, 'tailscaled.state'), 'key');
+  await h.apply(OWN);
+  await until(() => h.status?.tailscale?.state === 'failed');
+  if (/proxy set/.test(h.status.tailscale.message)) return t.skip('this Mac has a proxy set');
+  assert.match(h.status.tailscale.message, /closed to the network/);
   await until(() => !h.running());
 });
 

@@ -22,6 +22,7 @@ function answer(command) {
     if (!known) url = 'https://login.example/a/made-up';
     return known ? 'Running' : url;
   }
+  if (command === 'set') return fs.writeFileSync(path.join(options.statedir, 'shielded'), ''), '';
   if (command === 'logout') return fs.rmSync(state, { force: true }), (url = ''), 'bye';
   if (!known) return JSON.stringify({ BackendState: 'NeedsLogin', AuthURL: url, Peer: null, CurrentTailnet: null, Self: { DNSName: '', TailscaleIPs: null } });
   const device = (name, ip) => ({ DNSName: `${name}.made-up.ts.net.`, TailscaleIPs: [ip], AllowedIPs: [`${ip}/32`], Online: true });
