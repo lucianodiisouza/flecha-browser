@@ -175,6 +175,24 @@
   gap: 8px;
 }
 
+.shell-dialog-field {
+  width: 100%;
+  height: 32px;
+  margin-bottom: 18px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 0.5px var(--surface-line);
+  color: var(--text);
+  font: inherit;
+}
+
+.shell-dialog-field:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
 /* ---- notes ------------------------------------------------------------------- */
 
 .shell-toast {

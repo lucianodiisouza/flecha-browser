@@ -12,6 +12,7 @@ import type { PinnedNode, UiState } from '../shared/types';
 import { cmd, invoke, on } from './client';
 import type { MenuRun } from './protocol';
 import { askDialog, popupMenu, type MenuEntry } from './settingsUi';
+import { fieldMoment, fieldValue, tomorrowMorning } from './lib/snooze';
 
 const framed = typeof chrome.flechaPrivate?.setFrame === 'function';
 const surface = document.documentElement.dataset.surface;
@@ -72,10 +73,30 @@ async function runMenuItem(run: MenuRun) {
     if (windowId) await chrome.flechaPrivate.focus('frame', await windowId);
     hooks?.rename(run.rename);
   }
+  else if ('snooze' in run) await askSnooze(run.snooze);
   else if ('deleteSpace' in run) await confirmDeleteSpace(run.deleteSpace);
   else if ('deleteFolder' in run) await confirmDeleteFolder(run.deleteFolder);
   else if ('clearSpaceData' in run) await confirmClearSpaceData(run.clearSpaceData);
   else if ('uninstallExtension' in run) await chrome.management.uninstall(run.uninstallExtension, { showConfirmDialog: true }).catch(() => undefined);
+}
+
+/** "Snooze until…", in the page: any date and time to come, starting from tomorrow morning. */
+export async function askSnooze(tabId: string) {
+  const tab = hooks?.state()?.tabs[tabId];
+  if (!tab || tab.url === 'about:blank') return;
+  const field = Object.assign(document.createElement('input'), { type: 'datetime-local', className: 'shell-dialog-field', min: fieldValue(Date.now()) });
+  field.value = fieldValue(tomorrowMorning());
+  field.setAttribute('aria-label', 'Date and time');
+  await overWindow('dialog', async () => {
+    // From the command bar, whose closing gives the keyboard back to the page.
+    if (windowId) await chrome.flechaPrivate.focus('frame', await windowId);
+    for (let detail = 'It leaves the sidebar, and comes back in Today then.'; ; detail = 'Pick a date and time still to come.') {
+      const response = await askDialog({ message: `Snooze “${tab.customTitle || tab.title}” until`, detail, buttons: ['Snooze', 'Cancel'], defaultId: 0, cancelId: 1 }, field);
+      if (response !== 0) return;
+      const at = fieldMoment(field.value);
+      if (at !== undefined) return cmd('snoozeTab')(tabId, at);
+    }
+  });
 }
 
 /** Electron's "Sign out of everything in “Space”?" message box, in the page. */

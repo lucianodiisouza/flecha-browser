@@ -6,7 +6,7 @@ import { SIDEBAR_SLIDE_MS } from './lib/sidebarSlide';
 import type { FlechaApi, PaletteMode, UiState } from '../shared/types';
 import { reducedTransparency, shownTint } from './ui/glass';
 import { cmd, invoke, on } from './client';
-import { confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
+import { askSnooze, confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
 import { isShared, ownDownloads } from './lib/ownDownloads';
@@ -185,6 +185,7 @@ const api: FlechaApi = {
   copyText: (text, message) => void copy(String(text), typeof message === 'string' ? message : 'Link copied'),
   renameTab: cmd('renameTab'),
   toggleMute: cmd('toggleMute'),
+  snoozeTab: (id, wakeAt) => (wakeAt === undefined ? void askSnooze(id) : cmd('snoozeTab')(id, wakeAt)),
   capturePage: cmd('capturePage'),
   clearSiteData: cmd('clearSiteData'),
   setSitePermission: cmd('setSitePermission'),

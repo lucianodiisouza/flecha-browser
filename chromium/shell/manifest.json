@@ -15,6 +15,7 @@
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["consoleHook.js"], "world": "MAIN", "run_at": "document_start" },
     { "matches": ["http://*/*", "https://*/*"], "js": ["consoleBridge.js"], "run_at": "document_start" },
+    { "matches": ["http://*/*", "https://*/*"], "js": ["typedFields.js"], "run_at": "document_start", "all_frames": true, "match_origin_as_fallback": true },
     { "matches": ["https://chromewebstore.google.com/*"], "js": ["webstoreBanner.js"], "run_at": "document_idle" }
   ],
   "declarative_net_request": {
