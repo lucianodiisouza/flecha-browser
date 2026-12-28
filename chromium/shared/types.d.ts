@@ -252,6 +252,10 @@ export interface BrowserState {
   blockThirdPartyCookies?: boolean;
   /** A copied link loses its tracking parameters (utm_*, fbclid…). On unless turned off. */
   cleanLinks?: boolean;
+  /** Streaming sites that need Widevine open in Safari by themselves (features/drmSites.ts). */
+  openDrmInSafari?: boolean;
+  /** Those sites, when the list was changed in Settings; Flecha's own (lib/drm.ts) otherwise. */
+  drmHosts?: string[];
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -408,6 +412,9 @@ export interface SettingsView {
   blockThirdPartyCookies: boolean;
   cleanLinks: boolean;
   refuseCookieBanners: boolean;
+  openDrmInSafari: boolean;
+  /** One host per line. */
+  drmHosts: string;
   autoPictureInPicture: boolean;
   /** `folder` is for display only. */
   spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
