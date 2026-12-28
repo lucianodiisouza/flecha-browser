@@ -27,7 +27,7 @@ function icon(name: IconName) {
 }
 
 setupTabsPane(icon);
-const agentsPane = setupAgentsPane(icon);
+const agentsPane = setupAgentsPane(icon, () => document.getElementById('newAgentToken')!.click());
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));
 
@@ -619,6 +619,7 @@ function render(view: SettingsView) {
   openLinksInFlechinha.checked = view.openLinksInFlechinha;
   favoritesPerSpace.checked = view.favoritesPerSpace;
   blockThirdPartyCookies.checked = view.blockThirdPartyCookies;
+  cleanLinks.checked = view.cleanLinks;
   linkRules = view.linkRules;
   ruleSpaces = view.spaces;
   renderLinkRules();
@@ -626,6 +627,7 @@ function render(view: SettingsView) {
   document.getElementById('ignoredPortsRow')!.hidden = !view.ignoredLocalPorts.length;
   document.getElementById('ignoredPorts')!.textContent = view.ignoredLocalPorts.map((p) => `:${p}`).join(', ');
   autoPictureInPicture.checked = view.autoPictureInPicture;
+  renderBackup(view.spacesBackup);
   agent = view.agent;
   agentEnabled.checked = agent.enabled;
   if (!agentSearchForm.contains(document.activeElement)) showAgentSearch(agent.search.service);
@@ -677,6 +679,8 @@ adBlock.addEventListener('change', async () => render(await api.set({ adBlock: a
 
 const blockThirdPartyCookies = document.getElementById('blockThirdPartyCookies') as HTMLInputElement;
 blockThirdPartyCookies.addEventListener('change', async () => render(await api.set({ blockThirdPartyCookies: blockThirdPartyCookies.checked })));
+const cleanLinks = document.getElementById('cleanLinks') as HTMLInputElement;
+cleanLinks.addEventListener('change', async () => render(await api.set({ cleanLinks: cleanLinks.checked })));
 
 const clearChecks = ['clearHistory', 'clearCookies', 'clearCache'].map((id) => document.getElementById(id) as HTMLInputElement);
 const clearButton = document.getElementById('clearData') as HTMLButtonElement;
@@ -750,6 +754,41 @@ importFile.addEventListener('change', async () => {
   if (!(await confirmed(`Replace your Spaces with those in “${file.name}”?`, 'Your Spaces, pinned tabs and favorites become those in the file. Export first to keep a copy of what you have now.', 'Replace'))) return;
   await api.importSpaces(await file.text());
 });
+
+// ---- Tabs & Spaces: the daily backup --------------------------------------------------------
+
+const spacesBackup = document.getElementById('spacesBackup') as HTMLInputElement;
+const backupFolder = document.getElementById('backupFolder')!;
+const chooseBackupFolder = document.getElementById('chooseBackupFolder') as HTMLButtonElement;
+const backupStatus = document.getElementById('backupStatus')!;
+const backUpNow = document.getElementById('backUpNow') as HTMLButtonElement;
+const backupPrivacy = document.getElementById('backupPrivacy')!;
+
+function renderBackup(backup: SettingsView['spacesBackup']) {
+  spacesBackup.checked = backup.enabled;
+  backupFolder.textContent = backup.folder ?? (backup.canChooseFolder ? 'No folder yet. Pick one in iCloud Drive to have the backups on your other Macs too.' : 'A folder in your Documents.');
+  chooseBackupFolder.hidden = !backup.canChooseFolder;
+  const last = backup.lastAt && `${dayLabel(backup.lastAt)} at ${new Date(backup.lastAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  const failed = backup.error && `${backup.error.message}${backup.enabled ? ' Flecha tries again every hour.' : ''}${last ? ` Last backup: ${last}.` : ''}`;
+  backupStatus.textContent = backup.running ? 'Backing up…' : failed || last || 'None yet.';
+  backupStatus.classList.toggle('host-error', !backup.running && !!failed);
+  backUpNow.disabled = backup.running || !backup.folder;
+  backupPrivacy.hidden = !backup.error?.privacy;
+}
+
+/** Both may open the folder picker: one at a time. */
+async function pickingFolder(change: Promise<SettingsView>) {
+  spacesBackup.disabled = chooseBackupFolder.disabled = true;
+  try {
+    render(await change);
+  } finally {
+    spacesBackup.disabled = chooseBackupFolder.disabled = false;
+  }
+}
+spacesBackup.addEventListener('change', () => pickingFolder(api.set({ spacesBackupEnabled: spacesBackup.checked })));
+chooseBackupFolder.addEventListener('click', () => pickingFolder(api.chooseBackupFolder()));
+backUpNow.addEventListener('click', async () => render(await api.backUpNow()));
+document.getElementById('openPrivacySettings')!.addEventListener('click', () => api.openPrivacySettings());
 
 // ---- Archive ---------------------------------------------------------------------------
 

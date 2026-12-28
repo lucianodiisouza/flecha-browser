@@ -110,6 +110,9 @@ const api: SettingsApi = {
   onAgents: (cb) => on('agents:changed', cb),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
+  chooseBackupFolder: () => invoke<SettingsView>('settings:choose-backup-folder'),
+  backUpNow: () => invoke<SettingsView>('settings:back-up-now'),
+  openPrivacySettings: () => invoke('settings:open-privacy-settings').then(() => undefined),
 };
 
 window.settings = api;

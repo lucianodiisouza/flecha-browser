@@ -237,6 +237,38 @@
           Drag tabs and folders to reorder them or move them between Spaces. <kbd data-keys="CmdOrCtrl">⌘</kbd>-click or <kbd data-keys="Shift">⇧</kbd>-click
           selects several; <kbd data-keys="Enter">↩</kbd> edits, <kbd data-keys="Backspace">⌫</kbd> deletes. Deleted tabs stay findable in the Archive.
         </p>
+        <h2 class="section-title">Daily Backup</h2>
+        <div class="card">
+          <label class="row">
+            <div class="row-text">
+              <strong>Back up your Spaces every day</strong>
+              <small>Saves every Space, pinned tab and favorite to a file once a day, while Flecha is open. The last 30 are kept.</small>
+            </div>
+            <input type="checkbox" id="spacesBackup" class="switch" />
+          </label>
+          <div class="row">
+            <div class="row-text">
+              <strong>Save backups to</strong>
+              <small id="backupFolder"></small>
+            </div>
+            <button type="button" id="chooseBackupFolder" class="button">Choose Folder…</button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <strong>Last backup</strong>
+              <small id="backupStatus"></small>
+            </div>
+            <button type="button" id="backUpNow" class="button">Back Up Now</button>
+          </div>
+          <div class="row" id="backupPrivacy" hidden>
+            <div class="row-text">
+              <strong>Let Flecha use this folder</strong>
+              <small>In System Settings, open Files &amp; Folders and allow the folder for Flecha, which may be listed as “flecha-node”. Then click Back Up Now.</small>
+            </div>
+            <button type="button" id="openPrivacySettings" class="button">Open System Settings…</button>
+          </div>
+        </div>
+        <p class="footnote">To restore a backup, choose its file with Import… at the top of this page. It replaces the Spaces you have now.</p>
       </section>
 
       <section class="pane" data-pane="privacy">
@@ -254,6 +286,13 @@
               <small>Sites can't follow you through cookies set by the pages they embed. A few sign-in buttons and embeds may stop working.</small>
             </div>
             <input type="checkbox" id="blockThirdPartyCookies" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text">
+              <strong>Remove trackers from copied links</strong>
+              <small>A copied link drops utm_*, fbclid and similar parameters, and the share ids of YouTube, Spotify, X and Amazon. It opens the same page.</small>
+            </div>
+            <input type="checkbox" id="cleanLinks" class="switch" />
           </label>
         </div>
         <h2 class="section-title">Clear Browsing Data</h2>
@@ -427,15 +466,17 @@
         </div>
         <h2 class="section-title">Sessions</h2>
         <p class="lead">
-          Who used Flecha: each session of an agent, the tabs it used and what it did. Blocking one stops it at once,
-          also when it is started again; a new token shuts out every agent.
+          Who used Flecha: each session of an agent, the tabs it used and what it did, under the name it gives itself.
+          Blocking one refuses what it asks from then on; what it is already doing may still finish. It is for an agent
+          you want to pause, not for one you don't trust: they all have the same token, so a new session, another
+          folder or another program it starts may not be recognized. A new token shuts out every agent.
         </p>
         <div id="agentSessions" class="card agent-sessions"></div>
         <div class="card">
           <div class="row">
             <div class="row-text">
               <strong>History</strong>
-              <small>Stays on this computer. What an agent typed isn't in it, only where and how much.</small>
+              <small>Stays on this computer. What an agent typed or ran isn't in it, only where and how much, and addresses are kept without what follows “?”. Clearing browsing history clears it too.</small>
             </div>
             <button id="clearAgentHistory" class="button danger" type="button">Clear History…</button>
           </div>

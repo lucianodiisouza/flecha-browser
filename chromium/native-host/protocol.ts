@@ -17,6 +17,14 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** Writes today's backup of the Spaces into a folder (an absolute path) and deletes this computer's oldest ones. Says what went wrong, if anything did. */
+  writeBackup(folder: string, json: string): import('../shared/types').BackupFailure | undefined;
+  /** The system's folder picker; nothing when it is cancelled. macOS only. */
+  chooseBackupFolder(): string | undefined;
+  /** Where backups go when no folder can be picked. */
+  defaultBackupFolder(): string;
+  /** System Settings at Files & Folders, where macOS keeps who may use Documents and iCloud Drive. macOS only. */
+  openPrivacySettings(): void;
 }
 
 export type ToShell =

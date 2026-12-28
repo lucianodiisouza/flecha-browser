@@ -30,6 +30,7 @@ export class Store {
 
   constructor(private persistence: StatePersistence) {
     this.state = this.load() ?? this.initialState();
+    cleanNotes(this.state);
   }
 
   onChange(fn: () => void) {
@@ -199,6 +200,7 @@ export class Store {
     const index = space.today.indexOf(tabId);
     space.today.splice(index, 1);
     if (keep) this.archive(tab);
+    this.letGo(tab, space, index);
     delete this.state.tabs[tabId];
     // The windows that showed it go on to the tab that took its place in Today.
     if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
@@ -506,6 +508,30 @@ export class Store {
     this.changed();
   }
 
+  /** A Space's note, empty if it has none. */
+  noteOf(spaceId: string): string {
+    return this.state.spaces.find((s) => s.id === spaceId)?.note ?? '';
+  }
+
+  /**
+   * Saves a Space's note, kept as it is typed (spaces and blank lines too) up to NOTE_LIMIT.
+   * Returns the note as stored, or undefined for a Space that isn't there (deleted while an edit
+   * was on its way). An empty note is no note.
+   */
+  setNote(spaceId: string, text: string): string | undefined {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    if (!space) return undefined;
+    const note = clampNote(text);
+    const before = hasNote(space.note);
+    if (note === (space.note ?? '')) return note;
+    if (note) space.note = note;
+    else delete space.note;
+    // Typing in a note isn't a change the sidebar draws; only a note coming or going is.
+    if (before !== hasNote(note)) this.changed();
+    else this.scheduleSave();
+    return note;
+  }
+
   setPinnedCollapsed(spaceId: string, collapsed: boolean) {
     const space = this.state.spaces.find((s) => s.id === spaceId);
     if (!space || !!space.pinnedCollapsed === collapsed) return;
@@ -549,8 +575,9 @@ export class Store {
   clearToday(view: WindowView): string[] {
     const space = this.activeSpaceOf(view);
     const ids = space.today.splice(0);
-    for (const id of ids) {
+    for (const [index, id] of ids.entries()) {
       this.archive(this.state.tabs[id]);
+      this.letGo(this.state.tabs[id], space, index);
       delete this.state.tabs[id];
     }
     // The windows that showed one of them show nothing (settleViews).
@@ -566,10 +593,11 @@ export class Store {
     const cutoff = Date.now() - hours * 60 * 60 * 1000;
     const removed: string[] = [];
     for (const space of this.state.spaces) {
-      space.today = space.today.filter((id) => {
+      space.today = space.today.filter((id, index) => {
         const tab = this.state.tabs[id];
         if (!tab || id === space.activeTabId || this.views.some((v) => v.activeTabs[space.id] === id) || tab.lastActive >= cutoff) return true;
         this.archive(tab);
+        this.letGo(tab, space, index);
         delete this.state.tabs[id];
         removed.push(id);
         return false;
@@ -608,6 +636,11 @@ export class Store {
 
   setAgent(agent: Partial<NonNullable<BrowserState['agent']>> & { enabled: boolean; token: string }) {
     this.state.agent = { ...this.state.agent, ...agent };
+    this.changed();
+  }
+
+  setSpacesBackup(patch: Partial<NonNullable<BrowserState['spacesBackup']>>) {
+    this.state.spacesBackup = { enabled: false, ...this.state.spacesBackup, ...patch };
     this.changed();
   }
 
@@ -803,6 +836,11 @@ export class Store {
     this.changed();
   }
 
+  setCleanLinks(enabled: boolean) {
+    this.state.cleanLinks = !!enabled;
+    this.changed();
+  }
+
   /** The sidebar's "Running locally" section: shown, collapsed, and the ports it leaves out. */
   setLocalServers(prefs: { show?: boolean; collapsed?: boolean; ignoredPorts?: number[] }) {
     if (typeof prefs.show === 'boolean') this.state.showLocalServers = prefs.show;
@@ -933,6 +971,7 @@ export class Store {
     if (!state?.spaces?.length || !state.tabs) return false;
     // Every window takes the new state up as a session does: its Space and its active tabs.
     const sameTabs = Object.keys(state.tabs).every((id) => this.state.tabs[id]);
+    cleanNotes(state);
     this.state = state;
     if (!sameTabs) for (const view of this.views) Object.assign(view, { activeSpaceId: state.activeSpaceId, activeTabs: {}, recent: {} });
     this.changed();
@@ -1151,6 +1190,31 @@ export class Store {
     }
   }
 
+  /** Tabs of Today that just went, by id: their page may still say no (comeBack). Never saved. */
+  private gone = new Map<string, { tab: TabInfo; space: string; index: number }>();
+  private letGo(tab: TabInfo, space: Space, index: number) {
+    this.gone.set(tab.id, { tab, space: space.id, index });
+    if (this.gone.size > 50) this.gone.delete(this.gone.keys().next().value!);
+  }
+
+  /**
+   * A closed tab whose page is still there: it asked "Leave site?" and was let stay. Back where it
+   * was, and out of the archive. False when there is nothing to put back.
+   */
+  comeBack(tabId: string): boolean {
+    if (this.state.tabs[tabId]) return true;
+    const was = this.gone.get(tabId);
+    const space = this.state.spaces.find((s) => s.id === was?.space) ?? this.state.spaces.find((s) => s.id === this.state.activeSpaceId);
+    if (!was || !space) return false;
+    this.gone.delete(tabId);
+    this.state.tabs[tabId] = was.tab;
+    space.today.splice(Math.min(was.index, space.today.length), 0, tabId);
+    const kept = this.state.archive.findIndex((a) => a.url === was.tab.url);
+    if (kept >= 0) this.state.archive.splice(kept, 1);
+    this.changed();
+    return true;
+  }
+
   private archive(tab: TabInfo | undefined) {
     if (!tab || tab.url === 'about:blank') return;
     this.state.archive.unshift({ url: tab.url, title: tab.title, closedAt: Date.now() });
@@ -1165,6 +1229,30 @@ export class Store {
   private initialState(): BrowserState {
     const space: Space = { id: randomUUID(), name: 'Personal', emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
     return { spaces: [space], activeSpaceId: space.id, favorites: [], tabs: {}, archive: [], sidebarVisible: true };
+  }
+}
+
+/** Characters a note may hold: well over what anyone types, small enough to keep the saved state light. */
+export const NOTE_LIMIT = 100_000;
+
+/** A note as it is kept: text with plain line breaks, cut at the limit (never in the middle of an emoji). */
+export function clampNote(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  const plain = text.replace(/\r\n?/g, '\n');
+  if (plain.length <= NOTE_LIMIT) return plain;
+  const cut = plain.slice(0, NOTE_LIMIT);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** Whether a note says anything: spaces and blank lines don't count. */
+export const hasNote = (note: string | undefined) => !!note?.trim();
+
+/** A state from a file or from disk has notes that are text within the limit, or none. */
+function cleanNotes(state: BrowserState) {
+  for (const space of state.spaces) {
+    const note = clampNote(space.note);
+    if (note) space.note = note;
+    else delete space.note;
   }
 }
 

@@ -8,7 +8,8 @@ import { agentSearch } from './agentResearch';
 import { SEARCH_ENGINES } from './url';
 import { sanitize as sanitizeEnvironments } from './environments';
 import { parseHostPatterns } from './consoleBadge';
-import { SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
+import { folderLabel } from './spacesBackup';
+import { IS_MAC, SHORTCUTS, SPACE_MODIFIER, displayKeys, isShortcutId, keysFor, sameKeys, shortcutList } from './shortcuts';
 
 /** A modifier and a key, or a function key alone: "Alt+Cmd+K", "F5". */
 const ACCELERATOR = /^((Ctrl|Alt|Shift|Cmd)\+){1,4}[^+]+$|^F\d{1,2}$/;
@@ -21,6 +22,8 @@ export interface SettingsEnvironment {
   agentEndpoint?: string;
   /** Why Flecha's native host last failed to start or stopped. */
   hostError?: string;
+  /** The Spaces are being backed up right now. */
+  backingUp?: boolean;
 }
 
 /** What a change does outside the Store; each browser does these its own way. */
@@ -30,6 +33,8 @@ export interface SettingsEffects {
   adBlock(enabled: boolean): Promise<void>;
   /** Chromium's third-party cookie blocking. */
   thirdPartyCookies?(block: boolean): Promise<void>;
+  /** Turns the daily backup on, after asking for its folder, or off. */
+  spacesBackup?(enabled: boolean): Promise<void>;
 }
 
 export function settingsView(store: Store, env: SettingsEnvironment): SettingsView {
@@ -58,6 +63,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     linkRules: s.linkRules ?? [],
     spaces: s.spaces.map((sp) => ({ id: sp.id, name: sp.name, emoji: sp.emoji })),
     blockThirdPartyCookies: !!s.blockThirdPartyCookies,
+    cleanLinks: s.cleanLinks !== false,
     autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
@@ -66,6 +72,14 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
       search: { service: s.agent?.search?.service ?? '', url: s.agent?.search?.service === 'searxng' ? s.agent.search.url : undefined },
     },
     hostError: env.hostError,
+    spacesBackup: {
+      enabled: !!s.spacesBackup?.enabled,
+      folder: s.spacesBackup?.folder && folderLabel(s.spacesBackup.folder),
+      canChooseFolder: IS_MAC,
+      running: !!env.backingUp,
+      lastAt: s.spacesBackup?.lastAt,
+      error: s.spacesBackup?.error,
+    },
     environments: (s.environments ?? []).map((e) => ({
       id: e.id,
       name: e.name,
@@ -139,6 +153,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
     store.setBlockThirdPartyCookies(patch.blockThirdPartyCookies);
     await effects.thirdPartyCookies?.(!!patch.blockThirdPartyCookies).catch((err) => console.error('Third-party cookies setting failed', err));
   }
+  if (patch.cleanLinks !== undefined) store.setCleanLinks(patch.cleanLinks);
   if (patch.agentEnabled !== undefined) {
     store.setAgent({ enabled: patch.agentEnabled, token: store.state.agent?.token || newToken() });
     await effects.agent(patch.agentEnabled).catch((err) => console.error('Agent bridge failed', err));
@@ -148,6 +163,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
     store.setAgent({ enabled: !!store.state.agent?.enabled, token: store.state.agent?.token ?? '', search });
     if (patch.agentSearch?.service && !search) notice = patch.agentSearch.service === 'brave' ? 'This isn’t a Brave Search API key.' : 'This isn’t the address of a SearXNG server.';
   }
+  if (patch.spacesBackupEnabled !== undefined) await effects.spacesBackup?.(!!patch.spacesBackupEnabled);
   if (patch.adBlock !== undefined) {
     store.setAdBlock(patch.adBlock);
     await effects.adBlock(patch.adBlock).catch((err) => console.error('Ad blocker failed', err));

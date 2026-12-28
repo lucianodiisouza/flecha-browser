@@ -1,7 +1,7 @@
 /** Who an agent's request is from, out of what the system says. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appName, appOf, farAddress, parseClaudeSession, parseOwner, parseProcesses, withParents } from '../../native-host/agentPeer.ts';
+import { appName, appOf, farAddress, parseClaudeSession, parseFiles, parseOwner, parseProcesses, withParents } from '../../native-host/agentPeer.ts';
 
 const PS = `
     1     0 Mon Dec  1 08:00:00 2026     /sbin/launchd
@@ -55,4 +55,11 @@ test('the far end of a tunnel', () => {
   assert.equal(farAddress('p42\nn127.0.0.1:50000->127.0.0.1:7390\nn192.168.1.4:22->192.168.1.20:51514\n'), '192.168.1.20');
   assert.equal(farAddress('p42\nn[2001:db8::1]:22->[2001:db8::2]:51514\n'), '2001:db8::2');
   assert.equal(farAddress('p42\nn127.0.0.1:50000->127.0.0.1:7390\n'), undefined);
+});
+
+test('a process’s folder and executable, whatever it calls itself', () => {
+  const files = parseFiles('p671\nfcwd\nn/Users/me/flecha\nftxt\nn/opt/homebrew/bin/node\nftxt\nn/usr/lib/dyld\np900\nfcwd\nn/\n');
+  assert.deepEqual(files.get(671), { folder: '/Users/me/flecha', program: '/opt/homebrew/bin/node' });
+  assert.deepEqual(files.get(900), { folder: '/' });
+  assert.equal(parseFiles('').size, 0);
 });

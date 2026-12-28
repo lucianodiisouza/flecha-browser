@@ -7,6 +7,7 @@ import type { SettingsPatch, SettingsView, TabsEdit } from '../shared/types';
 import type { Store } from '../shared/store';
 import { applySettings, renewAgentToken, settingsView } from './lib/settingsCore';
 import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
+import type { SpacesBackup } from './lib/spacesBackup';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
 
@@ -32,6 +33,12 @@ export interface SettingsContext {
   makeDefaultBrowser?(): Promise<void>;
   /** Opens an archived address again, as a Today tab. */
   reopen?(url: string): void;
+  /** The daily backup of the Spaces. */
+  spacesBackup?(): SpacesBackup | undefined;
+  /** System Settings › Privacy & Security › Files & Folders (macOS). */
+  openPrivacySettings?(): Promise<void>;
+  /** Forgets what coding agents did since then (0: ever). */
+  clearAgentHistory?(since: number): Promise<void> | undefined;
   /** Clears the cookies and site data of every Space that keeps its own. */
   clearIsolatedSpaces?(): Promise<void>;
 }
@@ -95,6 +102,7 @@ export function registerSettings(ctx: SettingsContext) {
       defaultBrowser: ctx.defaultBrowser?.() ?? { isDefault: false, canSet: false },
       agentEndpoint: ctx.agentEndpoint?.(),
       hostError: ctx.hostError?.(),
+      backingUp: ctx.spacesBackup?.()?.isRunning,
     });
 
   handle({
@@ -108,6 +116,7 @@ export function registerSettings(ctx: SettingsContext) {
         // features/adblock.ts follows state.adBlock itself, whoever sets it.
         adBlock: async () => {},
         thirdPartyCookies: (block) => applyThirdPartyCookies(block),
+        spacesBackup: async (enabled) => ctx.spacesBackup?.()?.setEnabled(enabled),
       });
       ctx.broadcastState();
       return { ...view(), notice };
@@ -116,6 +125,15 @@ export function registerSettings(ctx: SettingsContext) {
       renewAgentToken(store);
       return view();
     },
+    'settings:choose-backup-folder': async () => {
+      await ctx.spacesBackup?.()?.chooseFolder();
+      return view();
+    },
+    'settings:back-up-now': async () => {
+      await ctx.spacesBackup?.()?.run();
+      return view();
+    },
+    'settings:open-privacy-settings': () => ctx.openPrivacySettings?.(),
     // TODO(chromium): needs a native folder picker.
     'settings:choose-downloads-folder': () => ({ ...view(), ...notYet('Choosing the downloads folder') }),
     'settings:make-default-browser': async () => {
@@ -161,6 +179,7 @@ export function registerSettings(ctx: SettingsContext) {
       if (request?.cache) Object.assign(types, { cache: true });
       if (!Object.keys(types).length) return;
       await chrome.browsingData.remove({ since }, types);
+      if (request?.history) await ctx.clearAgentHistory?.(since);
       if (request?.cookies) await ctx.clearIsolatedSpaces?.();
     },
   });

@@ -1,5 +1,5 @@
 import type { FolderPlacement, PinnedNode, Space, TabPlacement, TabsEdit, TabsEditResult, TabsMenuAction, TabsView } from '../../shared/types';
-import { findFolder, pinnedTabIds, type Store } from '../../shared/store';
+import { findFolder, hasNote, pinnedTabIds, type Store } from '../../shared/store';
 import { webAddress } from './url';
 import { spaceMenuLabel } from '../ui/spaceIcons';
 
@@ -7,6 +7,8 @@ import { spaceMenuLabel } from '../ui/spaceIcons';
 export interface AskOptions {
   message: string;
   detail: string;
+  /** Code to read before answering, shown as it is. */
+  code?: string;
   buttons: string[];
   defaultId: number;
   cancelId: number;
@@ -226,7 +228,7 @@ export class TabManager {
     if (!space || this.store.state.spaces.length < 2) return;
     const response = await this.host.ask({
       message: `Delete “${space.name}”?`,
-      detail: 'Its pinned and today tabs are closed. This can’t be undone.',
+      detail: `Its pinned and today tabs are closed${hasNote(space.note) ? ', and its note is deleted' : ''}. This can’t be undone.`,
       buttons: ['Delete Space', 'Cancel'],
       defaultId: 1,
       cancelId: 1,

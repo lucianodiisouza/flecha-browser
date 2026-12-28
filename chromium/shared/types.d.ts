@@ -55,6 +55,8 @@ export interface Space {
   pinnedCollapsed?: boolean;
   /** This Space's own favorites, used instead of the shared row when `favoritesPerSpace` is on. */
   favorites?: string[];
+  /** The Space's notepad: plain text, up to NOTE_LIMIT characters. Not sent with the UI state (`UiState.notedSpaces`). */
+  note?: string;
 }
 
 /**
@@ -119,6 +121,12 @@ export interface ImportResult {
   warnings: string[];
 }
 
+/**
+ * What a download in progress needs from you: where to save it, or a yes, because it came over
+ * http, is of a dangerous kind, or Chromium holds it back without saying why.
+ */
+export type DownloadWaiting = 'place' | 'insecure' | 'dangerous' | 'held';
+
 export interface DownloadInfo {
   id: string;
   filename: string;
@@ -127,6 +135,7 @@ export interface DownloadInfo {
   received: number;
   total: number;
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  waiting?: DownloadWaiting;
   startedAt: number;
 }
 
@@ -215,6 +224,16 @@ export interface BrowserState {
   adBlock?: boolean;
   /** The MCP bridge for coding agents: off unless turned on in Settings. */
   agent?: { enabled: boolean; token: string; search?: import('../shell/lib/agentResearch').AgentSearch };
+  /** The daily backup of the Spaces: off unless turned on in Settings. It is this computer's own, so it stays out of exports. */
+  spacesBackup?: {
+    enabled: boolean;
+    /** Absolute path. */
+    folder?: string;
+    /** When the last backup into `folder` was made. */
+    lastAt?: number;
+    /** Why the last try failed; the next hour tries again. */
+    error?: BackupFailure;
+  };
   /** The welcome tour has been finished (or skipped). */
   onboarded?: boolean;
   /** Your own keyboard shortcuts by command id (Electron accelerators); null removes a shortcut. */
@@ -223,6 +242,8 @@ export interface BrowserState {
   linkRules?: LinkRule[];
   /** Chromium's "block third-party cookies", applied through chrome.privacy. */
   blockThirdPartyCookies?: boolean;
+  /** A copied link loses its tracking parameters (utm_*, fbclid…). On unless turned off. */
+  cleanLinks?: boolean;
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -287,6 +308,8 @@ export interface UiState extends BrowserState {
   /** Set when the active tab is on one of the configured environments. */
   environment?: ActiveEnvironment;
   localServers: LocalServer[];
+  /** The Spaces that have a note. The notes themselves go by their own events: every keystroke would otherwise carry them to every window. */
+  notedSpaces: string[];
   /** Console errors since each tab's last page load (only tabs that have some). */
   consoleErrors: Record<string, number>;
   /** Hosts that have a boost (script or styles), for the sidebar's ⚡ marker. */
@@ -410,14 +433,25 @@ export interface SettingsView {
   /** For the rules' Space menus. */
   spaces: Array<{ id: string; name: string; emoji?: string }>;
   blockThirdPartyCookies: boolean;
+  cleanLinks: boolean;
   autoPictureInPicture: boolean;
+  /** `folder` is for display only. */
+  spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
+}
+
+/** Why a backup of the Spaces failed, in words for Settings. */
+export interface BackupFailure {
+  message: string;
+  /** macOS refused, or may be asking the user: System Settings is where to allow it. */
+  privacy?: boolean;
 }
 
 /** The downloads folder is only changed through the folder picker, never set directly. */
-export type SettingsPatch = Partial<Omit<SettingsView, 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint'>> & {
+export type SettingsPatch = Partial<Omit<SettingsView, 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint' | 'spacesBackup'>> & {
   agentEnabled?: boolean;
   /** A search service for agents: a key for Brave, an address for SearXNG; `service: ''` for the engine. */
   agentSearch?: { service: string; value?: string };
+  spacesBackupEnabled?: boolean;
   /** An accelerator, null for no shortcut, or 'default' to go back to Flecha's. */
   shortcut?: { id: string; keys: string | null };
   resetShortcuts?: boolean;
@@ -535,6 +569,12 @@ export interface SettingsApi {
   exportSpaces(): Promise<void>;
   /** Replaces the Spaces with those in an exported file, after asking. */
   importSpaces(json: string): Promise<void>;
+  /** The system's folder picker, for the daily backup (macOS). */
+  chooseBackupFolder(): Promise<SettingsView>;
+  /** Backs the Spaces up now; the view says how it went. */
+  backUpNow(): Promise<SettingsView>;
+  /** Opens System Settings where macOS keeps which apps may use Documents and iCloud Drive. */
+  openPrivacySettings(): Promise<void>;
 }
 
 export interface InstalledExtension {
@@ -568,6 +608,8 @@ export interface FlechaApi {
   onPeek(cb: (peek: PeekState | null) => void): void;
   /** `started` is set when this update is a new download beginning. */
   onDownloads(cb: (items: DownloadInfo[], started?: DownloadInfo) => void): void;
+  /** A Space's note changed (typed in another window, or a page added to it): its whole text now. `from` is the editor that wrote it. */
+  onSpaceNote(cb: (spaceId: string, text: string, from?: string) => void): void;
   ready(): void;
   searchHistory(query: string): Promise<HistoryEntry[]>;
   /** Most visited sites, one per host. */
@@ -663,6 +705,10 @@ export interface FlechaApi {
   openDownload(id: string): void;
   revealDownload(id: string): void;
   cancelDownload(id: string): void;
+  /** A file held back: opens Chromium's own list of downloads, where a click keeps it. */
+  keepDownload(id: string): void;
+  /** A file held back: gone, and off the list. */
+  deleteDownload(id: string): void;
   clearDownloads(): void;
   promotePeek(): void;
   finishOnboarding(): void;
@@ -682,4 +728,14 @@ export interface FlechaApi {
   /** The page's selected text as a Markdown quote, with a link back. */
   copyQuote(): void;
   exportSpaces(): void;
+  /** A Space's note, to start editing it. */
+  getSpaceNote(spaceId: string): Promise<string>;
+  /**
+   * Saves an edit of a note: `text` is `base` (what the editor last had from here) with the
+   * edit made. Edits made elsewhere meanwhile are kept; resolves with the note as stored, or
+   * nothing if the Space is gone. `from` names the editor, which isn't told of its own change as an event.
+   */
+  editSpaceNote(spaceId: string, base: string, text: string, from: string): Promise<string | undefined>;
+  /** The active page's title and address, and the text selected on it, at the end of the active Space's note. */
+  addPageToNotes(): void;
 }

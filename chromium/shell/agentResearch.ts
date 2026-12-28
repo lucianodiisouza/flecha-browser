@@ -3,7 +3,8 @@
  * that never come on screen and close once read. The rules are in lib/agentResearch.ts. What is
  * opened goes through the browser as any tab does, with its connection, cookies and ad blocker.
  */
-import { fail, text, type AgentResult } from '../shared/agentTools';
+import { fail, text } from '../shared/agentResult';
+import type { AgentResult } from '../shared/agentTools';
 import type { AgentStep, SearchEngineId } from '../shared/types';
 import { READ_PAGE, READ_RESULTS, SITE_PAUSE, WHY, inTurn, searchAnswer, searchRequest, searchResults, siteOf, verdict, webPages, type AgentSearch, type PageRead, type SearchResult } from './lib/agentResearch';
 import { searchEngine } from './lib/url';

@@ -7,9 +7,11 @@ import type { AgentPeer } from '../shared/agentTools';
 
 /**
  * Who is behind an agent's request. Every agent has the same token, so what tells them apart is
- * the program at the other end of the connection, which the system knows (lsof, ps) and the
- * program can't make up: one session of a coding agent is one process. macOS only; elsewhere
- * there is the name the client gives itself and nothing more.
+ * the program at the other end of the connection: one session of a coding agent is one process.
+ * Its process and executable are what the system says (lsof); its app's name is what it says of
+ * itself, as is a Claude Code session's, whose file any program of yours can write. So this tells
+ * honest agents apart; it doesn't hold back one that hides. macOS only; elsewhere there is the
+ * name the client gives itself and nothing more.
  */
 
 export interface Process {
@@ -17,8 +19,10 @@ export interface Process {
   parent: number;
   /** When it started, in milliseconds: a pid is used again, a pid with its start isn't. */
   started: number;
-  /** The full path of its program. */
+  /** Its program as ps has it, which is what the process calls itself, or its executable once `known`. */
   program: string;
+  /** `program` is the file the system runs (parseFiles). */
+  known?: boolean;
 }
 
 /** What a client says of itself: its MCP name when it connected, or its User-Agent. */
@@ -82,6 +86,22 @@ export function withParents(process: Process, processes: Map<number, Process>): 
   return line;
 }
 
+/** `lsof -d cwd,txt -Fpfn`: each process's folder and its executable, which is the first file it runs from. */
+export function parseFiles(output: string): Map<number, { folder?: string; program?: string }> {
+  const files = new Map<number, { folder?: string; program?: string }>();
+  let of: { folder?: string; program?: string } = {};
+  let kind = '';
+  for (const line of output.split('\n')) {
+    if (line[0] === 'p') files.set(Number(line.slice(1)), (of = {}));
+    else if (line[0] === 'f') kind = line.slice(1);
+    else if (line.startsWith('n/')) {
+      if (kind === 'cwd') of.folder ??= line.slice(1);
+      else if (kind === 'txt') of.program ??= line.slice(1);
+    }
+  }
+  return files;
+}
+
 /** The app a program is part of: the outermost bundle of the last of its parents to be in one. */
 export const appOf = (line: Process[]) => line.flatMap((p) => /\/([^/]+)\.app\//.exec(p.program)?.[1] ?? []).at(-1);
 
@@ -133,20 +153,27 @@ async function find(port: number): Promise<Found | undefined> {
   const process = processes.get(parseOwner(owner, port) ?? -1);
   if (!process) return undefined;
   const line = withParents(process, processes);
+  // Another user's processes (login, say) keep the name ps has for them: lsof doesn't tell.
+  const files = parseFiles(await lsof('-a', '-p', line.map((p) => p.pid).join(','), '-d', 'cwd,txt', '-Fpfn'));
+  for (const p of line) {
+    const executable = files.get(p.pid)?.program;
+    if (executable) Object.assign(p, { program: executable, known: true });
+  }
   const program = path.basename(process.program).replace(/:.*$/, '');
   if (TUNNELS.has(program)) {
     // sshd hands a connection to a child, which may not have the far end itself.
     const pids = [process.pid, process.parent].filter((pid) => pid > 1).join(',');
     return { process, line, tunnel: program, address: farAddress(await lsof('-a', '-p', pids, '-iTCP', '-sTCP:ESTABLISHED', '-Fn')) };
   }
-  const folder = /^n(\/.*)$/m.exec(await lsof('-a', '-p', String(process.pid), '-d', 'cwd', '-Fn'))?.[1];
+  const folder = files.get(process.pid)?.folder;
   // An app's own helper works in "/", which says nothing.
   return { process, line, inside: appOf(line), folder: folder === '/' ? undefined : folder };
 }
 
 /**
  * The Claude Code session a request is from: the program's own, or that of the one that started
- * it, since a session also runs scripts, and blocking it is to stop those too.
+ * it, since a session also runs scripts, and blocking it is to stop those too. One that is let go
+ * of (nohup, launchd) has no such parent any more, and counts as a program of its own.
  */
 async function claudeSession(line: Process[]) {
   for (const p of line) {
@@ -173,14 +200,14 @@ export async function agentPeer(socket: Socket, client: Client): Promise<AgentPe
   }
   if (!at) {
     const app = said ?? 'Unknown program';
-    return { id: `client:${app}:${client.session ?? ''}`, lock: `client:${app}`, app, unseen: true, unsure: asks || undefined };
+    return { id: `client:${app}:${client.session ?? ''}`, lock: `client:${app}`, app, said: !!said, unseen: true, unsure: asks || undefined };
   }
   const { process: p } = at;
   const own = `${p.pid}:${p.started}`;
   if (at.tunnel) {
     const device = at.address ?? 'another computer';
-    // Without an address, a block lasts as long as this tunnel.
-    return { id: `device:${device}:${own}`, lock: at.address ? `device:${at.address}` : `device:${own}`, app: said ?? 'Unknown program', device, tunnel: at.tunnel };
+    // Without an address, a block lasts as long as this tunnel; with one, until the device gets another.
+    return { id: `device:${device}:${own}`, lock: at.address ? `device:${at.address}` : `device:${own}`, app: said ?? 'Unknown program', said: !!said, device, tunnel: at.tunnel };
   }
   // Read each time: the session's name may change, and one process may start another session.
   const session = await claudeSession(at.line);
@@ -191,6 +218,8 @@ export async function agentPeer(socket: Socket, client: Client): Promise<AgentPe
     // Started again, it is another process: the same program in the same folder is taken for the same one.
     lock: session ? `claude:${session.id}` : `program:${p.program}:${folder ?? ''}`,
     app,
+    said: !!(session || said),
+    program: p.known ? tidy(p.program) : undefined,
     inside: at.inside === app ? undefined : at.inside,
     name: session?.name,
     folder,

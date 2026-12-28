@@ -4,11 +4,12 @@
  * Kept in this profile only, each session under a key of its own, so a step doesn't write them all.
  */
 import type { Store } from '../shared/store';
-import { fail, type AgentPeer, type AgentResult, type AgentToolName } from '../shared/agentTools';
+import { fail } from '../shared/agentResult';
+import type { AgentPeer, AgentResult, AgentToolName } from '../shared/agentTools';
 import type { AgentFolder, AgentSession, AgentSessionView, Space } from '../shared/types';
 import type { AgentRun } from './agentResearch';
 import { broadcast, handle } from './hub';
-import { addStep, agentFolders, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';
+import { addStep, agentFolders, dropSince, keptUrl, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';
 
 const INDEX_KEY = 'agentSessions';
 const BLOCKED_KEY = 'agentBlocked';
@@ -25,7 +26,7 @@ const UNSURE: AgentResult = fail(
 );
 
 /** Tools about no tab in particular. */
-const NO_TAB = new Set<AgentToolName>(['list_tabs', 'open_tab', 'list_extensions', 'install_extension', 'read_pages', 'web_search']);
+const NO_TAB = new Set<AgentToolName>(['list_tabs', 'open_tab', 'save_boost', 'delete_boost', 'list_extensions', 'install_extension', 'read_pages', 'web_search']);
 
 export interface AgentSessionsContext {
   store: Store;
@@ -83,7 +84,7 @@ export function agentSessions(ctx: AgentSessionsContext) {
   };
   const pageOf = (tabId: string | undefined) => {
     const tab = tabId ? store.state.tabs[tabId] : undefined;
-    return { url: tab?.url.slice(0, 500), title: (tab?.customTitle || tab?.title)?.slice(0, 150) };
+    return { url: tab && keptUrl(tab.url), title: (tab?.customTitle || tab?.title)?.slice(0, 150) };
   };
 
   async function block(id: string, on: boolean) {
@@ -132,12 +133,12 @@ export function agentSessions(ctx: AgentSessionsContext) {
     /** Whether a session's folder menu can be shown, and with what. */
     about(id: string) {
       const session = sessions.get(id);
-      return session && { title: sessionTitle(session), place: sessionPlace(session), blocked: blocked.has(session.lock), tabs: session.tabs.filter((t) => store.state.tabs[t.id]) };
+      return session && { title: sessionTitle(session), place: sessionPlace(session), blocked: blocked.has(session.lock), tabs: session.tabs.flatMap((t) => store.state.tabs[t.id] ? [{ opened: t.opened, url: store.state.tabs[t.id].url }] : []) };
     },
     name: (id: string | undefined) => (id && sessions.has(id) ? sessionTitle(sessions.get(id)!) : undefined),
     /**
      * Runs a tool for a session and writes it down, unless you blocked it. A block also counts for
-     * what was already under way: its answer doesn't leave Flecha.
+     * what was already under way: its answer doesn't leave Flecha, though what it did isn't undone.
      */
     async run(peer: AgentPeer, tool: AgentToolName, args: Record<string, unknown>, active: string | undefined, work: (run: AgentRun) => Promise<AgentResult>): Promise<AgentResult> {
       await ready;
@@ -169,7 +170,7 @@ export function agentSessions(ctx: AgentSessionsContext) {
         const result = await work({
           stopped: () => blocked.has(session.lock),
           note: (step, own) => {
-            addStep(session, { ...step, at: Date.now(), url: step.url?.slice(0, 500), title: step.title?.slice(0, 150) }, own);
+            addStep(session, { ...step, at: Date.now(), url: step.url && keptUrl(step.url), title: step.title?.slice(0, 150) }, own);
             changed(session);
           },
         });
@@ -185,6 +186,17 @@ export function agentSessions(ctx: AgentSessionsContext) {
         else running.delete(session.id);
         ctx.broadcastState();
       }
+    },
+    /** Clearing the browsing history clears this one too. `since`: a time, 0 for all of it. */
+    async clearSince(since: number) {
+      await ready;
+      const empty: string[] = [];
+      for (const session of sessions.values()) {
+        if (!dropSince(session, since, (id) => !!store.state.tabs[id])) continue;
+        changed(session);
+        if (!session.steps.length && !session.tabs.length) empty.push(session.id);
+      }
+      if (empty.length) forget(empty);
     },
     /** A tab you moved by hand is yours: it leaves its session's folder. */
     release(tabId: string) {

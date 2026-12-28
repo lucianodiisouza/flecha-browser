@@ -9,6 +9,7 @@ import { spaceTint } from './lib/spaceTint';
 import { tabHistory, type TabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
+import { linkToCopy } from './lib/cleanLink';
 import { cmd, on } from './client';
 
 const windowId = chrome.flechaPrivate.getWindowId();
@@ -132,7 +133,7 @@ const api: FlechinhaApi = {
   copyLink: () => {
     const url = tab?.url;
     if (url && !isBlank(url))
-      void writeClipboard(url).then(
+      void writeClipboard(linkToCopy(url, ui?.cleanLinks)).then(
         () => flash('Link copied'),
         (err) => console.error('Flecha shell: copying failed', err),
       );
@@ -159,7 +160,7 @@ const pageCommands: Record<string, () => unknown> = {
   copyMarkdown: () => {
     const url = tab?.url;
     if (!url || isBlank(url)) return;
-    return writeClipboard(`[${tab?.title || url}](${url})`).then(() => flash('Markdown link copied'));
+    return writeClipboard(`[${tab?.title || url}](${linkToCopy(url, ui?.cleanLinks)})`).then(() => flash('Markdown link copied'));
   },
 };
 
