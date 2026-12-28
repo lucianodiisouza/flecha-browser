@@ -369,6 +369,7 @@ const peekShiftClick = document.getElementById('peekShiftClick') as HTMLInputEle
 const monochromeIcons = document.getElementById('monochromeIcons') as HTMLInputElement;
 const glass = document.getElementById('glass') as HTMLInputElement;
 const compactFavorites = document.getElementById('compactFavorites') as HTMLInputElement;
+const darkPages = document.getElementById('darkPages') as HTMLInputElement;
 const sectionTitles = document.getElementById('sectionTitles') as HTMLInputElement;
 const spaceNameFirst = document.getElementById('spaceNameFirst') as HTMLInputElement;
 const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
@@ -388,6 +389,7 @@ for (const card of document.querySelectorAll<HTMLElement>('.glass-card')) {
   card.addEventListener('click', async () => render(await api.set({ glassStrength: card.dataset.strength as SettingsView['glassStrength'] })));
 }
 compactFavorites.addEventListener('change', async () => render(await api.set({ compactFavorites: compactFavorites.checked })));
+darkPages.addEventListener('change', async () => render(await api.set({ darkPages: darkPages.checked })));
 sectionTitles.addEventListener('change', async () => render(await api.set({ sectionTitles: sectionTitles.checked })));
 spaceNameFirst.addEventListener('change', async () => render(await api.set({ spaceNameFirst: spaceNameFirst.checked })));
 restoreWindows.addEventListener('change', async () => render(await api.set({ restoreWindows: restoreWindows.checked })));
@@ -598,6 +600,7 @@ function render(view: SettingsView) {
     card.classList.toggle('selected', card.dataset.strength === view.glassStrength);
     card.setAttribute('aria-checked', String(card.dataset.strength === view.glassStrength));
   }
+  darkPages.checked = view.darkPages;
   sectionTitles.checked = view.sectionTitles;
   spaceNameFirst.checked = view.spaceNameFirst;
   restoreWindows.checked = view.restoreWindows;

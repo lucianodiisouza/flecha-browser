@@ -80,7 +80,8 @@ const options = {
   plugins: [{ name: 'static', setup: (b) => b.onEnd(copyStatic) }],
 };
 
-const wrapped = { ...options, entryPoints: wrappedEntries, format: 'iife', plugins: [] };
+// A content script's stylesheet travels in its bundle (features/reader.ts).
+const wrapped = { ...options, entryPoints: wrappedEntries, format: 'iife', loader: { '.css': 'text' }, plugins: [] };
 
 await buildAdblock(out);
 
