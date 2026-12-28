@@ -103,3 +103,9 @@ test('a site isn’t saved while the connection isn’t there, not even one whos
   shell.call('saveSite', { scope: 'page' });
   await until(() => opened);
 });
+
+test('tabs that sleep stay asleep when the way changes: they have no connection along the old one', async () => {
+  const { chromium, shell } = await start(direct, { before: (c) => c.tabs.push({ id: 1, url: HELD }, { id: 2, url: HELD, discarded: true } as StandIn['tabs'][0]) });
+  await shell.call('connection:set', { normal: 'tor' });
+  assert.deepEqual([...new Set(chromium.moved.map(({ tab }) => tab))], [1]);
+});

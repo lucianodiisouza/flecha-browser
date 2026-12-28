@@ -455,11 +455,11 @@ async function loadAgain() {
   failed.clear();
 }
 
-/** Loads every web page again, or only those in `among`. */
+/** Loads every web page again, or only those in `among`. Not one asleep: it has no connection, and takes the new way when it wakes. */
 async function reloadPages(among?: Set<number>) {
   if (among && !among.size) return;
   for (const tab of await chrome.tabs.query({})) {
-    if (tab.id === undefined || !/^https?:/.test(tab.url ?? '') || isLoopback(tab.url) || (among && !among.has(tab.id))) continue;
+    if (tab.id === undefined || !/^https?:/.test(tab.url ?? '') || isLoopback(tab.url) || tab.discarded || (among && !among.has(tab.id))) continue;
     void chrome.tabs.reload(tab.id).catch(() => undefined);
   }
 }
@@ -644,7 +644,7 @@ async function saveSettings(next: Partial<ConnectionSettings>, { again = false, 
     if (hops().length) await hold();
     // Their connections go on along the old way for as long as they are open.
     if (hops().length && another) {
-      const open = await openPages();
+      const open = (await openPages()).filter((tab) => !tab.discarded);
       goingSince = Date.now();
       for (const tab of open) going.set(tab.id!, (tab.title || new URL(pageOf(tab)!).host).slice(0, 60));
       await holdPages(open);
