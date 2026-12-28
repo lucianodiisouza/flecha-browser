@@ -20,6 +20,9 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { setAdBlocking } from './features/adblock';
 import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
+import { toggleReader } from './features/readerMode';
+import { setDark, syncDarkMode } from './features/darkSites';
+import { darkFor, darkSiteOf } from './lib/darkMode';
 
 export interface FeaturesContext {
   store: Store;
@@ -69,10 +72,14 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   refuseCookies(() => ({ on: !!store.state.refuseCookieBanners, exceptions: store.state.cookieBannerExceptions ?? [] }), ctx.broadcastState);
   void setRefuseCookies(!!store.state.refuseCookieBanners);
 
+  // ---- Dark Mode for sites that have none ----
+  syncDarkMode(store.state);
+
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
     void setRefuseCookies(!!store.state.refuseCookieBanners);
+    syncDarkMode(store.state);
   });
   // A mirror's Chromium tab can open without a Store change (the background opening it on show).
   chrome.tabs.onCreated.addListener(() => setTimeout(phone.sync, 0));
@@ -115,6 +122,29 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     },
 
     toggleResponsive: () => phone.toggle(),
+
+    toggleDarkSite: async () => {
+      const win = windowOf(caller());
+      const url = store.activeTabOf(ctx.view())?.url;
+      const site = darkSiteOf(url);
+      const chromeId = ctx.activeChromeTabId();
+      if (!site || chromeId === undefined) return flashIn(win, 'Dark Mode isn’t available on this page');
+      const on = !darkFor(store.state, url);
+      store.setDarkSite(site, on);
+      const state = await setDark(chromeId, on);
+      const messages = { on: `Dark Mode on for ${site}`, off: `Dark Mode off for ${site}`, already: `${site} is already dark`, light: `${site} will be dark when Flecha is` };
+      flashIn(win, state ? messages[state] : 'Dark Mode isn’t available on this page');
+    },
+
+    toggleReader: async () => {
+      const win = windowOf(caller());
+      const chromeId = ctx.activeChromeTabId();
+      const result = chromeId === undefined ? undefined : await toggleReader(chromeId);
+      if (result === undefined) return flashIn(win, 'Reader Mode isn’t available on this page');
+      if (result === 'none') return flashIn(win, 'No article found on this page');
+      // The keys go to the page: Esc leaves the reader, the arrows scroll it.
+      if (win !== undefined) await chrome.flechaPrivate?.focus?.('page', win);
+    },
 
     // The sidebar's error badge: that tab, with DevTools open.
     showConsole: async (tabId: string) => {

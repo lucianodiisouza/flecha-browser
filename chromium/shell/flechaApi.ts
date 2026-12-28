@@ -239,6 +239,8 @@ const api: FlechaApi = {
   mediaControl: cmd('mediaControl'),
   captureFullPage: cmd('captureFullPage'),
   copyQuote: cmd('copyQuote'),
+  toggleReader: cmd('toggleReader'),
+  toggleDarkSite: cmd('toggleDarkSite'),
   exportSpaces: cmd('exportSpaces'),
   getSpaceNote: (id) => invoke<string | undefined>('getSpaceNote', id).then((note) => note ?? ''),
   editSpaceNote: (id, base, text, from) => invoke<string | undefined>('editSpaceNote', id, base, text, from),

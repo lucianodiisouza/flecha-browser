@@ -212,6 +212,10 @@ export interface BrowserState {
   glass?: boolean;
   /** How strong the glass is drawn. Normal when unset. */
   glassStrength?: GlassStrength;
+  /** Pages that are only light are shown dark while Flecha is dark. Default off. */
+  darkPages?: boolean;
+  /** Sites (hosts, without `www.`) where that was chosen for the site itself, which wins. */
+  darkSites?: Record<string, boolean>;
   /** The sidebar's Pinned and Today titles. Off, a line parts them and the Space's name folds the pinned tabs, as in Arc. Default on. */
   sectionTitles?: boolean;
   /** The Space's name goes above the favorites instead of below them. */
@@ -412,6 +416,7 @@ export interface SettingsView {
   compactFavorites: boolean;
   glass: boolean;
   glassStrength: GlassStrength;
+  darkPages: boolean;
   sectionTitles: boolean;
   spaceNameFirst: boolean;
   favoritesPerSpace: boolean;
@@ -715,6 +720,10 @@ export interface FlechaApi {
   captureFullPage(): void;
   /** The page's selected text as a Markdown quote, with a link back. */
   copyQuote(): void;
+  /** The active page's article alone, or back to the page. */
+  toggleReader(): void;
+  /** Dark Mode for the active page's site, or not. */
+  toggleDarkSite(): void;
   exportSpaces(): void;
   /** A Space's note, to start editing it. */
   getSpaceNote(spaceId: string): Promise<string>;
