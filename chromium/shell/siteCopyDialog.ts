@@ -34,7 +34,7 @@ function ask(look: SiteLook): Promise<void> {
       ['site', 'The whole site', atLeast(look.found.site + 1)],
     ];
     const radios = scopes.map(([scope, label, found], i) =>
-      el('label', { className: 'copy-choice' }, el('input', { type: 'radio', name: 'copy-scope', value: scope, checked: i === scopes.length - 1 }), el('span', {}, el('span', {}, label), el('small', {}, found))),
+      el('label', { className: 'copy-choice' }, el('input', { type: 'radio', name: 'copy-scope', value: scope, checked: i === 0 }), el('span', {}, el('span', {}, label), el('small', {}, found))),
     );
     const pages = el('select', { id: 'copy-pages' }, ...PAGES.map((n) => el('option', { value: String(n), textContent: `${n} pages`, selected: n === 100 })));
     const videos = el('input', { type: 'checkbox', id: 'copy-videos', className: 'switch', checked: true });
@@ -49,7 +49,7 @@ function ask(look: SiteLook): Promise<void> {
       'form',
       { method: 'dialog' },
       el('strong', {}, `Save ${host}`),
-      el('p', {}, 'A copy in Downloads that opens and browses offline.'),
+      el('p', {}, 'A copy in Downloads that opens and browses offline, 10 GB at most. Flecha opens each page signed in as you are, so choose no more of the site than you need.'),
       el('div', { className: 'copy-choices' }, ...radios),
       row('At most', '', pages),
       row('Videos and big files', 'Without this, only files under 10 MB', videos),
