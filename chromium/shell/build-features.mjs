@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const featureEntries = {
+  aiPage: path.join(here, 'aiPage.ts'),
   boostsPage: path.join(here, 'boostsPage.ts'),
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
@@ -25,6 +26,6 @@ export const wrappedEntries = {
 };
 
 export function copyFeatureStatic(out) {
-  for (const f of ['boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   fs.copyFileSync(path.join(here, 'features/darkMode.css'), path.join(out, 'darkMode.css'));
 }
