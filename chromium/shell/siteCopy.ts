@@ -16,6 +16,7 @@ import { Frontier, sectionOf } from './lib/siteCopyScope';
 import { diskReason, runCopy, type CopyOptions, type CopyTools } from './lib/siteCopyRun';
 import type { registerNativeHost } from './nativeHost';
 import { PageReader } from './siteCopyReader';
+import { isKept } from './tailscale';
 
 export interface SiteCopyContext {
   host(): ReturnType<typeof registerNativeHost> | undefined;
@@ -147,6 +148,8 @@ export function registerSiteCopy(ctx: SiteCopyContext) {
     const page = ctx.page();
     if (incognito) return void flashIn(windowId, NOT_HERE);
     if (!page || !/^https?:/.test(page.url)) return void flashIn(windowId, 'Open a web page to save it');
+    // Its files would be asked for in no tab's name, which gets nothing there (tailscale.ts).
+    if (isKept(page.url)) return void flashIn(windowId, 'Sites of your private network can’t be saved');
     // Flecha's own page waits in its place.
     if (!opens(page.url)) return void flashIn(windowId, NO_WAY);
     return page;

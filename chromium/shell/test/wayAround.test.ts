@@ -29,8 +29,8 @@ const direct = { normal: 'direct', proxies: [] };
 const tor = { normal: 'tor', proxies: [] };
 const up = { relay: { port: 5555, password: 'p' }, tor: { state: 'on', progress: 100 }, problems: {} };
 
-async function start(connection: object, { before, incognito }: { before?(c: StandIn): void; incognito?: boolean } = {}) {
-  const chromium = standIn({ incognito, local: { connection }, session: { windowClaim: { password: 'relay-password' } } });
+async function start(connection: object, { before, incognito, tailscale }: { before?(c: StandIn): void; incognito?: boolean; tailscale?: object } = {}) {
+  const chromium = standIn({ incognito, local: { connection, tailscale }, session: { windowClaim: { password: 'relay-password' } } });
   before?.(chromium);
   const { chrome, fetch, navigator } = chromium.globals as any;
   /** What went to a native host of its own, and to a page. */
@@ -125,4 +125,12 @@ test('a private window can’t reach the models on this computer, and says that 
   const { shell } = await start(direct, { incognito: true, before: (c) => (c.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid', '<-loopback>'] } }) });
   await assert.rejects(shell.listModels(), /private window/);
   await assert.rejects((await start(direct)).shell.listModels(), /isn’t running/);
+});
+
+test('a site of the private network isn’t saved, and that is what is said', async () => {
+  const { shell, said } = await start(direct, { tailscale: { on: true, way: 'mac', spaces: {} } });
+  shell.registerSiteCopy({ host: () => undefined, page: () => ({ chromeId: 1, url: 'http://nas/', title: '' }), openTab: async () => assert.fail('no tab for it'), closeTab() {} });
+  shell.call('saveSite', { scope: 'page' });
+  await wait(5);
+  assert.match(said('flash')[0], /private network/);
 });
