@@ -13,6 +13,8 @@ import { searchEngine } from './lib/url';
 export interface AgentRun {
   /** The session was blocked meanwhile: nothing more is to be opened. */
   stopped(): boolean;
+  /** A tab it opens for a while: in the session's folder from the start, not among yours. */
+  opens(tabId: string, url: string): void;
   /** Writes a step of its own down. */
   note(step: Omit<AgentStep, 'at'>, opened?: boolean): void;
 }
@@ -21,8 +23,8 @@ export interface ResearchContext {
   engine(): SearchEngineId | undefined;
   service(): AgentSearch | undefined;
   /** Opens a tab in the background; undefined when it has none after all. */
-  open(url: string): Promise<{ tabId: string; chromeId: number } | undefined>;
-  /** Closes a tab without a trace in the archive. */
+  open(url: string, run: AgentRun): Promise<{ tabId: string; chromeId: number } | undefined>;
+  /** Closes a tab without a trace in the archive, unless the person has taken it up meanwhile. */
   close(tabId: string): void;
   evaluate(chromeId: number, expression: string): Promise<unknown>;
 }
@@ -56,7 +58,7 @@ export function researchTools(ctx: ResearchContext) {
   }
 
   /** Opens a tab before `until`; one that only comes later is closed again. */
-  const open = (url: string, until: number) => within(ctx.open(url), until, (tab) => tab && ctx.close(tab.tabId));
+  const open = (url: string, until: number, run: AgentRun) => within(ctx.open(url, run), until, (tab) => tab && ctx.close(tab.tabId));
 
   async function readPages({ urls, maxChars = 6000, timeoutMs = 90_000 }: { urls: string[]; maxChars?: number; timeoutMs?: number }, run: AgentRun): Promise<AgentResult> {
     const pages = webPages(urls);
@@ -73,7 +75,7 @@ export function researchTools(ctx: ResearchContext) {
       async (url) => {
         const no = closed.get(siteOf(url));
         if (no) return void missed.set(url, no);
-        const tab = await open(url, deadline).catch(() => undefined);
+        const tab = await open(url, deadline, run).catch(() => undefined);
         if (!tab) return void missed.set(url, 'it couldn’t be opened');
         let keep = false;
         try {
@@ -120,7 +122,7 @@ export function researchTools(ctx: ResearchContext) {
 
   async function askEngine(query: string, limit: number, deadline: number, run: AgentRun): Promise<SearchResult[]> {
     const engine = searchEngine(ctx.engine());
-    const tab = await open(engine.url.replace('%s', encodeURIComponent(query)), deadline);
+    const tab = await open(engine.url.replace('%s', encodeURIComponent(query)), deadline, run);
     if (!tab) throw new Error('its page couldn’t be opened');
     let keep = false;
     try {

@@ -386,16 +386,27 @@ export function registerNativeHost(ctx: NativeHostContext) {
     }
   }
 
+  /** The tabs being read, with when each was last gone to: at its opening, unless you went to it since. */
+  const untouched = new Map<string, number | undefined>();
+  /** Closes a tab that was read, unless you went to it or put it elsewhere than in Today: then it is yours to close. */
+  function closeRead(tabId: string) {
+    const since = untouched.get(tabId);
+    untouched.delete(tabId);
+    if (store.state.tabs[tabId]?.lastActive === since && store.locate(tabId)?.zone === 'today') ctx.tabs.close(tabId, false);
+  }
+
   const research = researchTools({
     engine: () => store.state.searchEngine,
     service: () => store.state.agent?.search,
-    open: async (url) => {
+    open: async (url, run) => {
       const tabId = ctx.tabs.open(url, true);
+      untouched.set(tabId, store.state.tabs[tabId]?.lastActive);
+      run.opens(tabId, url);
       const chromeId = await ctx.tabs.chromeTab(tabId);
-      if (chromeId === undefined) ctx.tabs.close(tabId, false);
+      if (chromeId === undefined) closeRead(tabId);
       return chromeId === undefined ? undefined : { tabId, chromeId };
     },
-    close: (tabId) => ctx.tabs.close(tabId, false),
+    close: closeRead,
     evaluate,
   });
 

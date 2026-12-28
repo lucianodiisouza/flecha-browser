@@ -125,7 +125,7 @@ const research = (more: object) => {
   });
   return { tools, open };
 };
-const run = { stopped: () => false, note: () => {} };
+const run = { stopped: () => false, note: () => {}, opens: () => {} };
 
 test('hanging pages neither hold a call up nor keep their tabs', async () => {
   const { tools, open } = research({});

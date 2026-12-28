@@ -9,7 +9,7 @@ import type { AgentPeer, AgentResult, AgentToolName } from '../shared/agentTools
 import type { AgentFolder, AgentSession, AgentSessionView, Space } from '../shared/types';
 import type { AgentRun } from './agentResearch';
 import { broadcast, handle } from './hub';
-import { addStep, agentFolders, dropSince, keptUrl, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';
+import { addStep, addTab, agentFolders, dropSince, keptUrl, meet, sessionPlace, sessionTitle, stepDetail, tooMany } from './lib/agentSessions';
 
 const INDEX_KEY = 'agentSessions';
 const BLOCKED_KEY = 'agentBlocked';
@@ -169,6 +169,11 @@ export function agentSessions(ctx: AgentSessionsContext) {
         const before = new Set(Object.keys(store.state.tabs));
         const result = await work({
           stopped: () => blocked.has(session.lock),
+          opens: (tabId, url) => {
+            addTab(session, { tabId, url: keptUrl(url), at: Date.now() }, true);
+            changed(session);
+            ctx.broadcastState();
+          },
           note: (step, own) => {
             addStep(session, { ...step, at: Date.now(), url: step.url && keptUrl(step.url), title: step.title?.slice(0, 150) }, own);
             changed(session);

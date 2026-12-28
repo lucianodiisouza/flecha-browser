@@ -154,10 +154,14 @@ export function addStep(session: AgentSession, step: AgentStep, opened = false) 
   session.last = step.at;
   session.steps.push(step);
   if (session.steps.length > MAX_STEPS) session.steps.splice(0, session.steps.length - MAX_STEPS);
-  if (!step.tabId) return;
-  const known = session.tabs.find((t) => t.id === step.tabId);
-  if (known) Object.assign(known, { url: step.url || known.url, title: step.title || known.title, at: step.at });
-  else session.tabs.push({ id: step.tabId, url: step.url ?? '', title: step.title ?? '', opened, at: step.at });
+  if (step.tabId) addTab(session, { ...step, tabId: step.tabId }, opened);
+}
+
+/** Adds a tab to those a session used, or what is new about it. */
+export function addTab(session: AgentSession, { tabId, url, title, at }: { tabId: string; url?: string; title?: string; at: number }, opened: boolean) {
+  const known = session.tabs.find((t) => t.id === tabId);
+  if (known) Object.assign(known, { url: url || known.url, title: title || known.title, at });
+  else session.tabs.push({ id: tabId, url: url ?? '', title: title ?? '', opened, at });
   if (session.tabs.length > MAX_TABS) session.tabs.splice(0, session.tabs.length - MAX_TABS);
 }
 
