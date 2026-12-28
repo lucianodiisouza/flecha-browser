@@ -4,7 +4,7 @@ import { build, context } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { featureEntries, copyFeatureStatic } from './build-features.mjs';
+import { featureEntries, wrappedEntries, copyFeatureStatic } from './build-features.mjs';
 import { buildAdblock } from './build-adblock.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -73,12 +73,13 @@ const options = {
   plugins: [{ name: 'static', setup: (b) => b.onEnd(copyStatic) }],
 };
 
+const wrapped = { ...options, entryPoints: wrappedEntries, format: 'iife', plugins: [] };
+
 await buildAdblock(out);
 
 if (process.argv.includes('--watch')) {
-  const ctx = await context(options);
-  await ctx.watch();
+  for (const each of [options, wrapped]) await (await context(each)).watch();
   console.log('shell: watching');
 } else {
-  await build(options);
+  await Promise.all([build(options), build(wrapped)]);
 }

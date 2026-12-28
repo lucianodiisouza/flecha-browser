@@ -1,4 +1,4 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, TidyUndo, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
@@ -459,6 +459,71 @@ export class Store {
         if (own && moved.includes(own)) view.activeTabs[from.id] = this.nextInToday(view, from, 0);
       }
     }
+    this.changed();
+    return true;
+  }
+
+  /**
+   * Tidy Tabs: each group of the Space's Today tabs becomes a pinned folder. Tabs that have left
+   * Today since are passed over, and a group with fewer than two left isn't made. Returns what
+   * `untidyToday` needs, or undefined when nothing changed.
+   */
+  tidyToday(spaceId: string, groups: Array<{ name: string; tabs: string[] }>): TidyUndo | undefined {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    if (!space) return undefined;
+    const undo: TidyUndo = { spaceId, today: [...space.today], folders: [], ...(space.pinnedCollapsed ? { pinnedCollapsed: true } : {}) };
+    for (const { name, tabs } of groups) {
+      const ids = space.today.filter((id) => tabs.includes(id));
+      if (ids.length < 2) continue;
+      const id = randomUUID();
+      space.pinned.push({ kind: 'folder', id, name: name.trim().slice(0, 80) || 'New Folder', open: true, children: ids.map((tabId) => ({ kind: 'tab', tabId })) });
+      space.today = space.today.filter((tabId) => !ids.includes(tabId));
+      for (const tabId of ids) this.state.tabs[tabId].homeUrl ??= this.state.tabs[tabId].url;
+      undo.folders.push(id);
+    }
+    if (!undo.folders.length) return undefined;
+    delete space.pinnedCollapsed;
+    this.changed();
+    return undo;
+  }
+
+  /** What's left of a `tidyToday`: its folders that are still there, and the tabs it put in them. */
+  private tidied({ spaceId, today, folders }: TidyUndo) {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    const made = space ? folders.flatMap((id) => findFolder(space.pinned, id) ?? []) : [];
+    const back = new Set(made.flatMap((folder) => pinnedTabIds(folder.children)).filter((id) => today.includes(id)));
+    return space && back.size ? { space, made, back } : undefined;
+  }
+
+  /** Whether `untidyToday` has something to put back. */
+  canUntidy(undo: TidyUndo): boolean {
+    return !!this.tidied(undo);
+  }
+
+  /**
+   * Undoes `tidyToday`: the tabs still in its folders go back to their places in Today. A folder
+   * that got other tabs since stays, with those. Returns whether anything went back.
+   */
+  untidyToday(undo: TidyUndo): boolean {
+    const left = this.tidied(undo);
+    if (!left) return false;
+    const { space, made, back } = left;
+    const { today, pinnedCollapsed } = undo;
+    for (const folder of made) {
+      for (const id of back) removePinned(folder.children, id);
+      const parent = findParentList(space.pinned, folder.id)!;
+      if (!folder.children.length) parent.splice(parent.indexOf(folder), 1);
+    }
+    today.forEach((id, i) => {
+      if (!back.has(id)) return;
+      delete this.state.tabs[id].homeUrl;
+      // Behind the tab that was before it, else ahead of the one that was after it.
+      const before = today.slice(0, i).findLast((other) => space.today.includes(other));
+      const after = today.slice(i + 1).find((other) => space.today.includes(other));
+      const at = before ? space.today.indexOf(before) + 1 : after ? space.today.indexOf(after) : space.today.length;
+      space.today.splice(at, 0, id);
+    });
+    if (pinnedCollapsed) space.pinnedCollapsed = true;
     this.changed();
     return true;
   }

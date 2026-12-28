@@ -156,6 +156,7 @@ const pageCommands: Record<string, () => unknown> = {
   find: () => windowId.then((id) => chrome.flechaPrivate.showFindBar(id)),
   devTools: onPage((id) => chrome.flechaPrivate.openDevTools(id, { toggle: true })),
   muteTab: onPage((id) => chrome.tabs.update(id, { muted: !tab?.mutedInfo?.muted })),
+  summarizePage: onPage((id) => !isBlank(tab?.pendingUrl || tab?.url) && cmd('openAi')('summarize', id)),
   copyMarkdown: () => {
     const url = tab?.url;
     if (!url || isBlank(url)) return;
