@@ -23,6 +23,7 @@ import {
   type Shown,
   type Word,
 } from '../../shared/subtitles.ts';
+import { readUpTo } from '../lib/readUpTo.ts';
 import { Resampler, mono, to16Bit } from '../lib/resample.ts';
 
 /** Words of a third of a second each, from `at`. */
@@ -215,6 +216,16 @@ test('the models offered are pinned to a version and a checksum', () => {
 });
 
 // ---- sound -------------------------------------------------------------------------------
+
+test('a file is read whole, and one that never ends isn’t read for ever', async () => {
+  const body = (parts: number) => new Response(new Uint8Array(parts * 10).fill(7)).body!;
+  assert.deepEqual(await readUpTo(body(3), 30), new Uint8Array(30).fill(7));
+  assert.equal(await readUpTo(body(3), 29), undefined);
+  let sent = 0;
+  const endless = new ReadableStream<Uint8Array>({ pull: (to) => (sent++, to.enqueue(new Uint8Array(10))) });
+  assert.equal(await readUpTo(endless, 100), undefined);
+  assert.ok(sent < 20);
+});
 
 const tone = (hz: number, rate: number, seconds: number) => Float32Array.from({ length: Math.round(rate * seconds) }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
 const level = (s: Float32Array) => Math.sqrt(s.reduce((sum, x) => sum + x * x, 0) / s.length);

@@ -415,7 +415,10 @@ export type SubtitlesAsk =
   | { op: 'download'; model: string }
   | { op: 'cancelDownload' };
 
-export type SubtitlesProblem = 'no-engine' | 'no-model' | 'engine' | 'unreadable' | 'no-sound' | 'no-room' | 'download' | 'checksum';
+/** The most of a recording that is put on the disk for FFmpeg, in bytes: hours of video, but not a server that never stops sending. */
+export const MOST_RECORDED = 4 * 1024 ** 3;
+
+export type SubtitlesProblem = 'no-engine' | 'no-model' | 'engine' | 'unreadable' | 'no-sound' | 'no-room' | 'too-big' | 'download' | 'checksum';
 
 export type SubtitlesSay =
   /** The engine is up, and listening. */

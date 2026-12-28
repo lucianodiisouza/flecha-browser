@@ -3,7 +3,8 @@
  * (subtitlesPage.ts), and the offscreen page (subtitlesOffscreen.ts) for a player that gives its sound
  * to nobody.
  */
-import { encodeBytes, encodeSamples } from '../../shared/subtitles';
+import { MOST_RECORDED, encodeBytes, encodeSamples } from '../../shared/subtitles';
+import { readUpTo } from '../lib/readUpTo';
 import { Resampler, mono, to16Bit } from '../lib/resample';
 
 /** Chromium has it in pages; TypeScript's types don't have it at all. */
@@ -74,8 +75,8 @@ export class Unread extends Error {
 /**
  * Reads what a player plays, through the browser: with its cookies, its proxy and its cache. Only in
  * the page's content script, which may read what the page itself may and no more, wherever the
- * address redirects to. With FFmpeg on the computer the file goes there as it is (`bytes`); else the
- * browser decodes it (`pcm`).
+ * address redirects to. The browser decodes it, in its sandbox (`pcm`), or the file goes to FFmpeg as
+ * it is (`bytes`).
  */
 export async function readRecording(url: string, as: 'bytes' | 'pcm', send: (data: string, last: boolean) => Promise<void>, signal: AbortSignal) {
   let answer: Response;
@@ -91,9 +92,9 @@ export async function readRecording(url: string, as: 'bytes' | 'pcm', send: (dat
   if (/mpegurl|dash\+xml/i.test(answer.headers.get('content-type') ?? '')) throw new Unread('streamed');
   if (as === 'pcm') {
     if (Number(answer.headers.get('content-length')) > MOST_DECODED) throw new Unread('too-big');
-    const file = await answer.arrayBuffer();
-    if (file.byteLength > MOST_DECODED) throw new Unread('too-big');
-    const sound = await new OfflineAudioContext(1, 1, 16_000).decodeAudioData(file).catch(() => {
+    const file = await readUpTo(answer.body, MOST_DECODED);
+    if (!file) throw new Unread('too-big');
+    const sound = await new OfflineAudioContext(1, 1, 16_000).decodeAudioData(file.buffer).catch(() => {
       throw new Unread('no-sound');
     });
     const samples = to16Bit(mono(Array.from({ length: sound.numberOfChannels }, (_, i) => sound.getChannelData(i))));
@@ -104,13 +105,20 @@ export async function readRecording(url: string, as: 'bytes' | 'pcm', send: (dat
     }
     return;
   }
+  if (Number(answer.headers.get('content-length')) > MOST_RECORDED) throw new Unread('too-big');
   const reader = answer.body.getReader();
   let part = new Uint8Array(PART);
   let filled = 0;
+  let size = 0;
   for (;;) {
     const { value, done } = await reader.read();
     signal.throwIfAborted();
     if (done) break;
+    size += value.length;
+    if (size > MOST_RECORDED) {
+      void reader.cancel().catch(() => undefined);
+      throw new Unread('too-big');
+    }
     for (let i = 0; i < value.length; ) {
       const take = Math.min(PART - filled, value.length - i);
       part.set(value.subarray(i, i + take), filled);

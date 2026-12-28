@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { MODELS_URL, OFFERED_MODELS, pickModel, surestLanguage, wordsOf, type Heard, type SubtitleOptions, type SubtitlePrefs, type SubtitlesAsk, type SubtitlesSay, type SubtitlesStatus } from '../shared/subtitles';
+import { MODELS_URL, MOST_RECORDED, OFFERED_MODELS, pickModel, surestLanguage, wordsOf, type Heard, type SubtitleOptions, type SubtitlePrefs, type SubtitlesAsk, type SubtitlesSay, type SubtitlesStatus } from '../shared/subtitles';
 import { Cutter, LIVE, RATE, RECORDING, lengthOf, type Piece, type VoiceDetector } from './speech';
 import { Problem, WhisperServer, downloadModel, findModels, findProgram, modelAt, removeModel, soundOf, type ModelFolder } from './whisper';
 
@@ -32,10 +32,12 @@ export class Subtitles {
   private live: Live | undefined;
   private recording: Recording | undefined;
   private download: AbortController | undefined;
+  private mostRecorded: number;
 
-  constructor(env: SubtitlesEnvironment, server = new WhisperServer()) {
+  constructor(env: SubtitlesEnvironment, server = new WhisperServer(), mostRecorded = MOST_RECORDED) {
     this.env = env;
     this.server = server;
+    this.mostRecorded = mostRecorded;
   }
 
   status(prefs: SubtitlePrefs): SubtitlesStatus {
@@ -68,7 +70,7 @@ export class Subtitles {
       if (this.live?.id === ask.id) this.live.jump(ask.epoch);
     } else if (ask.op === 'file') {
       this.recording?.stop();
-      const recording = new Recording(ask, this.server, this.env);
+      const recording = new Recording(ask, this.server, this.env, this.mostRecorded);
       this.recording = recording;
       await this.guard(ask.id, () => recording.run());
       if (this.recording === recording) this.recording = undefined;
@@ -288,8 +290,10 @@ class Recording {
   /** Parts that came and weren't used yet; `undefined` at the end. */
   private parts: Array<Buffer | undefined> = [];
   private wake: (() => void) | undefined;
+  private most: number;
 
-  constructor(ask: Extract<SubtitlesAsk, { op: 'file' }>, server: WhisperServer, env: SubtitlesEnvironment) {
+  constructor(ask: Extract<SubtitlesAsk, { op: 'file' }>, server: WhisperServer, env: SubtitlesEnvironment, most: number) {
+    this.most = most;
     this.id = ask.id;
     this.ask = ask;
     this.server = server;
@@ -347,8 +351,13 @@ class Recording {
       this.folder = fs.mkdtempSync(path.join(os.tmpdir(), `${TEMP}${process.pid}-`));
       file = path.join(this.folder, 'recording');
       const out = await fs.promises.open(file, 'w', 0o600);
+      let size = 0;
       try {
-        for await (const part of this.incoming()) await out.appendFile(part);
+        for await (const part of this.incoming()) {
+          size += part.length;
+          if (size > this.most) throw new Problem('too-big');
+          await out.appendFile(part);
+        }
       } catch (err) {
         throw (err as NodeJS.ErrnoException).code === 'ENOSPC' ? new Problem('no-room') : err;
       } finally {

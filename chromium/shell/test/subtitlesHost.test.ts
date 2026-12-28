@@ -247,9 +247,9 @@ fs.writeFileSync(bigModel, 'lmgg');
 fs.truncateSync(bigModel, 21_000_000);
 
 type Say = { op: string; piece?: number; final?: boolean; at?: number; epoch?: number; language?: string; problem?: string; words?: Array<{ text: string; from: number }> };
-function subtitles(program: string | undefined = fake) {
+function subtitles(program: string | undefined = fake, mostRecorded?: number) {
   const said: Say[] = [];
-  const all = new host.Subtitles({ say: (m: Say) => said.push(m), detector: async () => anySound, folders: [{ path: dir }] }, new host.WhisperServer(() => program));
+  const all = new host.Subtitles({ say: (m: Say) => said.push(m), detector: async () => anySound, folders: [{ path: dir }] }, new host.WhisperServer(() => program), mostRecorded);
   const until = async (test: (m: Say) => boolean) => {
     for (let i = 0; i < 400; i++) {
       const found = said.find(test);
@@ -339,6 +339,23 @@ test('a recording is off the disk the moment the host stops', { skip: process.pl
     // Nothing awaited in between: the host exits right after.
     assert.deepEqual(recordings(), []);
     await run;
+  }));
+
+test('a recording that doesn’t end is given up, and deleted', { skip: process.platform === 'win32' }, () =>
+  withTemp(async (recordings) => {
+    const { all, said, until } = subtitles(fake, 40_000);
+    try {
+      const run = all.take({ op: 'file', id: 4, options: { model: bigModel }, from: 'bytes' });
+      const part = { op: 'part', id: 4, data: base64(buzz(1)), last: false };
+      await all.take(part);
+      await until((m) => m.op === 'next');
+      await all.take(part);
+      await run;
+      assert.equal(said.at(-1)!.problem, 'too-big');
+      assert.deepEqual(recordings(), []);
+    } finally {
+      all.stop();
+    }
   }));
 
 test('only recordings of hosts that are gone are swept', { skip: process.platform === 'win32' }, () =>

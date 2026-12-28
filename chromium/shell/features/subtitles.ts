@@ -43,6 +43,7 @@ interface Run {
   silent?: number;
   /** Hands a whole video to FFmpeg, if it is installed and wasn't tried yet. */
   useFfmpeg?: () => void;
+  withFfmpeg?: boolean;
   /** For a file on the disk, which has no page Flecha may write in: kept here instead. */
   words: Word[];
 }
@@ -60,6 +61,7 @@ const NOTES = {
   captions: { title: 'This video has subtitles already', text: 'You can turn them on in its player. Make new ones anyway?', action: 'anyway' },
   streamed: { title: 'This video comes in pieces', text: 'Its player streams it, so subtitles can only be made while it plays. They can be saved at the end.', action: 'live' },
   tooBig: { title: 'This video is too big', text: 'Without FFmpeg, Flecha holds all of it in memory. Install FFmpeg, or use Live Subtitles.', action: 'settings' },
+  tooBigAtAll: { title: 'This video is too big', text: 'Flecha reads videos of up to 4 GB. Live Subtitles work while it plays.', action: 'live' },
   blocked: { title: 'This video can’t be read', text: 'Its file is on another site, which doesn’t let this page read it. Live Subtitles work while it plays.', action: 'live' },
   noSound: { title: 'This video has no sound', text: 'There is nothing to write down.' },
   tab: { title: 'Go to the tab first', text: 'This player’s sound can only be had while its tab is on screen.' },
@@ -76,6 +78,7 @@ const PROBLEMS: Record<SubtitlesProblem, SubtitlesNote> = {
   unreadable: { title: 'This video can’t be read', text: 'FFmpeg found no sound it knows in it. Live Subtitles work while it plays.', action: 'live' },
   'no-sound': NOTES.noSound,
   'no-room': { title: 'The disk is full', text: 'There is no room to put the video while it is read.' },
+  'too-big': NOTES.tooBigAtAll,
   download: { title: 'The download failed', text: 'Try again in Settings.', action: 'settings' },
   checksum: { title: 'The download is damaged', text: 'Try again in Settings.', action: 'settings' },
 };
@@ -309,8 +312,10 @@ export function registerSubtitles(ctx: SubtitlesContext) {
     else if (message.op === 'unread') {
       const { useFfmpeg } = of;
       of.useFfmpeg = undefined;
-      if (useFfmpeg && (message.why === 'too-big' || message.why === 'no-sound')) useFfmpeg();
-      else fail(of, UNREAD[message.why]);
+      if (useFfmpeg && (message.why === 'too-big' || message.why === 'no-sound')) {
+        of.withFfmpeg = true;
+        useFfmpeg();
+      } else fail(of, of.withFfmpeg && message.why === 'too-big' ? NOTES.tooBigAtAll : UNREAD[message.why]);
     } else if (message.op === 'kept') {
       // Not at every word: each state goes to every page.
       if (!!of.view.words !== !!message.words) show(of, { words: message.words });
