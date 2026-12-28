@@ -7,8 +7,21 @@ import { AI_TASKS, type AiTask } from '../lib/localAi';
 
 export const AI_PAGE = 'ai.html';
 
-export async function openAi(task: AiTask, chromeTabId: number | undefined) {
-  await openWindow({ do: AI_TASKS.includes(task) ? task : 'summarize', tab: String(chromeTabId ?? '') }, 440);
+/** What the AI window reads. */
+export interface AiTarget {
+  /** A Chromium tab… */
+  tab?: number;
+  /** …or the Peek of this window: a page that isn't a tab. */
+  peek?: number;
+  /** The frame of the text picked in the right-click menu (aiMenu.ts), which is then what's read, however short. */
+  frame?: number;
+  /** All of the page, whatever is selected on it. */
+  whole?: boolean;
+}
+
+export async function openAi(task: AiTask, target: AiTarget) {
+  const read = Object.entries(target).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]]));
+  await openWindow({ do: AI_TASKS.includes(task) ? task : 'summarize', ...Object.fromEntries(read) }, 440);
 }
 
 /** The same window on several tabs, which it compares: wider, for a column each. */

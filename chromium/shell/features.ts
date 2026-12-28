@@ -17,6 +17,9 @@ import { displayKeys } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run, windowOf } from './hub';
 import { MAX_PAGES, MIN_PAGES } from './lib/aiCompare';
 import { compareTabs, openAi } from './features/localAi';
+import { peekIn } from './native';
+import './features/aiMenu';
+import { registerTidyTabs } from './features/tidyTabs';
 import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
@@ -44,6 +47,8 @@ export interface Features {
   localServers(): LocalServer[];
   consoleErrors(): Record<string, number>;
   boostedHosts(): string[];
+  /** Whether Tidy Tabs can be undone in a Space. */
+  canUndoTidy(spaceId: string): boolean;
 }
 
 export function registerFeatures(ctx: FeaturesContext): Features {
@@ -66,6 +71,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   // ---- responsive view ----
   const phone = responsive(ctx);
 
+  // ---- Tidy Tabs ----
+  const tidy = registerTidyTabs(ctx);
+
   // ---- ad blocker: follows state.adBlock, whoever changes it (Settings, the tour) ----
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
@@ -86,7 +94,13 @@ export function registerFeatures(ctx: FeaturesContext): Features {
       // No site (a blank tab): the list, as Electron opened the folder.
       await boosts.openPage(name);
     },
-    openAi: (task: AiTask) => openAi(task, ctx.activeChromeTabId()),
+    // `flechinhaTab`: the page of the Flechinha that asks, which no main window has.
+    openAi: async (task: AiTask, flechinhaTab?: number) => {
+      const windowId = windowOf(caller());
+      const tab = flechinhaTab ?? ctx.activeChromeTabId();
+      // A Peek is in front of the active tab.
+      await openAi(task, (await peekIn(windowId)) ? { peek: windowId } : { tab });
+    },
     compareTabs: async (ids?: string[]) => {
       const from = caller();
       const space = store.activeSpaceOf(ctx.view());
@@ -148,5 +162,6 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     localServers: () => servers.servers(),
     consoleErrors: () => consoleErrors(flechaIdFor),
     boostedHosts: () => boosts.boostedHosts(),
+    canUndoTidy: tidy.canUndo,
   };
 }

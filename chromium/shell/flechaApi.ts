@@ -192,6 +192,8 @@ const api: FlechaApi = {
   editBoost: cmd('editBoost'),
   openAi: cmd('openAi'),
   compareTabs: cmd('compareTabs'),
+  tidyTabs: cmd('tidyTabs'),
+  undoTidyTabs: cmd('undoTidyTabs'),
   openBoostsFolder: cmd('openBoostsFolder'),
   splitWith: cmd('splitWith'),
   swapSplit: cmd('swapSplit'),
