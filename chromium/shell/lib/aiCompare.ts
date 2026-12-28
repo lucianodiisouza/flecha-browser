@@ -235,8 +235,12 @@ const pageSystem = (l: string): AiMessage => ({
     `"The Alpina plan costs 49.90 francs a month" gives "49.90 CHF/month". Figures stay as they are, with what limits them: from, up to, before tax, for 12 months and then.`,
 });
 
-/** An inch mark (7") would end the quote it's copied in, as the answer is JSON. */
-const pageTag = (page: ComparedPage) => `<page>\nTitle: ${page.title}\n\n${page.text.replace(/<\/?page>/gi, '').replace(/(\d)"/g, '$1″')}\n</page>`;
+/**
+ * The same tags inside leave a space, as in localAi.ts (tagged), or two halves could make a new one.
+ * An inch mark (7") would end the quote it's copied in, as the answer is JSON.
+ */
+const pageTag = (page: ComparedPage) =>
+  `<page>\n${`Title: ${shorten(oneLine(page.title), 300)}\n\n${page.text}`.replace(/<\s*\/?\s*page\b[^<>]*>/gi, ' ').replace(/(\d)"/g, '$1″')}\n</page>`;
 
 export const FACTS_FORMAT = object({ kind: string, facts: { type: 'array', maxItems: 12, items: object({ label: string, quote: string }) } });
 

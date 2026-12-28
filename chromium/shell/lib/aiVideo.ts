@@ -165,7 +165,9 @@ const TASKS: Record<Exclude<AiTask, 'ask' | 'translate'>, (l: string) => string>
   todos: (l) => `List in ${l} what the video tells the viewer to do, in order, one per line as "- [time] what to do", with quantities, dates and amounts. If it asks nothing of the viewer, say so in one sentence.`,
 };
 
-const tagged = (tag: string, title: string, text: string) => `<${tag}>\nTitle: ${title}\n\n${text.replace(/<\/?(captions|notes)>/gi, '')}\n</${tag}>`;
+/** The same tags inside leave a space, as in localAi.ts (tagged), or two halves could make a new one. */
+const tagged = (tag: string, title: string, text: string) =>
+  `<${tag}>\n${`Title: ${title.replace(/\s+/g, ' ').trim().slice(0, 300)}\n\n${text}`.replace(/<\s*\/?\s*(?:captions|notes)\b[^<>]*>/gi, ' ')}\n</${tag}>`;
 
 const wants = (task: AiTask, l: string, question: string) => (task === 'ask' || task === 'translate' ? question.trim() : TASKS[task](l));
 
