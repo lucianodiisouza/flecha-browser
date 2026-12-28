@@ -3,6 +3,7 @@ import { findFolder, hasNote, pinnedTabIds, type Store } from '../../shared/stor
 import { webAddress } from './url';
 import { cut } from '../../shared/unicode.ts';
 import { spaceMenuLabel } from '../ui/spaceIcons';
+import { t, tn } from '../../shared/i18n';
 
 /** A question with buttons; resolves with the index of the button chosen. */
 export interface AskOptions {
@@ -125,7 +126,7 @@ export class TabManager {
         const id = this.tabId(e.tabId);
         if (!id) return {};
         const url = address(e.url);
-        if (!url) return { error: 'Enter a web address, like example.com.' };
+        if (!url) return { error: t('Enter a web address, like example.com.') };
         // Pinned tabs and favorites start over from the new address.
         const pinned = this.store.locate(id)?.zone !== 'today';
         this.store.updateTab(id, { url, ...(pinned ? { homeUrl: url } : {}), history: undefined });
@@ -149,12 +150,12 @@ export class TabManager {
       case 'add': {
         const to = tabPlacement(e.to);
         const url = address(e.url);
-        if (!url) return { error: 'Enter a web address, like example.com.' };
+        if (!url) return { error: t('Enter a web address, like example.com.') };
         if (!to) return {};
         return { created: this.store.createTab(url, cut(String(e.title ?? '').trim(), 200), to)?.id };
       }
       case 'newFolder':
-        return { created: this.store.newFolder('New Folder', { spaceId: String(e.spaceId), parentId: optionalId(e.parentId) }) };
+        return { created: this.store.newFolder(undefined, { spaceId: String(e.spaceId), parentId: optionalId(e.parentId) }) };
       case 'renameFolder':
         this.store.renameFolder(String(e.folderId), cut(String(e.name ?? ''), 80));
         return {};
@@ -212,7 +213,7 @@ export class TabManager {
       const response = await this.host.ask({
         message: `Delete “${folder.name}”?`,
         detail: count
-          ? `It holds ${count === 1 ? 'one tab' : `${count} tabs`}. Keep them in its place, or delete them with the folder.`
+          ? tn('It holds one tab. Keep it in its place, or delete it with the folder.', 'It holds {n} tabs. Keep them in its place, or delete them with the folder.', count)
           : 'It holds only empty folders.',
         buttons: [count ? 'Delete Tabs Too' : 'Delete', 'Keep Tabs', 'Cancel'],
         defaultId: 1,
@@ -247,14 +248,14 @@ export class TabManager {
       return [
         ...(context
           ? [
-              { label: 'Rename', run: { answer: 'rename' as const } },
-              { label: 'New Folder Inside', run: { edit: { op: 'newFolder' as const, spaceId: this.spaceOfFolder(folder.id)!, parentId: folder.id } } },
+              { label: t('Rename'), run: { answer: 'rename' as const } },
+              { label: t('New Folder Inside'), run: { edit: { op: 'newFolder' as const, spaceId: this.spaceOfFolder(folder.id)!, parentId: folder.id } } },
               SEPARATOR,
-              { label: 'Move to', submenu: moveTo },
+              { label: t('Move to'), submenu: moveTo },
             ]
           : moveTo),
         SEPARATOR,
-        { label: 'Delete Folder…', run: { edit: { op: 'deleteFolder', folderId: folder.id } } },
+        { label: t('Delete Folder…'), run: { edit: { op: 'deleteFolder', folderId: folder.id } } },
       ];
     }
     const tabIds = this.tabIds(request.tabIds);
@@ -264,16 +265,16 @@ export class TabManager {
     return [
       ...(context && single
         ? [
-            { label: 'Open in Flecha', run: { show: tabIds[0] } },
+            { label: t('Open in Flecha'), run: { show: tabIds[0] } },
             SEPARATOR,
-            { label: 'Rename', run: { answer: 'rename' as const } },
-            { label: 'Edit Address…', run: { answer: 'edit' as const } },
+            { label: t('Rename'), run: { answer: 'rename' as const } },
+            { label: t('Edit Address…'), run: { answer: 'edit' as const } },
             SEPARATOR,
           ]
         : []),
-      ...(context ? [{ label: 'Move to', submenu: moveTo }] : moveTo),
+      ...(context ? [{ label: t('Move to'), submenu: moveTo }] : moveTo),
       SEPARATOR,
-      { label: single ? 'Delete Tab' : `Delete ${tabIds.length} Tabs`, run: { edit: { op: 'delete', tabIds } } },
+      { label: tn('Delete Tab', 'Delete {n} Tabs', tabIds.length), run: { edit: { op: 'delete', tabIds } } },
     ];
   }
 
@@ -282,15 +283,15 @@ export class TabManager {
     const move = (to: TabPlacement): TabsMenuRun => ({ edit: { op: 'move', tabIds, to } });
     const perSpace = !!this.store.state.favoritesPerSpace;
     return [
-      ...(perSpace ? [] : [{ label: 'Favorites', run: move({ zone: 'favorites' }) }, SEPARATOR]),
+      ...(perSpace ? [] : [{ label: t('Favorites'), run: move({ zone: 'favorites' }) }, SEPARATOR]),
       ...this.store.state.spaces.map((space) => ({
         ...spaceMenuLabel(space, this.store.state.monochromeIcons),
         submenu: [
-          ...(perSpace ? [{ label: 'Favorites', run: move({ zone: 'favorites', spaceId: space.id }) }] : []),
-          { label: 'Pinned', run: move({ zone: 'pinned', spaceId: space.id }) },
+          ...(perSpace ? [{ label: t('Favorites'), run: move({ zone: 'favorites', spaceId: space.id }) }] : []),
+          { label: t('Pinned'), run: move({ zone: 'pinned', spaceId: space.id }) },
           ...folderItems(space.pinned, 1, (f) => move({ zone: 'pinned', spaceId: space.id, folderId: f.id })),
           SEPARATOR,
-          { label: 'Today', run: move({ zone: 'today', spaceId: space.id }) },
+          { label: t('Today'), run: move({ zone: 'today', spaceId: space.id }) },
         ],
       })),
     ];
@@ -302,7 +303,7 @@ export class TabManager {
     return this.store.state.spaces.map((space) => ({
       ...spaceMenuLabel(space, this.store.state.monochromeIcons),
       submenu: [
-        { label: 'Pinned', run: move({ spaceId: space.id }) },
+        { label: t('Pinned'), run: move({ spaceId: space.id }) },
         ...folderItems(space.pinned, 1, (f) => move({ spaceId: space.id, folderId: f.id }), folder.id),
       ],
     }));

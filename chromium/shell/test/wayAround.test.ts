@@ -37,6 +37,7 @@ async function start(connection: object, { before, incognito, tailscale }: { bef
   const posted: any[] = [];
   const heard: any[] = [];
   chrome.downloads = { search: async () => [] };
+  chrome.i18n = { getUILanguage: () => 'en-US' };
   chrome.runtime.connectNative = () => ({ postMessage: (message: any) => void posted.push(message), disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener() {} } });
   const shell = new Function('chrome', 'fetch', 'navigator', 'setTimeout', 'setInterval', `${outputFiles[0].text}; return shell;`)(lenient(chrome), fetch, navigator, patient(setTimeout), patient(setInterval));
   await shell.begun;

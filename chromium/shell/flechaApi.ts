@@ -14,6 +14,7 @@ import { navigateTab } from './lib/navigate';
 import { pasteCode } from './pasteCode';
 import { isShared, ownDownloads } from './lib/ownDownloads';
 import { resolveInput } from './lib/url';
+import { t } from '../shared/i18n';
 
 const surface = document.documentElement.dataset.surface;
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -176,7 +177,7 @@ const api: FlechaApi = {
     // Flecha's native host reads it straight from disk; the file picker is for when it isn't installed.
     const json = await invoke<string | undefined>('nativeHost:flechaState').catch(() => undefined);
     if (json) {
-      if (confirm('Replace your Spaces and tabs with those of Flecha (Electron)?')) cmd('importFlechaState')(json);
+      if (confirm(t('Replace your Spaces and tabs with those of Flecha (Electron)?'))) cmd('importFlechaState')(json);
       return;
     }
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
@@ -243,7 +244,7 @@ const api: FlechaApi = {
   onExtensions: (cb) => on('extensions', cb),
   openExtension: async (id, name, anchor) => {
     if (!windowId) return;
-    await chrome.flechaPrivate.openExtensionAction(id, anchor, await windowId).catch(() => cmd('flash')(`${name} isn’t available on this page`));
+    await chrome.flechaPrivate.openExtensionAction(id, anchor, await windowId).catch(() => cmd('flash')(t('{name} isn’t available on this page', { name })));
   },
   extensionMenu: (id) => void showMenu('extensionMenu', id),
   moveExtension: cmd('moveExtension'),

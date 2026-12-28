@@ -42,6 +42,7 @@ There is one patch set for every platform. Put platform code behind `BUILDFLAG(I
 
 - Match the code around you: naming, structure, formatting. TypeScript is strict; `npm run typecheck` must pass.
 - Comments explain why, not what. A short doc comment on each module and on anything whose reason isn't obvious; none on the obvious.
+- Text the user reads is written in English in the code or the HTML, in code as `t('Copy Link')` (`chromium/shared/i18n.ts`; `tn()` for counts; the pages' HTML, menus, questions with buttons and `flash()` messages need no call), and its French goes in `chromium/shared/fr.ts` under that same English text; without one it shows in English, and `npm test` lists what is missing. For another language, copy `fr.ts`, add it to `TRANSLATIONS` in `i18n.ts` and to the Language menu in `settings.html`.
 - No new dependencies without a reason. The shell is bundled by esbuild into an MV3 extension and should stay small.
 - Don't copy Arc code, assets or text. Interface ideas are fair game; implementations are our own.
 

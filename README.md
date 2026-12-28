@@ -117,6 +117,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Light, dark or system theme; Flecha's shortcuts can be re-recorded in Settings (except a few Chromium keeps, like ⌘T and ⌘W) (⌘/ lists them)
 - When Chromium turns graphics acceleration off (its graphics process hung or crashed three times in a few minutes), the sidebar says so once, with a button that restarts Flecha (on macOS), since until then 3D and maps are missing on every site; after the restart it says whether they are back
 - Settings (⌘,): importing from other browsers, search engine (Google, DuckDuckGo, Bing, Brave, Kagi, Ecosia), ad blocking, default browser, Peek behaviour, shortcuts, environments
+- English or French interface (Settings › General): the system's language by default, changed at once without a restart
 
 Not there yet in the Chromium build: choosing the downloads folder from Settings.
 

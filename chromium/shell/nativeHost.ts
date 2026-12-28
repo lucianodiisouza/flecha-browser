@@ -26,6 +26,7 @@ import { agentSessions } from './agentSessions';
 import type { ConnectionPlan, ConnectionStatus } from '../shared/connection';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
+import { nameImport } from './lib/hostNames';
 import { agentKey } from './lib/agentKeys';
 import { NO_PEER } from './lib/agentSessions';
 import type { BackupHost } from './lib/spacesBackup';
@@ -290,7 +291,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     importBrowser: async (id: string): Promise<ImportResult> => {
       try {
-        return await applyBrowserImport(await call('readBrowser', String(id)), store, history, cookies);
+        return await applyBrowserImport(nameImport(await call('readBrowser', String(id))), store, history, cookies);
       } catch (err) {
         const message = String(err instanceof Error ? err.message : err);
         const missing = isMissing(message);
@@ -309,7 +310,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     /** A bookmarks file exported from any browser as HTML, by its text, into a Space of its own. */
     importBookmarksFile: async (html: string, fileName?: string): Promise<ImportResult> => {
       try {
-        return await applyBrowserImport(await call('readBookmarksHtml', String(html), fileName), store, history, cookies);
+        return await applyBrowserImport(nameImport(await call('readBookmarksHtml', String(html), fileName)), store, history, cookies);
       } catch (err) {
         const message = String(err instanceof Error ? err.message : err);
         return { spaces: 0, bookmarks: 0, history: 0, cookies: 0, warnings: [isMissing(message) ? NOT_INSTALLED : message] };

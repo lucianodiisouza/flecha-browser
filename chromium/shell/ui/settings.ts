@@ -3,6 +3,7 @@ import { browserDetail, importSummary, needsFullDiskAccess } from './browserImpo
 import { ICONS, type IconName } from './icons.js';
 import { setupSubtitlesPane } from './subtitlesPane.js';
 import { setupAgentsPane } from './agentsPane.js';
+import { locale, t, tMessage, tn } from '../../shared/i18n';
 import { setupTabsPane } from './tabsPane.js';
 import { setupTorrentSettings } from './torrentSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
@@ -116,7 +117,7 @@ function runSearch() {
     item.classList.remove('selected');
   }
   for (const pane of document.querySelectorAll<HTMLElement>('.pane')) pane.hidden = pane !== results;
-  document.getElementById('pane-title')!.textContent = 'Search';
+  document.getElementById('pane-title')!.textContent = t('Search');
   results.replaceChildren(
     ...(matches.length
       ? matches.slice(0, 40).map((hit, i) => {
@@ -127,14 +128,14 @@ function runSearch() {
           text.className = 'result-text';
           const title = Object.assign(document.createElement('strong'), { textContent: hit.title });
           const where = Object.assign(document.createElement('small'), {
-            textContent: hit.target ? `${hit.pane.textContent!.trim()}${hit.detail ? ` · ${hit.detail}` : ''}` : `${hit.title} pane${hit.detail ? ` · ${hit.detail}` : ''}`,
+            textContent: hit.target ? `${hit.pane.textContent!.trim()}${hit.detail ? ` · ${hit.detail}` : ''}` : `${t('{name} pane', { name: hit.title })}${hit.detail ? ` · ${hit.detail}` : ''}`,
           });
           text.append(title, where);
           row.append(icon, text);
           row.addEventListener('click', () => reveal(hit));
           return row;
         })
-      : [Object.assign(document.createElement('p'), { className: 'no-results', textContent: `No settings match “${search.value.trim()}”.` })]),
+      : [Object.assign(document.createElement('p'), { className: 'no-results', textContent: t('No settings match “{query}”.', { query: search.value.trim() }) })]),
   );
   results.hidden = false;
 }
@@ -190,7 +191,7 @@ function renderEnvironments() {
     ...environments.map((env, i) => {
       const card = document.createElement('div');
       card.className = 'card env-card';
-      const name = Object.assign(document.createElement('input'), { value: env.name, placeholder: 'Project name', className: 'env-name' });
+      const name = Object.assign(document.createElement('input'), { value: env.name, placeholder: t('Project name'), className: 'env-name' });
       const targets = Object.assign(document.createElement('textarea'), {
         value: env.targetsText,
         placeholder: 'local http://localhost:3000\nstaging https://staging.example.com\nprod https://example.com',
@@ -198,7 +199,7 @@ function renderEnvironments() {
         spellcheck: false,
         className: 'env-targets',
       });
-      const remove = Object.assign(document.createElement('button'), { className: 'icon-button', title: 'Remove project' });
+      const remove = Object.assign(document.createElement('button'), { className: 'icon-button', title: t('Remove project') });
       remove.append(icon('close'));
       name.addEventListener('change', () => saveEnvironments({ ...env, name: name.value }, i));
       targets.addEventListener('change', () => saveEnvironments({ ...env, targetsText: targets.value }, i));
@@ -279,9 +280,9 @@ function textRow(text: string, error = false) {
 }
 
 function renderBrowsers() {
-  if (!browsers) return browserList.replaceChildren(textRow('Looking for your browsers…'));
-  if (!browsers.length && hostError) return browserList.replaceChildren(textRow(hostError, true));
-  if (!browsers.length) return browserList.replaceChildren(textRow('No other browsers with bookmarks or history were found on this computer.'));
+  if (!browsers) return browserList.replaceChildren(textRow(t('Looking for your browsers…')));
+  if (!browsers.length && hostError) return browserList.replaceChildren(textRow(tMessage(hostError), true));
+  if (!browsers.length) return browserList.replaceChildren(textRow(t('No other browsers with bookmarks or history were found on this computer.')));
   browserList.replaceChildren(
     ...browsers.map((b) => {
       const done = imported.get(b.id);
@@ -299,11 +300,11 @@ function renderBrowsers() {
       info.className = 'browser-info';
       info.append(Object.assign(document.createElement('span'), { className: 'browser-badge', textContent: b.name[0] }), text);
       if (done && !refused.has(b.id)) {
-        const mark = Object.assign(document.createElement('span'), { className: 'browser-done', textContent: 'Imported' });
+        const mark = Object.assign(document.createElement('span'), { className: 'browser-done', textContent: t('Imported') });
         mark.prepend(icon('check'));
         row.append(info, mark);
       } else {
-        const button = Object.assign(document.createElement('button'), { className: 'button', disabled: busy, textContent: busy ? 'Importing…' : why || refused.has(b.id) ? 'Try Again' : 'Import' });
+        const button = Object.assign(document.createElement('button'), { className: 'button', disabled: busy, textContent: t(busy ? 'Importing…' : why || refused.has(b.id) ? 'Try Again' : 'Import') });
         button.addEventListener('click', () => runImport(b));
         row.append(info);
         // Safari's files: the button takes you to the switch, then Try Again imports.
@@ -326,14 +327,14 @@ async function runImport(b: DetectedBrowser) {
   try {
     const retrying = refused.has(b.id);
     const r = await (retrying ? api.importBrowserCookies(b.id) : api.importBrowser(b.id));
-    if (!retrying && !r.spaces && !r.bookmarks && !r.history && !r.cookies && r.warnings.length) failed.set(b.id, r.warnings[0]);
+    if (!retrying && !r.spaces && !r.bookmarks && !r.history && !r.cookies && r.warnings.length) failed.set(b.id, tMessage(r.warnings[0]));
     else {
       imported.set(b.id, importSummary(r));
       if (r.cookiesRefused) refused.add(b.id);
       else refused.delete(b.id);
     }
   } catch {
-    failed.set(b.id, 'Couldn’t import this one');
+    failed.set(b.id, t('Couldn’t import this one'));
   }
   importing.delete(b.id);
   renderBrowsers();
@@ -360,20 +361,20 @@ bookmarksFile.addEventListener('change', async () => {
   bookmarksFile.value = '';
   if (!file) return;
   chooseBookmarksFile.disabled = true;
-  chooseBookmarksFile.textContent = 'Importing…';
+  chooseBookmarksFile.textContent = t('Importing…');
   let summary: string;
   let ok = false;
   try {
     const r = await api.importBookmarksFile(await file.text(), file.name);
     ok = r.bookmarks > 0;
-    summary = ok ? `${file.name}: ${importSummary(r)}` : (r.warnings[0] ?? `No bookmarks were found in ${file.name}.`);
+    summary = ok ? `${file.name}: ${importSummary(r)}` : r.warnings.length ? tMessage(r.warnings[0]) : t('No bookmarks were found in {file}.', { file: file.name });
   } catch {
-    summary = `Couldn’t import ${file.name}`;
+    summary = t('Couldn’t import {file}', { file: file.name });
   }
   bookmarksFileStatus.textContent = summary;
   bookmarksFileStatus.classList.toggle('host-error', !ok);
   chooseBookmarksFile.disabled = false;
-  chooseBookmarksFile.textContent = ok ? 'Choose Another…' : 'Choose File…';
+  chooseBookmarksFile.textContent = t(ok ? 'Choose Another…' : 'Choose File…');
 });
 
 // ---- appearance & tabs -------------------------------------------------------------
@@ -396,6 +397,12 @@ const autoPictureInPicture = document.getElementById('autoPictureInPicture') as 
 for (const card of document.querySelectorAll<HTMLElement>('.theme-card')) {
   card.addEventListener('click', async () => render(await api.set({ theme: card.dataset.theme as SettingsView['theme'] })));
 }
+const languageChoice = document.getElementById('language') as HTMLSelectElement;
+languageChoice.addEventListener('change', () => {
+  // Every Flecha page loads again in its new language (pageLanguage.ts), this one on this pane rather than the one it was opened at.
+  history.replaceState(null, '', location.pathname);
+  void api.set({ language: languageChoice.value as SettingsView['language'] });
+});
 archiveAfter.addEventListener('change', async () => render(await api.set({ archiveAfterHours: Number(archiveAfter.value) })));
 sleepAfter.addEventListener('change', async () => render(await api.set({ sleepAfterHours: Number(sleepAfter.value) })));
 document.getElementById('clearNeverSleep')!.addEventListener('click', async () => render(await api.set({ neverSleepSites: [] })));
@@ -414,7 +421,7 @@ restoreWindows.addEventListener('change', async () => render(await api.set({ res
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
 favoritesPerSpace.addEventListener('change', async () => {
   // Turning it off keeps one favorite per address: the others, and their names and icons, go.
-  const off = 'Bring every Space’s favorites back into one row?\n\nA site that is a favorite in several Spaces is kept once, the one in this Space first; the other copies close and go to the archive.';
+  const off = `${t('Bring every Space’s favorites back into one row?')}\n\n${t('A site that is a favorite in several Spaces is kept once, the one in this Space first; the other copies close and go to the archive.')}`;
   if (!favoritesPerSpace.checked && !confirm(off)) return void (favoritesPerSpace.checked = true);
   render(await api.set({ favoritesPerSpace: favoritesPerSpace.checked }));
 });
@@ -461,7 +468,7 @@ function renderShortcuts() {
         const actions = document.createElement('span');
         actions.className = 'shortcut-actions';
         if (item.changed) {
-          const reset = Object.assign(document.createElement('button'), { className: 'shortcut-reset', title: 'Back to the default' });
+          const reset = Object.assign(document.createElement('button'), { className: 'shortcut-reset', title: t('Back to the default') });
           reset.append(icon('reload'));
           reset.addEventListener('click', async () => applyShortcuts(await api.set({ shortcut: { id: item.id, keys: 'default' } })));
           actions.append(reset);
@@ -473,8 +480,8 @@ function renderShortcuts() {
           const recording = recordingId === item.id;
           cap.classList.toggle('recording', recording);
           cap.classList.toggle('empty', !item.keys);
-          cap.textContent = recording ? 'Press keys…' : item.keys || 'None';
-          cap.title = recording ? 'Esc cancels · ⌫ removes the shortcut' : 'Click to record a new shortcut';
+          cap.textContent = recording ? t('Press keys…') : item.keys || t('None');
+          cap.title = t(recording ? 'Esc cancels · ⌫ removes the shortcut' : 'Click to record a new shortcut');
           cap.addEventListener('click', () => void startRecording(recording ? undefined : item.id));
           actions.append(cap);
         }
@@ -500,7 +507,7 @@ api.onKey(async (key) => {
   if (key.code === 'Escape' && !key.shift && !key.control && !key.alt && !key.meta) return startRecording(undefined);
   const removing = (key.code === 'Backspace' || key.code === 'Delete') && !key.shift && !key.control && !key.alt && !key.meta;
   const keys = removing ? null : acceleratorFor(key);
-  if (keys === undefined) return showNotice(`Use at least one of ${IS_MAC ? '⌘ ⌃ ⌥' : `Ctrl, Alt or ${IS_WINDOWS ? 'Win' : 'Super'}`} with a key, or a function key.`);
+  if (keys === undefined) return showNotice(t('Use at least one of {keys} with a key, or a function key.', { keys: IS_MAC ? '⌘ ⌃ ⌥' : `Ctrl, Alt, ${IS_WINDOWS ? 'Win' : 'Super'}` }));
   await startRecording(undefined);
   applyShortcuts(await api.set({ shortcut: { id, keys } }));
 });
@@ -551,7 +558,7 @@ function flashLabel(button: HTMLButtonElement, text: string) {
 
 async function copied(button: HTMLButtonElement, text: string) {
   await api.copy(text);
-  flashLabel(button, 'Copied');
+  flashLabel(button, t('Copied'));
 }
 
 // ---- where agents search -----------------------------------------------------------------
@@ -598,11 +605,11 @@ document.getElementById('copyAgentJson')!.addEventListener('click', (e) => copie
 document.getElementById('newAgentToken')!.addEventListener('click', async (e) => {
   const button = e.currentTarget as HTMLButtonElement;
   render(await api.newAgentToken());
-  flashLabel(button, 'Changed');
+  flashLabel(button, t('Changed'));
   // The token itself is never shown, and what was copied before has stopped working.
   // `claude mcp add` refuses a name it already has, so the old entry has to go first.
   document.getElementById('agentTokenHint')!.textContent =
-    'The old token no longer works. Copy the command or config again; in Claude Code, run “claude mcp remove flecha” first.';
+    t('The old token no longer works. Copy the command or config again; in Claude Code, run “claude mcp remove flecha” first.');
 });
 
 // The sidebar wears the active Space's colour, like the browser window's.
@@ -646,6 +653,7 @@ function render(view: SettingsView) {
     card.classList.toggle('selected', card.dataset.theme === view.theme);
     card.setAttribute('aria-checked', String(card.dataset.theme === view.theme));
   }
+  languageChoice.value = view.language;
   archiveAfter.value = String(view.archiveAfterHours);
   sleepAfter.value = String(view.sleepAfterHours);
   document.getElementById('neverSleepRow')!.hidden = !view.neverSleepSites.length;
@@ -689,7 +697,7 @@ function render(view: SettingsView) {
   for (const row of document.querySelectorAll<HTMLElement>('[data-agent-only]')) row.hidden = !agent.enabled;
   // Without the native host the bridge never starts; say why rather than "Starting…".
   const endpoint = document.getElementById('agentEndpoint')!;
-  endpoint.textContent = agent.endpoint ?? (agent.enabled ? view.hostError : undefined) ?? 'Starting…';
+  endpoint.textContent = agent.endpoint ?? (agent.enabled && view.hostError ? tMessage(view.hostError) : t('Starting…'));
   endpoint.classList.toggle('host-error', !agent.endpoint && !!view.hostError);
   for (const id of ['copyClaudeCommand', 'copyAgentJson']) (document.getElementById(id) as HTMLButtonElement).disabled = !agent.endpoint;
   // Look for browsers again once the host works (Flecha was reopened, say).
@@ -710,10 +718,10 @@ function render(view: SettingsView) {
   makeDefault.hidden = isDefault;
   makeDefault.disabled = !canSet;
   defaultStatus.textContent = isDefault
-    ? 'Flecha is your default browser.'
+    ? t('Flecha is your default browser.')
     : canSet
-      ? 'Links from other apps open in your current default browser.'
-      : 'Not available in this build of Flecha.';
+      ? t('Links from other apps open in your current default browser.')
+      : t('Not available in this build of Flecha.');
 }
 
 makeDefault.addEventListener('click', async () => render(await api.makeDefaultBrowser()));
@@ -752,15 +760,15 @@ for (const check of clearChecks) check.addEventListener('change', syncClearButto
 clearButton.addEventListener('click', async () => {
   const range = document.getElementById('clearRange') as HTMLSelectElement;
   const [history, cookies, cache] = clearChecks.map((c) => c.checked);
-  const what = [history && 'history', cookies && 'cookies and site data', cache && 'cached files'].filter(Boolean).join(', ');
-  if (!(await confirmed(`Clear ${what}?`, `From ${range.selectedOptions[0].textContent!.toLowerCase()}, in every Space. This can’t be undone.`, 'Clear'))) return;
+  const what = [history && t('history'), cookies && t('cookies and site data'), cache && t('cached files')].filter(Boolean).join(', ');
+  if (!(await confirmed(t('Clear {what}?', { what }), t('From {range}, in every Space. This can’t be undone.', { range: range.selectedOptions[0].textContent!.toLowerCase() }), 'Clear'))) return;
   clearButton.disabled = true;
-  clearStatus.textContent = 'Clearing…';
+  clearStatus.textContent = t('Clearing…');
   try {
     await api.clearBrowsingData({ sinceHours: Number(range.value), history, cookies, cache });
-    clearStatus.textContent = 'Cleared.';
+    clearStatus.textContent = t('Cleared.');
   } catch {
-    clearStatus.textContent = 'Couldn’t clear everything. Try again.';
+    clearStatus.textContent = t('Couldn’t clear everything. Try again.');
   }
   syncClearButton();
   void refreshPageSearch();
@@ -882,7 +890,7 @@ function renderLinkRules() {
       row.className = 'list-row';
       const match = Object.assign(document.createElement('span'), { className: 'grow mono', textContent: rule.match });
       const arrow = Object.assign(document.createElement('small'), { textContent: `→ ${spaceName(rule.spaceId)}` });
-      const remove = Object.assign(document.createElement('button'), { className: 'icon-only', type: 'button', title: 'Remove rule' });
+      const remove = Object.assign(document.createElement('button'), { className: 'icon-only', type: 'button', title: t('Remove rule') });
       remove.append(icon('close'));
       remove.onclick = async () => render(await api.set({ linkRules: linkRules.filter((r) => r.id !== rule.id) }));
       row.append(match, arrow, remove);
@@ -910,7 +918,7 @@ importFile.addEventListener('change', async () => {
   const file = importFile.files?.[0];
   importFile.value = '';
   if (!file) return;
-  if (!(await confirmed(`Replace your Spaces with those in “${file.name}”?`, 'Your Spaces, pinned tabs and favorites become those in the file. Export first to keep a copy of what you have now.', 'Replace'))) return;
+  if (!(await confirmed(t('Replace your Spaces with those in “{file}”?', { file: file.name }), 'Your Spaces, pinned tabs and favorites become those in the file. Export first to keep a copy of what you have now.', 'Replace'))) return;
   await api.importSpaces(await file.text());
 });
 
@@ -967,9 +975,9 @@ function archiveIcon(url: string) {
 
 const dayLabel = (time: number) => {
   const day = new Date(time).toDateString();
-  if (day === new Date().toDateString()) return 'Today';
-  if (day === new Date(Date.now() - 86_400_000).toDateString()) return 'Yesterday';
-  return new Date(time).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  if (day === new Date().toDateString()) return t('Today');
+  if (day === new Date(Date.now() - 86_400_000).toDateString()) return t('Yesterday');
+  return new Date(time).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
 };
 
 function renderArchive() {
@@ -978,7 +986,7 @@ function renderArchive() {
   const list = document.getElementById('archiveList')!;
   (document.getElementById('clearArchive') as HTMLButtonElement).disabled = !archive.length;
   if (!items.length) {
-    list.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: archive.length ? 'Nothing matches.' : 'The archive is empty.' }));
+    list.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: t(archive.length ? 'Nothing matches.' : 'The archive is empty.') }));
     return;
   }
   const rows: HTMLElement[] = [];
@@ -990,8 +998,8 @@ function renderArchive() {
       archive = await api.editArchive({ op, closedAt: item.closedAt, url: item.url });
       renderArchive();
     };
-    const time = new Date(item.closedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    rows.push(pageRow(item, time, () => edit('reopen'), 'Remove from the archive', () => edit('remove')));
+    const time = new Date(item.closedAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+    rows.push(pageRow(item, time, () => edit('reopen'), t('Remove from the archive'), () => edit('remove')));
   }
   list.replaceChildren(...rows);
 }
@@ -1032,7 +1040,7 @@ function renderSnoozed(snoozed: SnoozedTab[]) {
 
 archiveSearch.addEventListener('input', renderArchive);
 document.getElementById('clearArchive')!.addEventListener('click', async () => {
-  if (!(await confirmed(archive.length === 1 ? 'Forget the archived tab?' : `Forget all ${archive.length} archived tabs?`, 'They won’t come up in the command bar any more. This can’t be undone.', 'Clear Archive'))) return;
+  if (!(await confirmed(tn('Forget the archived tab?', 'Forget all {n} archived tabs?', archive.length), 'They won’t come up in the command bar any more. This can’t be undone.', 'Clear Archive'))) return;
   archive = await api.editArchive({ op: 'clear' });
   renderArchive();
 });
