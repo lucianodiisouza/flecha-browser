@@ -17,6 +17,8 @@ export interface TabUse {
   audible: boolean;
   /** DevTools, a coding agent or another of Flecha's features is attached to it. */
   held: boolean;
+  /** In a Space with cookies of its own: Chromium may wake it with the profile's. */
+  isolated: boolean;
   /** Chromium or an extension was told never to discard it. */
   kept: boolean;
   /** A page you're developing, on a local address. */
@@ -50,7 +52,7 @@ export interface SleepRules {
   asked?: boolean;
 }
 
-export type AwakeReason = 'shown' | 'playing' | 'held' | 'unsent' | 'local' | 'site' | 'recent' | 'off' | 'page' | 'capturing' | 'kept' | 'asksToLeave' | 'notifies';
+export type AwakeReason = 'shown' | 'playing' | 'held' | 'unsent' | 'local' | 'site' | 'recent' | 'off' | 'page' | 'capturing' | 'isolated' | 'kept' | 'asksToLeave' | 'notifies';
 
 /** A site as "Never Put This Site to Sleep" keeps it; undefined for what isn't a website. */
 export function siteOf(url: string): string | undefined {
@@ -67,6 +69,7 @@ export function tabAwake(tab: TabUse, rules: SleepRules): AwakeReason | undefine
   if (tab.shown) return 'shown';
   if (tab.audible) return 'playing';
   if (tab.held) return 'held';
+  if (tab.isolated) return 'isolated';
   // The browser's own pages take little memory, and can't be asked what they hold.
   const site = siteOf(tab.url);
   if (!site) return 'page';

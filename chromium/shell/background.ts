@@ -993,6 +993,7 @@ async function start() {
           shown: open.active || onScreen.has(id) || store.state.spaces.some((s) => s.split?.includes(id)),
           audible: !!open.audible,
           held: held.has(chromeId),
+          isolated: !!partitionFor(id) || !!livePartition.get(id),
           kept: open.autoDiscardable === false,
           local: isDevUrl(tab.url),
           lastUsed: Math.max(tab.lastActive, used.get(id) ?? 0),
@@ -1018,6 +1019,9 @@ async function start() {
   /**
    * Discards a tab's page, if `may` still says so. In turn with sync(), which would open the
    * tab again if it looked for it halfway. Resolves with whether it is asleep.
+   *
+   * Never one in a Space's own partition: the empty tab Chromium puts in its place is made in the
+   * profile's, and nothing says the page's first request wouldn't go out with those cookies.
    */
   function discard(id: string, may: () => Promise<boolean>): Promise<boolean> {
     let slept = false;
@@ -1025,6 +1029,10 @@ async function start() {
       .then(async () => {
         const chromeId = live.get(id);
         if (chromeId === undefined || !(await may())) return;
+        // Asked of Chromium, since a snoozed tab is in no Space. If it can't say, the tab is left alone.
+        livePartition.delete(id);
+        await learnPartition(id, chromeId);
+        if (partitionFor(id) || livePartition.get(id) !== '') return;
         const tab = await chrome.tabs.discard(chromeId).catch(() => undefined);
         if (tab?.id === undefined) return;
         replaced(tab.id, chromeId);
@@ -2148,6 +2156,7 @@ const STAYS_AWAKE: Partial<Record<AwakeReason, string>> = {
   held: 'DevTools or an agent is using it',
   unsent: 'It has changes you may not have sent',
   capturing: 'It’s in a call or recording, so it stays awake',
+  isolated: 'Its Space has its own cookies: it stays awake',
 };
 
 const url = (tab: chrome.tabs.Tab) => tab.pendingUrl || tab.url || '';

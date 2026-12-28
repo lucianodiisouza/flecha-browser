@@ -7,7 +7,7 @@ import { SLEEP_AFTER_HOURS, pageAwake, siteOf, tabAwake, type PageUse, type Slee
 const HOUR = 3_600_000;
 const now = 1_800_000_000_000;
 const rules: SleepRules = { now, after: 3, neverSites: ['figma.com'] };
-const idle: TabUse = { url: 'https://news.test.example/', shown: false, audible: false, held: false, kept: false, local: false, lastUsed: now - 4 * HOUR };
+const idle: TabUse = { url: 'https://news.test.example/', shown: false, audible: false, held: false, isolated: false, kept: false, local: false, lastUsed: now - 4 * HOUR };
 const quiet: PageUse = { playing: false, pictureInPicture: false, unsent: false, capturing: false, asksToLeave: false, notifies: false };
 const tab = (use: Partial<TabUse>, with_: Partial<SleepRules> = {}) => tabAwake({ ...idle, ...use }, { ...rules, ...with_ });
 const page = (use: Partial<PageUse>, asked = false) => pageAwake({ ...quiet, ...use }, { asked });
@@ -24,11 +24,13 @@ test('a tab nobody has looked at for the time set may sleep', () => {
   assert.equal(tab({ lastUsed: 0 }, { after: SLEEP_AFTER_HOURS }), 'off');
 });
 
-test('one on screen, making sound or held by DevTools or an agent never does, even when asked', () => {
+test('one on screen, making sound, held by DevTools or an agent, or in a Space with its own cookies never does, even when asked', () => {
   for (const asked of [false, true]) {
     assert.equal(tab({ shown: true }, { asked }), 'shown');
     assert.equal(tab({ audible: true }, { asked }), 'playing');
     assert.equal(tab({ held: true }, { asked }), 'held');
+    // It could wake with another Space's logins.
+    assert.equal(tab({ isolated: true }, { asked }), 'isolated');
   }
 });
 
