@@ -35,7 +35,7 @@ async function refresh() {
 
 const NOTES: Record<TailscaleWay, string> = {
   mac: 'It already connects this computer, Flecha included. Flecha only asks it which addresses are your network’s.',
-  own: 'One more device in your network, which runs while a tab that may use it is open. The computer isn’t connected, though its other programs could go through it.',
+  own: 'One more device in your network, which runs while a tab that may use it is open. The computer isn’t connected, but while it runs, any program or user of this computer that finds its port on 127.0.0.1 can reach your network through it.',
 };
 
 /** How it is, in a few words. */
