@@ -13,6 +13,7 @@ export const featureEntries = {
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
   magnetLinks: path.join(here, 'features/magnetLinks.ts'),
   typedFields: path.join(here, 'features/typedFields.ts'),
+  tidyPage: path.join(here, 'tidyPage.ts'),
   webstoreBanner: path.join(here, 'features/webstoreBanner.ts'),
 };
 
@@ -26,6 +27,6 @@ export const wrappedEntries = {
 };
 
 export function copyFeatureStatic(out) {
-  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'tidy.html', 'tidy.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   fs.copyFileSync(path.join(here, 'features/darkMode.css'), path.join(out, 'darkMode.css'));
 }
