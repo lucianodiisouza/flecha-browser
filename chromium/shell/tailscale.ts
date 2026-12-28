@@ -19,6 +19,7 @@ import {
 import type { TailscaleView } from '../shared/types';
 import type { ConnectionHost } from './connection';
 import { heldPage } from './lib/held';
+import { IS_MAC } from './lib/shortcuts';
 import { ALLOWANCES, allowances, REFUSALS, refusals, tailnetScript } from './lib/tailnetRules';
 import { broadcast, caller, handle } from './hub';
 import { incognito } from './incognito';
@@ -166,8 +167,15 @@ async function settleName(url: string) {
 
 // ---- how it is ------------------------------------------------------------------------------------
 
-/** Whether what is kept goes to the relay, or nowhere, by a script. */
-const scripted = () => settings.on && (proxied === false || (settings.way === 'own' && wanted()));
+/** Whether what is kept goes to the relay, or nowhere, by a script: only where that takes no other proxy's place, which would send everything else out directly. */
+const scripted = () => settings.on && proxied === false;
+
+/** Why Flecha's own can't be reached while pages go this computer's own way: there is no script to lead to it. */
+function noWay(): RouteState {
+  if (proxied) return { state: 'down', message: 'macOS has a proxy set, which Flecha couldn’t keep to beside a Tailscale of its own. Use this Mac’s Tailscale instead' };
+  if (IS_MAC) return { state: 'starting', message: 'Looking whether macOS has a proxy set' };
+  return { state: 'down', message: 'Flecha can’t tell here whether this computer has a proxy set, which it would go around with a Tailscale of its own. Use this computer’s Tailscale instead' };
+}
 
 /** How the relay is, where what is kept goes through it. */
 function relayState({ way, relay }: TailscaleSide): RouteState {
@@ -186,6 +194,7 @@ function networkState(): RouteState & { signIn?: boolean; idle?: boolean } {
   if (side.way().tor) return { state: 'down', message: 'Normal windows go through Tor, which never uses Tailscale' };
   const own = settings.way === 'own';
   if (own && !wanted()) return { state: 'down', idle: true, message: 'It runs while a tab that may use it is open' };
+  if (own && !side.way().relayed && !scripted()) return noWay();
   const relay = relayState(side);
   if (relay.state !== 'ready') return relay;
   if (own && !said) return { state: 'starting' };

@@ -245,8 +245,13 @@ test('through a proxy: allowed once the relay, which knows the way there, has th
 test('Flecha’s own: only the network goes to it, only while an allowed tab is open, and not before it is there', async () => {
   const own = { on: true, way: 'own', spaces: { work: { on: true, addresses: ['cam.local'] } } };
   const { chromium, shell, refused, explain, host, tabs, opened } = await start({ tailscale: own });
-  const status = (tailscale: object) => ({ relay: { port: 5555, password: 'p' }, tor: { state: 'off', progress: 0 }, problems: {}, tailscale });
+  const status = (tailscale: object) => ({ relay: { port: 5555, password: 'p' }, tor: { state: 'off', progress: 0 }, problems: {}, tailscale, macProxy: false });
   await until(() => chromium.sent.length);
+  // Not before it is known that this takes no other proxy's place.
+  assert.equal(chromium.proxy(), 'SYSTEM');
+  assert.equal((await explain('http://100.64.0.2/', 3)).tailscale.why, 'starting');
+  host({ ...status({ state: 'starting' }), relay: undefined });
+  await until(() => chromium.sent.at(-1).tailscale.relay);
   assert.deepEqual(chromium.sent.at(-1).tailscale, { way: 'own', addresses: ['cam.local'], wanted: true, relay: true });
   await until(() => chromium.proxy() === 'SCRIPT');
   assert.deepEqual([chromium.way('http://100.64.0.2/'), chromium.way(CLEAR), chromium.way('http://cam.local/')], ['HOLD', 'DIRECT', 'HOLD']);
@@ -265,14 +270,14 @@ test('Flecha’s own: only the network goes to it, only while an allowed tab is 
   assert.equal(chromium.called.some(([method]) => method === 'readTailscale'), false);
   tabs.splice(2, 1);
   shell.countTabs();
-  await until(() => chromium.proxy() === 'SYSTEM');
+  await until(() => chromium.way('http://100.64.0.2/') === 'HOLD');
   assert.equal(chromium.sent.at(-1).tailscale.wanted, false);
   assert.equal(refused(NAS, 3), true);
 });
 
 test('Flecha’s own, and the native host stops, or another extension takes the proxy: the network is shut, the rest goes on', async () => {
   const { chromium, shell, refused, explain, host } = await start({ tailscale: { on: true, way: 'own', spaces: { work: { on: true, addresses: [] } } } });
-  const there = () => host({ relay: { port: 5555, password: 'p' }, tor: { state: 'off', progress: 0 }, problems: {}, tailscale: ON });
+  const there = () => host({ relay: { port: 5555, password: 'p' }, tor: { state: 'off', progress: 0 }, problems: {}, tailscale: ON, macProxy: false });
   there();
   await until(() => !refused(NAS, 3));
   shell.hostEvents.gone('Flecha’s helper stopped');
@@ -286,6 +291,30 @@ test('Flecha’s own, and the native host stops, or another extension takes the 
   await until(() => refused(NAS, 3));
   assert.equal(refused(CLEAR, 3), false);
   assert.deepEqual(chromium.moved, [], 'other pages stay');
+});
+
+test('Flecha’s own beside a proxy of this computer’s, or where that can’t be known: no script takes its place, and it says so', async () => {
+  const own = { on: true, way: 'own', spaces: { work: { on: true, addresses: [] } } };
+  const up = { relay: { port: 5555, password: 'p' }, tor: { state: 'off', progress: 0 }, problems: {}, tailscale: ON };
+  const mac = await start({ tailscale: own });
+  mac.host({ ...up, macProxy: false });
+  await until(() => !mac.refused(NAS, 3));
+  mac.host({ ...up, macProxy: true });
+  await until(() => mac.refused(NAS, 3) && mac.chromium.proxy() === 'SYSTEM');
+  assert.match((await mac.explain(NAS, 3)).tailscale.message, /macOS has a proxy set/);
+  const elsewhere = await start({ tailscale: own, before: (c) => ((c.globals.navigator as { userAgent: string }).userAgent = 'Mozilla/5.0 (X11; Linux x86_64)') });
+  elsewhere.host(up);
+  await wait(50);
+  assert.deepEqual([elsewhere.chromium.proxy(), elsewhere.refused(NAS, 3), elsewhere.refused(CLEAR, 3)], ['SYSTEM', true, false]);
+  const { why, message } = (await elsewhere.explain(NAS, 3)).tailscale;
+  assert.equal(why, 'down');
+  assert.match(message, /can’t tell/);
+  // Through a proxy of Flecha's, everything goes to the relay as it is: nothing is taken from anyone.
+  const proxies = [{ id: 'vpn', name: 'VPN', kind: 'socks5', host: 'vpn.example', port: 1080 }];
+  const through = await start({ tailscale: own, connection: { normal: 'vpn', proxies } });
+  through.host(up);
+  await until(() => !through.refused(NAS, 3));
+  assert.equal(through.chromium.proxy(), 'RELAY');
 });
 
 test('a public name that leads into the network is the network’s from then on, unless a proxy answers for everyone', async () => {
