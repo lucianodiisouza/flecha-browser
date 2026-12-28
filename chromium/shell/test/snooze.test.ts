@@ -225,3 +225,15 @@ test('a Today tab keeps its id, for its page to be found again, and goes back to
   store.wakeSnoozed(Date.now() + HOUR);
   assert.deepEqual(store.state.tabs[tab].scroll, scroll);
 });
+
+test('a state file whose snoozed tabs aren’t a list loads without them', () => {
+  const { state } = new Store({ load: () => undefined, save: () => undefined });
+  for (const snoozed of [{}, 'x', 3, null]) {
+    const bad = () => ({ ...structuredClone(state), snoozed }) as never;
+    const loaded = new Store({ load: bad, save: () => undefined });
+    assert.equal(loaded.state.snoozed, undefined);
+    assert.ok(loaded.replaceState(bad()));
+    assert.deepEqual(loaded.wakeSnoozed(), []);
+    assert.equal(nextWake(loaded.state.snoozed), undefined);
+  }
+});

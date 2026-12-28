@@ -1009,6 +1009,7 @@ export class Store {
   /** Takes over another Flecha's whole state (its Spaces, tabs and settings), as if it had been loaded. */
   replaceState(state: BrowserState): boolean {
     if (!state?.spaces?.length || !state.tabs) return false;
+    dropBadSnoozed(state);
     // Every window takes the new state up as a session does: its Space and its active tabs.
     const sameTabs = Object.keys(state.tabs).every((id) => this.state.tabs[id]);
     this.state = state;
@@ -1238,13 +1239,20 @@ export class Store {
 
   private load(): BrowserState | undefined {
     const state = this.persistence.load();
-    return state?.spaces?.length ? state : undefined;
+    if (!state?.spaces?.length) return undefined;
+    dropBadSnoozed(state);
+    return state;
   }
 
   private initialState(): BrowserState {
     const space: Space = { id: randomUUID(), name: 'Personal', emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
     return { spaces: [space], activeSpaceId: space.id, favorites: [], tabs: {}, archive: [], sidebarVisible: true };
   }
+}
+
+/** A state file edited by hand can hold anything here, and the browser counts on a list as it starts. */
+function dropBadSnoozed(state: BrowserState) {
+  if (!Array.isArray(state.snoozed)) delete state.snoozed;
 }
 
 /** The favorites `space` shows: its own when each Space has its own (Settings › Tabs), else the shared row. */
