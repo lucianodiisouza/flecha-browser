@@ -28,7 +28,7 @@ export interface PageUse {
   /** A video or sound is playing, even a silent one. */
   playing: boolean;
   pictureInPicture: boolean;
-  /** Text you typed is still in a field. */
+  /** Text you typed is still in a field, or you changed something on the page. */
   unsent: boolean;
   /** It has the camera, the microphone or the screen, or is in a call, right now. */
   capturing: boolean;

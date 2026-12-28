@@ -2145,7 +2145,7 @@ const STAYS_AWAKE: Partial<Record<AwakeReason, string>> = {
   shown: 'It’s on screen, so it stays awake',
   playing: 'It’s playing, so it stays awake',
   held: 'DevTools or an agent is using it',
-  unsent: 'It has text you haven’t sent',
+  unsent: 'It has changes you may not have sent',
   capturing: 'It’s in a call or recording, so it stays awake',
 };
 

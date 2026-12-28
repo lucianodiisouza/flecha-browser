@@ -17,14 +17,11 @@ const answer = <T>(asked: Promise<T>): Promise<T | undefined> =>
 
 /** Runs in each of the page's frames, in the world of features/typedFields.ts. */
 function useInPage() {
-  const search = (el: Element) =>
-    (el as HTMLInputElement).type === 'search' || !!el.closest('search, [role=search], [role=searchbox]') || /^(q|query|search(_?query)?)$/i.test(el.getAttribute('name') ?? '');
-  const typed = [...((globalThis as { flechaTyped?: Set<Element> }).flechaTyped ?? [])];
+  const { flechaTyped, flechaChanged } = globalThis as { flechaTyped?: Set<Element>; flechaChanged?: boolean };
   return {
     playing: [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some((m) => !m.paused && !m.ended),
     pictureInPicture: !!document.pictureInPictureElement || !!(globalThis as { documentPictureInPicture?: { window?: Window } }).documentPictureInPicture?.window,
-    // What you searched for isn't waiting to be sent.
-    unsent: typed.some((el) => el.isConnected && !search(el) && !!((el as HTMLInputElement).value ?? el.textContent ?? '').trim()),
+    unsent: !!flechaChanged || [...(flechaTyped ?? [])].some((el) => el.isConnected && !!((el as HTMLInputElement).value ?? el.textContent ?? '').trim()),
     // Another site's frame that may capture: its page can't be asked from this one.
     lends: [...document.querySelectorAll('iframe')].some((f) => /camera|microphone|display-capture/.test(f.allow) && !f.contentDocument),
     scroll: { url: location.href, x: scrollX, y: scrollY },
