@@ -2,6 +2,7 @@ import type { ArchivedTab, DetectedBrowser, LinkRule, RecordedKey, SettingsApi, 
 import { browserDetail, importSummary } from './browserImport.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupSubtitlesPane } from './subtitlesPane.js';
+import { setupAgentsPane } from './agentsPane.js';
 import { setupTabsPane } from './tabsPane.js';
 import { setupTorrentSettings } from './torrentSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
@@ -30,6 +31,7 @@ function icon(name: IconName) {
 }
 
 setupTabsPane(icon);
+const agentsPane = setupAgentsPane(icon, () => document.getElementById('newAgentToken')!.click());
 setupTorrentSettings();
 setupSubtitlesPane(confirmed);
 
@@ -39,8 +41,11 @@ for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.repl
 
 let lastShown = 'general';
 
-function showPane(name: string) {
+/** A pane by its name; `agents/<session>` also unfolds that session. */
+function showPane(where: string) {
   closeSearch();
+  const [name, session] = where.split('/');
+  if (name === 'agents' && session) void agentsPane.show(decodeURIComponent(session));
   const item = document.querySelector<HTMLElement>(`.nav-item[data-pane="${name}"]`) ?? document.querySelector<HTMLElement>('.nav-item')!;
   for (const el of document.querySelectorAll<HTMLElement>('.nav-item')) el.classList.toggle('selected', el === item);
   for (const pane of document.querySelectorAll<HTMLElement>('.pane')) pane.hidden = pane.dataset.pane !== item.dataset.pane;

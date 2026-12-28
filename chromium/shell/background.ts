@@ -568,6 +568,7 @@ async function start() {
       shortcuts: shortcutHints(store.state),
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
+      agentFolders: nativeHost?.sessions.folders(store.activeSpaceOf(win.view)),
       // It holds a password; what the pages need of it, torrents.ts tells them.
       torrents: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
@@ -1515,6 +1516,24 @@ async function start() {
     return out.slice(0, 40);
   }
 
+  /** The menu of the folder with a coding agent's tabs. */
+  function agentFolderMenu(sessionId: string): MenuEntry<MenuRun>[] | undefined {
+    const session = nativeHost?.sessions.about(sessionId);
+    if (!session) return undefined;
+    const links = session.tabs.map((t) => t.url).filter(Boolean);
+    return [
+      { label: session.place, enabled: false, run: does('toggleAgentFolder', sessionId) },
+      SEPARATOR,
+      { label: 'Show What It Did', run: does('openSettings', `agents/${encodeURIComponent(sessionId)}`) },
+      { label: session.blocked ? 'Unblock This Session' : 'Block This Session', run: does('agents:block', sessionId, !session.blocked) },
+      // Every agent has the same token: one that hides gets past a block, but not past a new token.
+      ...(session.blocked ? [{ label: 'New Token in Settings…', run: does('openSettings', 'agents') }] : []),
+      SEPARATOR,
+      { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
+      { label: 'Close the Tabs It Opened', enabled: session.tabs.some((t) => t.opened), run: does('agents:close-tabs', sessionId) },
+    ];
+  }
+
   function folderMenu(folderId: string): MenuEntry<MenuRun>[] | undefined {
     if (incognito) return undefined;
     const space = store.activeSpaceOf(here().view);
@@ -1669,6 +1688,7 @@ async function start() {
     tabMenu: (id: string) => tabMenu(String(id)),
     spaceMenu: (id: string) => spaceMenu(String(id)),
     folderMenu: (id: string) => folderMenu(String(id)),
+    agentFolderMenu: (id: string) => agentFolderMenu(String(id)),
     moveFolder: spacesOnly((id: string, to: { folderId?: string; beforeId?: string }) =>
       store.moveFolder(String(id), { spaceId: store.activeSpaceOf(here().view).id, folderId: to?.folderId, beforeId: to?.beforeId }),
     ),
@@ -1844,7 +1864,10 @@ async function start() {
     }),
     toggleFolder: (id: string) => store.toggleFolder(id),
     renameFolder: (id: string, name: string) => store.renameFolder(id, name),
-    moveTab: (id: string, target: DropTarget) => store.moveTab(here().view, id, target),
+    moveTab: (id: string, target: DropTarget) => {
+      nativeHost?.sessions.release(id);
+      store.moveTab(here().view, id, target);
+    },
     clearToday: () => void unload(store.clearToday(here().view)),
     renameTab: (id: string, title: string) => store.updateTab(id, { customTitle: String(title).trim() || undefined }),
     toggleMute: (id: string) => toggleMute(String(id)),
@@ -2166,6 +2189,7 @@ async function start() {
       await refreshDefaultBrowser();
     },
     reopen: (address) => void openTab(address),
+    clearAgentHistory: (since) => nativeHost?.sessions.clearSince(since),
     clearIsolatedSpaces: async () => {
       if (!canIsolate) return;
       for (const space of store.state.spaces) if (space.isolated) await chrome.flechaPrivate.clearPartition(space.id).catch(() => undefined);

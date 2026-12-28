@@ -38,6 +38,8 @@ export interface SettingsContext {
   spacesBackup?(): SpacesBackup | undefined;
   /** System Settings › Privacy & Security › Files & Folders (macOS). */
   openPrivacySettings?(): Promise<void>;
+  /** Forgets what coding agents did since then (0: ever). */
+  clearAgentHistory?(since: number): Promise<void> | undefined;
   /** Clears the cookies and site data of every Space that keeps its own. */
   clearIsolatedSpaces?(): Promise<void>;
 }
@@ -188,6 +190,7 @@ export function registerSettings(ctx: SettingsContext) {
       if (!Object.keys(types).length) return;
       await chrome.browsingData.remove({ since }, types);
       if (request?.history) await forgetPagesSince(since);
+      if (request?.history) await ctx.clearAgentHistory?.(since);
       if (request?.cookies) await ctx.clearIsolatedSpaces?.();
     },
   });
