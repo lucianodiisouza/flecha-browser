@@ -81,6 +81,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 - Compare tabs with AI: select two to five tabs in the sidebar (⌘-click) and right-click them, or run Compare Tabs on a split view, for a table with a column per page and a short summary. A value has to quote its page, else the cell stays "Not stated"; name what to compare if you like, and copy the table as Markdown or for a spreadsheet
 - Tidy Tabs with AI, in the command bar: the same model sorts the Space's Today tabs into folders by topic, from their titles and sites alone. You see the folders first, rename them or take tabs out, and Undo Tidy Tabs puts everything back until you quit
 - Help with writing: from the command bar, fix the spelling and grammar of the text field you're in (or of what's selected in it), shorten it, change its tone or translate it, with the same models. A window shows the new text beside yours with the changes marked, and the page only changes when you choose Replace; password, card and code fields are never read
+- Agent sessions: Flecha tells apart the sessions of the agents that use it, by the name each gives itself, its program and the folder or device it works from (macOS). The tabs a session opens go in a folder of its own in the sidebar, beside links to yours that it used; Settings › Coding Agents has what each one did, and a button that blocks it. Every agent has the same token, so a block is no wall: an agent that hides may come back as another session, and only a new token shuts them all out
 
 **Privacy and the rest of the browser**
 

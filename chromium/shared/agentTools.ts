@@ -14,6 +14,34 @@ export interface AgentTab {
   active: boolean;
 }
 
+/** Who asked for a tool (native-host/agentPeer.ts): a session of a program. */
+export interface AgentPeer {
+  /** The same for as long as the session lasts. */
+  id: string;
+  /** What blocking it goes by, so that merely starting again doesn't get it back in. */
+  lock: string;
+  /** "Claude Code", "Cursor"… */
+  app: string;
+  /** `app` is what the program calls itself, which any program can. */
+  said?: boolean;
+  /** Its executable, as the system tells it. */
+  program?: string;
+  /** The app it runs in, when that is another one: "Terminal". */
+  inside?: string;
+  /** The session's name, when its app gives it one. */
+  name?: string;
+  /** The folder it works in. */
+  folder?: string;
+  /** The other computer it comes from, by its address; undefined on this one. */
+  device?: string;
+  /** What carries it from there: "sshd". */
+  tunnel?: string;
+  /** The system couldn't say which program it is: only the name it gives itself is known. */
+  unseen?: boolean;
+  /** It could have, but didn't this time: whether you blocked it can't be known. */
+  unsure?: boolean;
+}
+
 export type AgentResult = {
   content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>;
   isError?: boolean;
