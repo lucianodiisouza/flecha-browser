@@ -26,6 +26,7 @@ import * as boosts from './features/boosts';
 import { consoleErrors, watchConsoleErrors } from './features/consoleErrors';
 import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
+import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
 import { leftAlone, refuseCookies, setRefuseCookies } from './features/refuseCookies';
 import { toggleReader } from './features/readerMode';
@@ -74,6 +75,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
 
   // ---- console errors ----
   watchConsoleErrors(() => ctx.broadcastState());
+
+  // ---- finding seen pages by meaning ----
+  registerPageSearch(store, ctx.view);
 
   // ---- responsive view ----
   const phone = responsive(ctx);

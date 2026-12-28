@@ -7,6 +7,7 @@ import type { FlechaApi, PaletteMode, UiState } from '../shared/types';
 import { reducedTransparency, shownTint } from './ui/glass';
 import { cmd, invoke, on } from './client';
 import { askSnooze, confirmDeleteSpace, copy, setupWindowUi, showMenu } from './windowUi';
+import { findInHistory } from './findPages';
 import { incognito } from './incognito';
 import { navigateTab } from './lib/navigate';
 import { isShared, ownDownloads } from './lib/ownDownloads';
@@ -119,6 +120,8 @@ const api: FlechaApi = {
   onFlash: (cb) => on('flash', cb),
   ready: cmd('ready'),
   searchHistory: (query) => invoke('searchHistory', query),
+  searchPages: (query) => invoke('searchPages', query),
+  findInHistory,
   topSites: () => invoke('topSites'),
   // Extensions can't read other apps' icons; the onboarding falls back to the name.
   appIcon: async () => undefined,

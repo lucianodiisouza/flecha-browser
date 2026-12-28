@@ -3,7 +3,7 @@
  * Electron's settings preload exposes, over the hub instead of ipcRenderer. It has to run
  * before ui/settings.ts, which reads `window.settings` as it loads.
  */
-import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, SnoozedTab, TabsMenuAction, TabsView } from '../shared/types';
+import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, SnoozedTab, TabsMenuAction, TabsView, PageSearchStatus } from '../shared/types';
 import type { AskOptions, TabsMenuItem } from './lib/tabManager';
 import { cmd, invoke, on } from './client';
 import type { NotYet } from './settingsHandlers';
@@ -105,6 +105,8 @@ const api: SettingsApi = {
   editSnoozed: (edit) => invoke<SnoozedTab[]>('settings:edit-snoozed', edit),
   onSnoozed: (cb) => on('settings:snoozed', cb),
   clearBrowsingData: (request) => invoke('settings:clear-browsing-data', request).then(() => undefined),
+  pageSearch: () => invoke<PageSearchStatus>('settings:page-search'),
+  erasePageSearch: () => invoke<PageSearchStatus>('settings:erase-page-search'),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
   chooseBackupFolder: () => invoke<SettingsView>('settings:choose-backup-folder'),

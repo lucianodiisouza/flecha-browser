@@ -292,6 +292,8 @@ export interface BrowserState {
   openDrmInSafari?: boolean;
   /** Those sites, when the list was changed in Settings; Flecha's own (lib/drm.ts) otherwise. */
   drmHosts?: string[];
+  /** Keeps what the pages you see are about, on this computer, to find them by meaning. Default off. */
+  pageSearch?: boolean;
 }
 
 /** One row of Settings → Keyboard Shortcuts. */
@@ -458,6 +460,7 @@ export interface SettingsView {
   openDrmInSafari: boolean;
   /** One host per line. */
   drmHosts: string;
+  pageSearch: boolean;
   autoPictureInPicture: boolean;
   /** `folder` is for display only. */
   spacesBackup: { enabled: boolean; folder?: string; canChooseFolder: boolean; running: boolean; lastAt?: number; error?: BackupFailure };
@@ -594,6 +597,9 @@ export interface SettingsApi {
   onSnoozed(cb: (snoozed: SnoozedTab[]) => void): void;
   /** Settings → Privacy: clears browsing data from the last `sinceHours` (0: all time), every Space included. */
   clearBrowsingData(request: { sinceHours: number; history: boolean; cookies: boolean; cache: boolean }): Promise<void>;
+  /** Settings → Privacy: the pages kept to find them by meaning. */
+  pageSearch(): Promise<PageSearchStatus>;
+  erasePageSearch(): Promise<PageSearchStatus>;
   /** Saves every Space, pinned tab and favorite to a file in Downloads. */
   exportSpaces(): Promise<void>;
   /** Replaces the Spaces with those in an exported file, after asking. */
@@ -604,6 +610,28 @@ export interface SettingsApi {
   backUpNow(): Promise<SettingsView>;
   /** Opens System Settings where macOS keeps which apps may use Documents and iCloud Drive. */
   openPrivacySettings(): Promise<void>;
+}
+
+/** The pages kept to find them by meaning, and the local model that reads them. */
+export interface PageSearchStatus {
+  pages: number;
+  /** Those the model hasn't read yet. */
+  waiting: number;
+  /** Whether Ollama is running. */
+  ollama: boolean;
+  /** The installed model in use; none when Ollama has none that fits. */
+  model?: string;
+  /** Whether it works across languages, rather than mostly in English. */
+  multilingual?: boolean;
+}
+
+/** What "Search my history for…" found. */
+export interface FoundPages {
+  pages: HistoryEntry[];
+  /** The words the model gave, which were looked for. */
+  terms: string[];
+  /** The model's name. */
+  model: string;
 }
 
 export interface InstalledExtension {
@@ -641,6 +669,10 @@ export interface FlechaApi {
   onSpaceNote(cb: (spaceId: string, text: string, from?: string) => void): void;
   ready(): void;
   searchHistory(query: string): Promise<HistoryEntry[]>;
+  /** Pages you have seen whose meaning is near the query; none unless Settings → Privacy has that on. */
+  searchPages(query: string): Promise<HistoryEntry[]>;
+  /** Pages of the history that fit a description, with words from the chosen AI model; rejects with what to do when there's none. */
+  findInHistory(description: string, signal: AbortSignal): Promise<FoundPages>;
   /** Most visited sites, one per host. */
   topSites(): Promise<HistoryEntry[]>;
   /** An installed app's icon as a data URL, by its name in /Applications. */

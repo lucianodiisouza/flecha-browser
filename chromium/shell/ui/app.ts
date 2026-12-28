@@ -1318,6 +1318,8 @@ interface PaletteItem {
   run: () => void;
   /** Shown under the results while this item is selected, e.g. a decoded JWT. */
   detail?: string;
+  /** "Search my history for…": the last item, and the bar stays open for what it finds. */
+  lookup?: boolean;
 }
 
 const palette = $('palette');
@@ -1338,6 +1340,8 @@ function openPalette(mode: PaletteMode) {
   paletteInput.select();
   selected = 0;
   historyResults = [];
+  stopLookup();
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 }
@@ -1345,10 +1349,12 @@ function openPalette(mode: PaletteMode) {
 function closePalette() {
   if (palette.hidden) return;
   palette.hidden = true;
+  clearTimeout(meaningTimer);
+  stopLookup();
   api.closePalette();
 }
 
-type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
+type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive' | 'By Meaning' | 'Can’t Find It?';
 
 /** Commands the bar can run, found by typing any word of their label or keywords. */
 const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; when?: () => boolean; run: () => void }> = [
@@ -1443,6 +1449,11 @@ function updatePalette() {
 
   $('palette-mode').textContent = { navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode];
 
+  if (lookup) {
+    for (const entry of lookup.pages) items.push({ group: '', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    return showItems(items, lookup.note);
+  }
+
   if (q) {
     const isUrl = webAddress(q) !== undefined;
     const searchItem: PaletteItem = {
@@ -1518,11 +1529,22 @@ function updatePalette() {
       seen.add(item.url);
       items.push({ group: 'Archive', icon: item.url, label: item.title || item.url, sub: host(item.url), run: () => reopen(item.url) });
     }
+    for (const entry of meaningResults.filter((e) => !seen.has(e.url))) {
+      items.push({ group: 'By Meaning', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    }
+    if (canDescribe(q)) {
+      items.push({ group: 'Can’t Find It?', icon: 'sparkle', label: `Search my history for “${q}”`, sub: 'Only this text goes to your AI model', lookup: true, run: () => void lookUp(q) });
+    }
   }
+  showItems(items);
+}
 
+function showItems(items: PaletteItem[], note?: string) {
+  // Results that come in above the last item don't take the selection from it.
+  if (paletteItems[selected]?.lookup && items.at(-1)?.lookup) selected = items.length - 1;
   paletteItems = items;
   selected = Math.min(selected, Math.max(items.length - 1, 0));
-  const rows: HTMLElement[] = [];
+  const rows: HTMLElement[] = note ? [h('li', { class: 'note' }, note)] : [];
   let group: PaletteGroup | undefined;
   items.forEach((item, i) => {
     if (item.group !== group) {
@@ -1562,7 +1584,7 @@ function runItem(i: number) {
   const item = paletteItems[i];
   if (!item) return;
   item.run();
-  closePalette();
+  if (!item.lookup) closePalette();
 }
 
 // History lives in the main process; results arrive asynchronously and are dropped if stale.
@@ -1580,8 +1602,54 @@ function refreshHistory() {
   });
 }
 
+// Seen pages that are about what's typed, in other words. A model looks for them, so only once typing
+// has paused, and they come last: nothing above them moves.
+let meaningResults: HistoryEntry[] = [];
+let meaningTimer = 0;
+function refreshMeaning() {
+  clearTimeout(meaningTimer);
+  meaningResults = [];
+  const q = paletteInput.value.trim();
+  if (q.length < 4 || webAddress(q) !== undefined) return;
+  meaningTimer = window.setTimeout(async () => {
+    const results = await api.searchPages(q).catch(() => []);
+    if (!results.length || paletteInput.value.trim() !== q || palette.hidden) return;
+    meaningResults = results;
+    updatePalette();
+  }, 400);
+}
+
+// A page described in words its title doesn't have, looked for only when asked: a model gives words
+// for it (findPages.ts). What it finds takes the place of the other results until something is typed.
+let lookup: { note: string; pages: HistoryEntry[]; abort: AbortController } | undefined;
+/** Not an address, nor in an incognito window, which leaves the history and the model alone. */
+const canDescribe = (q: string) => q.length >= 4 && webAddress(q) === undefined && !('incognito' in document.documentElement.dataset);
+
+function stopLookup() {
+  lookup?.abort.abort();
+  lookup = undefined;
+}
+
+async function lookUp(q: string) {
+  stopLookup();
+  const mine = (lookup = { note: 'Asking your AI model for words to look for…', pages: [] as HistoryEntry[], abort: new AbortController() });
+  selected = 0;
+  updatePalette();
+  try {
+    const { pages, terms, model } = await api.findInHistory(q, mine.abort.signal);
+    mine.pages = pages;
+    if (pages.length) mine.note = `In your history, with words from ${model}`;
+    else mine.note = terms.length ? `Nothing in your history fits. Looked for ${terms.slice(0, 6).join(', ')}${terms.length > 6 ? '…' : '.'}` : `${model} gave no words to look for. Try describing the page differently.`;
+  } catch (err) {
+    mine.note = err instanceof Error ? err.message : String(err);
+  }
+  if (lookup === mine) updatePalette();
+}
+
 paletteInput.addEventListener('input', () => {
   selected = 0;
+  stopLookup();
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 });

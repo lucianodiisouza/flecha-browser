@@ -73,6 +73,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     refuseCookieBanners: !!s.refuseCookieBanners,
     openDrmInSafari: !!s.openDrmInSafari,
     drmHosts: (s.drmHosts ?? DRM_HOSTS).join('\n'),
+    pageSearch: !!s.pageSearch,
     autoPictureInPicture: s.autoPictureInPicture !== false,
     agent: {
       enabled: !!s.agent?.enabled,
@@ -172,6 +173,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.cleanLinks !== undefined) store.setCleanLinks(patch.cleanLinks);
   // features/refuseCookies.ts follows it.
   if (patch.refuseCookieBanners !== undefined) store.setRefuseCookieBanners(patch.refuseCookieBanners);
+  if (patch.pageSearch !== undefined) store.setPageSearch(patch.pageSearch);
   if (patch.agentEnabled !== undefined) {
     store.setAgent({ enabled: patch.agentEnabled, token: store.state.agent?.token || newToken() });
     await effects.agent(patch.agentEnabled).catch((err) => console.error('Agent bridge failed', err));

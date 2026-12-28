@@ -10,6 +10,7 @@ import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
 import type { SpacesBackup } from './lib/spacesBackup';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
+import { forgetPagesSince } from './features/pageSearch';
 
 export interface SettingsContext {
   store: Store;
@@ -186,6 +187,7 @@ export function registerSettings(ctx: SettingsContext) {
       if (request?.cache) Object.assign(types, { cache: true });
       if (!Object.keys(types).length) return;
       await chrome.browsingData.remove({ since }, types);
+      if (request?.history) await forgetPagesSince(since);
       if (request?.cookies) await ctx.clearIsolatedSpaces?.();
     },
   });
