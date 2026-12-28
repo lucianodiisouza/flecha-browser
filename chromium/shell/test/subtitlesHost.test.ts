@@ -141,6 +141,15 @@ test('programs are found in Homebrew’s folders, without the shell’s PATH', {
   assert.equal(host.findProgram('ffmpeg', [bin]), undefined);
 });
 
+test('FFmpeg is held to one file, its formats and the decoders of sound', () => {
+  const args: string[] = host.soundArgs('/tmp/-i http://x');
+  const input = args.indexOf('-i');
+  assert.equal(args[input + 1], 'file:/tmp/-i http://x');
+  assert.equal(args[args.indexOf('-protocol_whitelist') + 1], 'file');
+  for (const limit of ['-protocol_whitelist', '-format_whitelist', '-codec_whitelist']) assert.ok(args.indexOf(limit) >= 0 && args.indexOf(limit) < input, limit);
+  assert.ok(!/h264|hevc|vp9|av1|hls|concat/.test(args.join(' ')));
+});
+
 test('models are told by their first bytes, and voice detectors are left out', () => {
   const own = path.join(dir, 'own');
   const other = path.join(dir, 'other');

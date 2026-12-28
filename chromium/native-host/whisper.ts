@@ -276,17 +276,22 @@ function lastWords(log: string) {
 
 /** The containers and codecs of files on the web. No playlists: those can name other files. */
 const CONTAINERS = 'mov,mp4,m4a,matroska,webm,ogg,mp3,aac,wav,flac,avi,mpegts,aiff,caf';
+/** Decoders for the sound of such files, by FFmpeg's names; no others are opened, those for pictures included. */
+const DECODERS = 'aac,aac_latm,mp3float,mp3,mp2float,mp2,opus,libopus,vorbis,libvorbis,flac,alac,ac3,eac3,pcm_u8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_mulaw,pcm_alaw';
+
+/** The limits come before the file: after it, they would be the output's. */
+export const soundArgs = (file: string) => [
+  ...['-nostdin', '-hide_banner', '-loglevel', 'error'],
+  ...['-protocol_whitelist', 'file', '-format_whitelist', CONTAINERS, '-codec_whitelist', DECODERS, '-i', `file:${file}`],
+  ...['-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '16000', '-f', 's16le', '-'],
+];
 
 /**
  * A file's sound as whisper takes it, a stretch at a time. FFmpeg only gets to read that one
- * file: no network, and none of the formats that point elsewhere.
+ * file: no network, none of the formats that point elsewhere, and only the decoders it needs.
  */
 export async function* soundOf(ffmpeg: string, file: string, signal: AbortSignal): AsyncGenerator<Int16Array> {
-  const child = spawn(
-    ffmpeg,
-    ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file', '-format_whitelist', CONTAINERS, '-i', `file:${file}`, '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '16000', '-f', 's16le', '-'],
-    { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
-  );
+  const child = spawn(ffmpeg, soundArgs(file), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   const stop = () => child.kill('SIGKILL');
   signal.addEventListener('abort', stop, { once: true });
   let log = '';
