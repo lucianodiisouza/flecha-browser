@@ -48,6 +48,7 @@ export function parseSavedWindows(raw: unknown): SavedWindow[] {
           recent: isRecord(view.recent) ? (view.recent as WindowView['recent']) : {},
           sidebarVisible: view.sidebarVisible !== false,
           ...(view.inheritsHistory ? { inheritsHistory: true } : {}),
+          ...(Array.isArray(view.only) ? { only: view.only.filter((id) => typeof id === 'string') } : {}),
         },
         ...(bounds ? { bounds } : {}),
         ...(typeof entry.restoration === 'string' && entry.restoration ? { restoration: entry.restoration } : {}),

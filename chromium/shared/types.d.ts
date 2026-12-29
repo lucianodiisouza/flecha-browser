@@ -78,6 +78,8 @@ export interface WindowView {
   sidebarVisible: boolean;
   /** The window the session began with also knows the tabs' use before it (`TabInfo.lastActive`). */
   inheritsHistory?: boolean;
+  /** A window a tab was dragged out into: the tabs that are its own. It lists only these, and the other windows don't. */
+  only?: string[];
 }
 
 export interface ArchivedTab {
@@ -1003,6 +1005,8 @@ export interface FlechaApi {
   /** While a tab is dragged, the sidebar UI covers the page so it can be dropped there. */
   setTabDragging(dragging: boolean): void;
   dropToSplit(tabId: string, side: 'left' | 'right'): void;
+  /** The tab goes to a new window, at this point of the screen. */
+  tearOff(tabId: string, x: number, y: number): void;
   splitNew(input: string): void;
   closePeek(): void;
   openDownload(id: string): void;

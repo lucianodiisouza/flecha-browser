@@ -44,11 +44,11 @@ export function registerTidyTabs({ store, view, broadcastState }: { store: Store
     return true;
   };
 
-  /** What the window shows and the model is told: a blank tab has no topic, and a responsive view goes with its page. */
+  /** What the window shows and the model is told: a blank tab has no topic, a responsive view goes with its page, and a tab dragged out is in another window. */
   const todayTabs = (spaceId: string): TidyTab[] =>
     (store.state.spaces.find((s) => s.id === spaceId)?.today ?? []).flatMap((id) => {
       const tab = store.state.tabs[id];
-      return tab && tab.url !== 'about:blank' && !tab.device ? [{ id, title: tab.customTitle ?? tab.title, host: siteOf(tab.url) }] : [];
+      return tab && tab.url !== 'about:blank' && !tab.device && !store.tornOff(id) ? [{ id, title: tab.customTitle ?? tab.title, host: siteOf(tab.url) }] : [];
     });
 
   handle({

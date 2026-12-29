@@ -570,6 +570,7 @@ export const fr: Record<string, string> = {
   'Replace your Spaces and tabs with those of Flecha (Electron)?': 'Remplacer vos Espaces et vos onglets par ceux de Flecha (Electron) ?',
 
   // Messages in the address bar's place, which holds about 30 letters
+  'New Spaces open in the main window': 'Les nouveaux Espaces s’ouvrent dans la fenêtre principale',
   'Link copied': 'Lien copié',
   '{n} links copied': '{n} liens copiés',
   'Markdown link copied': 'Lien Markdown copié',

@@ -740,13 +740,35 @@ function wireTab(el: HTMLElement, tab: TabInfo, target: DropTarget) {
     $('favorites').classList.add('show-empty');
     showSplitDrop(tab.id);
   });
-  el.addEventListener('dragend', () => {
+  el.addEventListener('dragend', (e) => {
     activeDraggedTabId = undefined;
     $('favorites').classList.remove('show-empty');
     hideSplitDrop();
     clearDropMarks();
+    if (e.dataTransfer?.dropEffect === 'none' && outsideWindow(e)) tearOffUnlessEscaped(tab.id, e.screenX, e.screenY);
   });
   acceptTabDrops(el, tab, target);
+}
+
+const outsideWindow = (e: DragEvent) =>
+  e.screenX < window.screenX || e.screenX >= window.screenX + window.outerWidth || e.screenY < window.screenY || e.screenY >= window.screenY + window.outerHeight;
+
+/**
+ * Esc ends a drag just as letting go outside does, and the page isn't told which it was. What
+ * it does get is the key coming up again (or repeating) right after, so it waits for that.
+ */
+function tearOffUnlessEscaped(tabId: string, x: number, y: number) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => {
+    stop.abort();
+    api.tearOff(tabId, x, y);
+  }, 300);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    clearTimeout(timer);
+    stop.abort();
+  };
+  for (const type of ['keyup', 'keydown'] as const) window.addEventListener(type, onKey, { capture: true, signal: stop.signal });
 }
 
 /** Drag over: drop marks off, and a peeking sidebar slides away unless the pointer is on it. */

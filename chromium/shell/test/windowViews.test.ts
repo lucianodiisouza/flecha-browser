@@ -152,3 +152,98 @@ test('with every window closed, the next one takes up the last one\'s tab and hi
   assert.equal(shown(next), b);
   assert.ok(store.lastShown(next, a) !== undefined);
 });
+
+/** `a` and `b` in a first window, and `b` dragged out into a window of its own. */
+function torn() {
+  const store = new Store({ load: () => undefined, save: () => undefined });
+  const main = store.attachView(store.createView({ resume: true }));
+  const a = store.addTab(main, 'https://a.example/').id;
+  const b = store.addTab(main, 'https://b.example/').id;
+  const own = store.createView({ from: main });
+  store.tearOff(own, b);
+  const today = (view: typeof main) => store.listFor(view).spaces.flatMap((s) => s.today);
+  return { store, main, own, a, b, today, shown: (view: typeof main) => store.activeTabOf(view)?.id };
+}
+
+test('a tab dragged out is the only one its window lists, and the others don’t list it', () => {
+  const { store, main, own, a, b, today, shown } = torn();
+  store.newSpace(main);
+  store.switchSpace(main, own.activeSpaceId);
+  assert.deepEqual(today(own), [b]);
+  assert.deepEqual(today(main), [a]);
+  assert.equal(shown(own), b);
+  assert.equal(shown(main), a);
+  assert.equal(store.listFor(own).spaces.length, 1);
+  assert.equal(store.listFor(main).spaces.length, 2);
+  // Settings and what is saved still have them all.
+  assert.equal(store.stateFor(own).spaces[0].today.length, 2);
+});
+
+test('a pinned tab dragged out keeps its pin, and is back in its folder when its window closes', () => {
+  const { store, main, own, a } = torn();
+  store.togglePin(main, a);
+  store.moveTab(main, a, { zone: 'pinned', folderId: store.newFolder('Work', { view: main }) });
+  const second = store.createView({ from: main });
+  store.tearOff(second, a);
+  assert.deepEqual(store.listFor(second).spaces[0].pinned, [{ kind: 'tab', tabId: a }]);
+  assert.deepEqual(store.listFor(main).spaces[0].pinned.map((n) => n.kind === 'folder' && n.children), [[]]);
+  store.detachView(second);
+  store.detachView(own);
+  assert.deepEqual(store.listFor(main).spaces[0].pinned.map((n) => n.kind === 'folder' && n.children), [[{ kind: 'tab', tabId: a }]]);
+});
+
+test('tabs opened in that window are its own; closing one leaves the other, and the last leaves it empty', () => {
+  const { store, main, own, a, b, today, shown } = torn();
+  const c = store.addTab(own, 'https://c.example/').id;
+  assert.deepEqual(today(main), [a]);
+  store.closeTab(c);
+  assert.equal(shown(own), b);
+  store.closeTab(b);
+  assert.deepEqual(own.only, []);
+  assert.equal(shown(own), undefined);
+  assert.equal(shown(main), a);
+});
+
+test('clearing or closing other tabs in one window spares the other’s', () => {
+  const { store, main, own, a, b } = torn();
+  assert.deepEqual(store.closeTodayTabs(own, b, 'others'), []);
+  assert.deepEqual(store.clearToday(main), [a]);
+  assert.equal(store.state.tabs[b]?.id, b);
+});
+
+test('a tab picked or dropped in the first window goes back to it', () => {
+  for (const back of ['activate', 'moveTab'] as const) {
+    const { store, main, own, b, today } = torn();
+    if (back === 'activate') store.activate(main, b);
+    else store.moveTab(main, b, { zone: 'today' });
+    assert.ok(today(main).includes(b));
+    assert.deepEqual(own.only, []);
+  }
+});
+
+test('the last window left lists every tab', () => {
+  const { store, main, own, a, b, today } = torn();
+  store.detachView(main);
+  assert.deepEqual(today(own).sort(), [a, b].sort());
+});
+
+test('that window stays with its tab when the tab changes Space', () => {
+  const { store, main, own, b, shown } = torn();
+  const work = store.newSpace(main).id;
+  store.moveToSpace(b, work);
+  assert.equal(own.activeSpaceId, work);
+  assert.equal(shown(own), b);
+  // It has nothing in the other Space to go to.
+  store.switchSpace(own, store.state.spaces[0].id);
+  assert.equal(own.activeSpaceId, work);
+});
+
+test('a shared favorite dragged out comes with the Space it was in, not with all of them', () => {
+  const { store, main, a } = torn();
+  store.toggleFavorite(main, a);
+  store.newSpace(main);
+  const second = store.createView({ from: main });
+  store.tearOff(second, a);
+  assert.deepEqual(store.listFor(second).favorites, [a]);
+  assert.deepEqual(store.listFor(second).spaces.map((s) => s.id), [main.activeSpaceId]);
+});
