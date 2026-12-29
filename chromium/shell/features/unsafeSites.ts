@@ -8,9 +8,10 @@
  */
 import type { Store } from '../../shared/store';
 import type { UnsafeSitesView } from '../../shared/types';
+import { addressFor } from '../connection';
 import { broadcast, handle } from '../hub';
 import { incognito } from '../incognito';
-import { allowRule, dangerOf, parseUnsafeList, plausible, unsafeRules, UNSAFE_RULES, type Danger, type UnsafeLists } from '../lib/unsafeSites';
+import { allowRule, dangerOf, parseUnsafeList, plausible, textUpTo, unsafeRules, UNSAFE_RULES, type Danger, type UnsafeLists } from '../lib/unsafeSites';
 
 const LISTS: Record<Danger, string> = { phishing: 'phishing-filter.txt', malware: 'urlhaus-filter-domains.txt' };
 /** The project's own site, then its mirrors. */
@@ -19,7 +20,9 @@ const KEY = 'unsafeSites';
 /** Which lists the rules were made from: by their time, 0 for none. */
 const RULES_KEY = 'unsafeRulesOf';
 const ALLOWED_KEY = incognito ? 'incognito:unsafeAllowed' : 'unsafeAllowed';
+const ALLOW_RULE = incognito ? UNSAFE_RULES.allowIncognito : UNSAFE_RULES.allow;
 const ALARM = 'flecha-unsafe-sites';
+const SOON = 'flecha-unsafe-sites-soon';
 const FRESH_FOR = 12 * 60 * 60_000;
 const MAX_SIZE = 20_000_000;
 const PAGE = 'unsafe.html';
@@ -62,8 +65,7 @@ async function download(name: string, etag?: string): Promise<{ text: string; et
       const answer = await fetch(mirror + name, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', headers: etag ? { 'if-none-match': etag } : {}, signal: AbortSignal.timeout(60_000) });
       if (answer.status === 304) return 'same';
       if (!answer.ok) throw new Error(`${mirror} answered ${answer.status}`);
-      if (Number(answer.headers.get('content-length') ?? 0) > MAX_SIZE) throw new Error(`${mirror} sent too much`);
-      return { text: await answer.text(), etag: answer.headers.get('etag') ?? undefined };
+      return { text: await textUpTo(answer, MAX_SIZE), etag: answer.headers.get('etag') ?? undefined };
     } catch (err) {
       last = err;
     }
@@ -77,6 +79,8 @@ function update(force = false): Promise<void> {
   return (updating ??= (async () => {
     await read;
     if (incognito || !on || (!force && saved && Date.now() - saved.at < FRESH_FOR)) return;
+    // Through Tor or a proxy, as pages go: until that is there, nothing leaves.
+    if (addressFor(MIRRORS[0]) !== MIRRORS[0]) return void (await chrome.alarms.create(SOON, { delayInMinutes: 1 }));
     const next: Saved = { at: Date.now(), lists: { ...saved?.lists } };
     let changed = false;
     problem = false;
@@ -122,7 +126,7 @@ export function setUnsafeSites(enabled: boolean) {
 
 if (!incognito) {
   void chrome.alarms.get(ALARM).then((alarm) => void (alarm ?? chrome.alarms.create(ALARM, { periodInMinutes: 60 })));
-  chrome.alarms.onAlarm.addListener((alarm) => alarm.name === ALARM && void update());
+  chrome.alarms.onAlarm.addListener((alarm) => (alarm.name === ALARM || alarm.name === SOON) && void update());
 }
 
 // ---- the warning ------------------------------------------------------------------------
@@ -155,7 +159,7 @@ handle({
     if (!dangerOf(url, lists) || typeof tabId !== 'number') return;
     allowed.add(new URL(url).hostname);
     await chrome.storage.session.set({ [ALLOWED_KEY]: [...allowed] });
-    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [UNSAFE_RULES.allow], addRules: allowRule(allowed) });
-    await chrome.tabs.update(tabId, { url });
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ALLOW_RULE], addRules: allowRule(allowed, ALLOW_RULE) });
+    await chrome.tabs.update(tabId, { url: addressFor(url, tabId) });
   },
 });

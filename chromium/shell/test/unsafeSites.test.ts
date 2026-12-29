@@ -1,7 +1,13 @@
 /** Dangerous sites: reading the lists, and which addresses they are about. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allowRule, dangerOf, domainsOf, parseUnsafeList, plausible, unsafeRules, UNSAFE_RULES } from '../lib/unsafeSites.ts';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { privacyRules } from '../lib/privacyRules.ts';
+import { allowRule, dangerOf, domainsOf, parseUnsafeList, plausible, textUpTo, unsafeRules, UNSAFE_RULES } from '../lib/unsafeSites.ts';
+
+const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../lib/tailnetRules.ts', import.meta.url))], bundle: true, format: 'iife', globalName: 'rules', write: false, logLevel: 'silent' });
+const { refusals } = new Function(`${outputFiles[0].text}; return rules;`)() as typeof import('../lib/tailnetRules');
 
 const LIST = `! Title: Phishing URL Blocklist
 # another way to say it
@@ -74,4 +80,20 @@ test('the rules hold every host once, in numbers of their own', () => {
   assert.deepEqual(rules.map((r) => r.condition.requestDomains!.length), [2000, 2000, 501]);
   assert.ok(rules.every((r) => r.id >= UNSAFE_RULES.first && r.id < UNSAFE_RULES.allow));
   assert.equal(new Set(rules.flatMap((r) => r.condition.requestDomains!)).size, 4501);
+});
+
+test('a site opened all the same gets around no rule of the connection, Tailscale or HTTPS Only', () => {
+  const [allow] = allowRule(new Set(['bad.test']));
+  const others = [...refusals(['100.64.0.0/10'], []), ...privacyRules({ httpsOnly: true } as never)];
+  assert.ok(others.length > 1);
+  for (const { priority } of others) assert.ok(allow.priority! < priority!);
+  // connection.ts gives all of its rules this one.
+  assert.ok(allow.priority! < 100);
+  assert.ok(unsafeRules(lists).every(({ priority }) => priority! > 3 && priority! < allow.priority!));
+  assert.notEqual(allowRule(new Set(['bad.test']), UNSAFE_RULES.allowIncognito)[0].id, allow.id);
+});
+
+test('a list is read up to its limit, whatever its server says of its length', async () => {
+  assert.equal(await textUpTo(new Response('é.test\nb.test'), 100), 'é.test\nb.test');
+  await assert.rejects(textUpTo(new Response('x'.repeat(101)), 100), /too long/);
 });

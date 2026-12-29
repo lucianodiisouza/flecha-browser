@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { standIn, type StandIn } from './fixtures/standInChrome.ts';
 
-const contents = ['./connection', './features/drmSites', './features/subtitles', './torrents', './siteCopy', './siteIcons', './models'].map((file) => `export * from '${file}';`).join('\n');
+const contents = ['./connection', './features/drmSites', './features/subtitles', './torrents', './siteCopy', './siteIcons', './models', './features/unsafeSites'].map((file) => `export * from '${file}';`).join('\n');
 const { outputFiles } = await build({ stdin: { contents: `${contents}\nexport { call, listen } from './hub';`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) }, bundle: true, platform: 'browser', format: 'iife', globalName: 'shell', write: false, logLevel: 'silent' });
 const patient = (timer: typeof setTimeout | typeof setInterval) => (work: () => void, ms = 0) => timer(work, ms | 0).unref();
 
@@ -134,4 +134,23 @@ test('a site of the private network isn’t saved, and that is what is said', as
   shell.call('saveSite', { scope: 'page' });
   await wait(5);
   assert.match(said('flash')[0], /private network/);
+});
+
+test('the lists of dangerous sites are asked for only once the connection is there, and again soon', async () => {
+  const soon: string[] = [];
+  const alarms = { get: async () => ({}), create: async (name: string) => void soon.push(name), onAlarm: { addListener() {} } };
+  const before = ({ globals }: StandIn) => {
+    const { chrome } = globals as any;
+    chrome.alarms = alarms;
+    chrome.declarativeNetRequest.getDynamicRules = async () => [];
+  };
+  const asked = (chromium: StandIn) => chromium.asked.filter(({ url }) => url.includes('malware-filter'));
+  const waiting = await start(tor, { before });
+  waiting.shell.setUnsafeSites(true);
+  await wait(30);
+  assert.deepEqual(asked(waiting.chromium), []);
+  assert.deepEqual(soon, ['flecha-unsafe-sites-soon']);
+  const { chromium, shell } = await start(direct, { before });
+  shell.setUnsafeSites(true);
+  await until(() => asked(chromium).length);
 });

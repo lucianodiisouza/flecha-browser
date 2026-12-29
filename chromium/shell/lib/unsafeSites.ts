@@ -85,8 +85,15 @@ export function dangerOf(address: string, lists: UnsafeLists, allowed: ReadonlyS
 
 type Rule = chrome.declarativeNetRequest.Rule;
 const EVERYTHING = ['main_frame', 'sub_frame', 'script', 'stylesheet', 'image', 'font', 'object', 'xmlhttprequest', 'ping', 'media', 'websocket', 'other'] as chrome.declarativeNetRequest.ResourceType[];
-/** Rule numbers of these rules' own. */
-export const UNSAFE_RULES = { first: 70_000, most: 900, allow: 70_900 };
+/** Rule numbers of these rules' own. Incognito windows' shell shares the rules, and allows its own hosts. */
+export const UNSAFE_RULES = { first: 70_000, most: 900, allow: 70_900, allowIncognito: 70_901 };
+/**
+ * Over the ad blocker's rules (3 at most). Under all that keeps a page on its way: HTTPS Only
+ * (privacyRules.ts, 50), Tailscale's (tailnetRules.ts, 90) and the connection's (connection.ts,
+ * 100). A site opened all the same must not get around those.
+ */
+const BLOCK = 45;
+const ALLOW = 46;
 const HOSTS_PER_RULE = 2000;
 
 /** The rules for the hosts: Chromium asks nothing of them, not even for a page that sends you there. */
@@ -96,7 +103,7 @@ export function unsafeRules(lists: UnsafeLists): Rule[] {
   for (let i = 0; i < hosts.length && rules.length < UNSAFE_RULES.most; i += HOSTS_PER_RULE) {
     rules.push({
       id: UNSAFE_RULES.first + rules.length,
-      priority: 100,
+      priority: BLOCK,
       action: { type: 'block' as chrome.declarativeNetRequest.RuleActionType },
       condition: { requestDomains: hosts.slice(i, i + HOSTS_PER_RULE), resourceTypes: EVERYTHING },
     });
@@ -105,7 +112,24 @@ export function unsafeRules(lists: UnsafeLists): Rule[] {
 }
 
 /** Lets the hosts opened all the same through. */
-export function allowRule(allowed: ReadonlySet<string>): Rule[] {
+export function allowRule(allowed: ReadonlySet<string>, id = UNSAFE_RULES.allow): Rule[] {
   if (!allowed.size) return [];
-  return [{ id: UNSAFE_RULES.allow, priority: 101, action: { type: 'allow' as chrome.declarativeNetRequest.RuleActionType }, condition: { requestDomains: [...allowed], resourceTypes: EVERYTHING } }];
+  return [{ id, priority: ALLOW, action: { type: 'allow' as chrome.declarativeNetRequest.RuleActionType }, condition: { requestDomains: [...allowed], resourceTypes: EVERYTHING } }];
+}
+
+/** The text of an answer, given up on once it is past `most` bytes: what a server says of its length may be wrong, or missing. */
+export async function textUpTo(answer: Response, most: number): Promise<string> {
+  const reader = answer.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (let size = 0; ; ) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.length;
+    if (size > most) {
+      void reader.cancel().catch(() => undefined);
+      throw new Error('the answer is too long');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
