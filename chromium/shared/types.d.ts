@@ -17,6 +17,8 @@ export interface TabInfo {
   /** Pinned and favorite tabs remember where they started, like Arc. */
   homeUrl?: string;
   loading?: boolean;
+  /** Unread messages in its inbox (Gmail), for the badge on a favorite. */
+  unread?: number;
   /** Where its page was scrolled when it was put to sleep, to go back there once it loads again. */
   scroll?: { url: string; x: number; y: number };
   /** Back from a snooze, and not looked at since. */

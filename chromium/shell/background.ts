@@ -47,6 +47,7 @@ import { SpacesBackup, dayOf, parseSpaces, spacesJson } from './lib/spacesBackup
 import { momentLabel, nextWake, snoozeChoices } from './lib/snooze';
 import { SLEEP_AFTER_HOURS, pageAwake, siteOf, tabAwake, type AwakeReason } from './lib/tabSleep';
 import { isDevUrl } from './lib/consoleBadge';
+import { gmailUnread, isGmail } from './lib/unread';
 import { pageScroll, pageUse, scrollPage } from './tabSleep';
 import { MAX_PAGES } from './lib/aiCompare';
 import { ClosedWindows } from './lib/closedWindows';
@@ -560,7 +561,11 @@ async function start() {
 
   /** The state as a window shows it: everyone's Spaces and tabs, with its own Space, active tabs and sidebar. */
   function uiState(win: Win): UiState {
-    const tabs = Object.fromEntries(Object.entries(store.state.tabs).map(([id, { history, ...tab }]) => [id, tab]));
+    // A page that isn't loaded can't say what's unread now: its last count isn't shown.
+    const loaded = (id: string) => live.has(id) && !asleep.has(live.get(id)!);
+    const tabs = Object.fromEntries(
+      Object.entries(store.state.tabs).map(([id, { history, unread, ...tab }]) => [id, unread && loaded(id) ? { ...tab, unread } : tab]),
+    );
     const active = store.activeTabOf(win.view);
     const state = store.stateFor(win.view);
     return {
@@ -1296,6 +1301,9 @@ async function start() {
     // Going back to a page Chromium had kept says nothing of its title, and a page can be quicker than its tab here.
     else if (info.status === 'complete' && tab.title && !blank) patch.title = tab.title;
     if (blank) patch.title = 'New Tab';
+    const address = patch.url ?? store.state.tabs[id]?.url ?? '';
+    if (!isGmail(address)) patch.unread = undefined;
+    else if (patch.title) patch.unread = gmailUnread(address, patch.title) ?? store.state.tabs[id]?.unread;
     if (info.favIconUrl && !blank) patch.favicon = info.favIconUrl;
     if (blank) patch.favicon = undefined;
     if (info.status) patch.loading = info.status === 'loading';
