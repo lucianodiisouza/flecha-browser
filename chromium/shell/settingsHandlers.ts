@@ -36,6 +36,8 @@ export interface SettingsContext {
   defaultBrowser?(): { isDefault: boolean; canSet: boolean };
   /** Asks macOS to make Flecha the default browser. */
   makeDefaultBrowser?(): Promise<void>;
+  /** Opens the system's folder picker for the downloads folder (patch 0074). */
+  chooseDownloadsFolder?(): Promise<void>;
   /** Opens an archived address again, as a Today tab. */
   reopen?(url: string): void;
   /** The daily backup of the Spaces. */
@@ -104,7 +106,7 @@ export function registerSettings(ctx: SettingsContext) {
 
   const view = (): SettingsView =>
     settingsView(store, {
-      // TODO(chromium): Chromium's download folder (prefs download.default_directory) isn't readable from an extension.
+      // Chromium's own folder, which native.ts registerDownloads keeps in the store.
       downloadsFolder: store.state.downloadsFolder ?? '~/Downloads',
       defaultBrowser: ctx.defaultBrowser?.() ?? { isDefault: false, canSet: false },
       agentEndpoint: ctx.agentEndpoint?.(),
@@ -144,8 +146,11 @@ export function registerSettings(ctx: SettingsContext) {
       return view();
     },
     'settings:open-privacy-settings': () => ctx.openPrivacySettings?.(),
-    // TODO(chromium): needs a native folder picker.
-    'settings:choose-downloads-folder': () => ({ ...view(), ...notYet(t('Choosing the downloads folder')) }),
+    'settings:choose-downloads-folder': async () => {
+      if (!ctx.chooseDownloadsFolder) return { ...view(), ...notYet(t('Choosing the downloads folder')) };
+      await ctx.chooseDownloadsFolder();
+      return view();
+    },
     'settings:make-default-browser': async () => {
       if (!ctx.makeDefaultBrowser) return { ...view(), ...notYet(t('Making Flecha the default browser')) };
       await ctx.makeDefaultBrowser();
