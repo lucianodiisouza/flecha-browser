@@ -390,6 +390,7 @@ const compactFavorites = document.getElementById('compactFavorites') as HTMLInpu
 const darkPages = document.getElementById('darkPages') as HTMLInputElement;
 const sectionTitles = document.getElementById('sectionTitles') as HTMLInputElement;
 const spaceNameFirst = document.getElementById('spaceNameFirst') as HTMLInputElement;
+const recentTabSwitcher = document.getElementById('recentTabSwitcher') as HTMLInputElement;
 const restoreWindows = document.getElementById('restoreWindows') as HTMLInputElement;
 const openLinksInFlechinha = document.getElementById('openLinksInFlechinha') as HTMLInputElement;
 const favoritesPerSpace = document.getElementById('favoritesPerSpace') as HTMLInputElement;
@@ -418,6 +419,7 @@ compactFavorites.addEventListener('change', async () => render(await api.set({ c
 darkPages.addEventListener('change', async () => render(await api.set({ darkPages: darkPages.checked })));
 sectionTitles.addEventListener('change', async () => render(await api.set({ sectionTitles: sectionTitles.checked })));
 spaceNameFirst.addEventListener('change', async () => render(await api.set({ spaceNameFirst: spaceNameFirst.checked })));
+recentTabSwitcher.addEventListener('change', async () => render(await api.set({ recentTabSwitcher: recentTabSwitcher.checked })));
 restoreWindows.addEventListener('change', async () => render(await api.set({ restoreWindows: restoreWindows.checked })));
 openLinksInFlechinha.addEventListener('change', async () => render(await api.set({ openLinksInFlechinha: openLinksInFlechinha.checked })));
 favoritesPerSpace.addEventListener('change', async () => {
@@ -673,6 +675,7 @@ function render(view: SettingsView) {
   darkPages.checked = view.darkPages;
   sectionTitles.checked = view.sectionTitles;
   spaceNameFirst.checked = view.spaceNameFirst;
+  recentTabSwitcher.checked = view.recentTabSwitcher;
   restoreWindows.checked = view.restoreWindows;
   if (!recordingId) {
     shortcuts = view.shortcuts;

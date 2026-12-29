@@ -1,7 +1,8 @@
 /** Recent tab: the walk through a Space's tabs by last use. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WALK_MS, stepRecent } from '../lib/recentTabs.ts';
+import { WALK_MS, recentFirst, stepRecent } from '../lib/recentTabs.ts';
+import { hasHeldModifier } from '../lib/shortcuts.ts';
 
 // Used in the order d (oldest), c, b, a (showing now).
 const tabs = [
@@ -54,4 +55,17 @@ test('a walk ends when another tab is showing, the Space changes or a tab is gon
 test('nothing to do with one tab or none', () => {
   assert.equal(stepRecent(undefined, 's', [tabs[0]], 'a', 1000), null);
   assert.equal(stepRecent(undefined, 's', [], undefined, 1000), null);
+});
+
+test('the switcher lists the tab showing first, then the others by last use', () => {
+  const tabs = [{ id: 'a', lastActive: 1 }, { id: 'b', lastActive: 3 }, { id: 'c', lastActive: 2 }];
+  assert.deepEqual(recentFirst(tabs, 'a'), ['a', 'b', 'c']);
+  assert.deepEqual(recentFirst(tabs, undefined), ['b', 'c', 'a']);
+});
+
+test('the switcher needs a modifier that can be let go', () => {
+  assert.equal(hasHeldModifier('Ctrl+Tab'), true);
+  assert.equal(hasHeldModifier('CmdOrCtrl+Shift+J'), true);
+  assert.equal(hasHeldModifier('Shift+F6'), false);
+  assert.equal(hasHeldModifier(undefined), false);
 });
