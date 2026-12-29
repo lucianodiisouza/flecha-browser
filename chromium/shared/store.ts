@@ -69,7 +69,60 @@ export class Store {
   detachView(view: WindowView) {
     if (!this.views.includes(view)) return;
     this.views = this.views.filter((v) => v !== view);
+    // The last window left has every Space and tab, or there would be no way to the others.
+    if (this.views.length && this.views.every((v) => v.only)) delete this.views[0].only;
     this.changed();
+  }
+
+  /** Opens `view` with `tabId` as its only tab, which leaves the other windows' lists until this window closes. */
+  tearOff(view: WindowView, tabId: string) {
+    view.only = [];
+    this.own(view, tabId);
+    this.attachView(view);
+    this.focusView(view);
+    this.activate(view, tabId);
+  }
+
+  /** `tabId` was picked, opened or dropped in `view`'s window: a window that had it as its own lets go of it. */
+  private own(view: WindowView, tabId: string) {
+    for (const v of this.views) if (v !== view && v.only) v.only = v.only.filter((id) => id !== tabId);
+    if (view.only && !view.only.includes(tabId)) view.only.push(tabId);
+  }
+
+  /** Whether the tab was dragged out into a window of its own. */
+  tornOff(tabId: string) {
+    return this.views.some((v) => v.only?.includes(tabId));
+  }
+
+  /** Whether `view`'s window lists this tab. */
+  private lists(view: WindowView, tabId: string) {
+    return view.only ? view.only.includes(tabId) : !this.tornOff(tabId);
+  }
+
+  /** The tabs `view`'s window lists in the Space it shows, in sidebar order. */
+  listedTabIds(view: WindowView): string[] {
+    return this.allTabIds(this.activeSpaceOf(view)).filter((id) => this.lists(view, id));
+  }
+
+  /** `stateFor`, with just the Spaces and tabs `view`'s window lists: what its sidebar shows. */
+  listFor(view: WindowView): BrowserState {
+    const state = this.stateFor(view);
+    if (!this.views.some((v) => v.only)) return state;
+    const mine = (ids: string[]) => ids.filter((id) => this.lists(view, id));
+    const pinned = (nodes: PinnedNode[]): PinnedNode[] =>
+      nodes.flatMap((n): PinnedNode[] => (n.kind === 'folder' ? [{ ...n, children: pinned(n.children) }] : this.lists(view, n.tabId) ? [n] : []));
+    const spaces = view.only ? state.spaces.filter((s) => s.id === state.activeSpaceId || view.only!.some((id) => this.locate(id)?.space?.id === s.id)) : state.spaces;
+    return {
+      ...state,
+      favorites: mine(state.favorites),
+      spaces: spaces.map((s) => ({
+        ...s,
+        ...(s.favorites ? { favorites: mine(s.favorites) } : {}),
+        // Without their folders in a window of its own tabs: a closed one would hide them.
+        pinned: view.only ? mine(pinnedTabIds(s.pinned)).map((tabId) => ({ kind: 'tab' as const, tabId })) : pinned(s.pinned),
+        today: mine(s.today),
+      })),
+    };
   }
 
   /** A window came to the front: the saved state follows it. */
@@ -121,7 +174,7 @@ export class Store {
   private nextInToday(view: WindowView, space: Space, index: number): string | null {
     const at = Math.min(index, space.today.length - 1);
     const nearest = [...space.today.slice(at), ...space.today.slice(0, Math.max(at, 0)).reverse()];
-    return nearest.find((id) => !this.shownElsewhere(id, view)) ?? null;
+    return nearest.find((id) => this.lists(view, id) && !this.shownElsewhere(id, view)) ?? null;
   }
 
   private setActive(view: WindowView, space: Space, tabId: string | undefined) {
@@ -153,6 +206,7 @@ export class Store {
     const space = target ?? this.activeSpaceOf(view);
     const after = opts.afterTabId ? space.today.indexOf(opts.afterTabId) : -1;
     space.today.splice(after + 1, 0, tab.id);
+    this.own(view, tab.id);
     if (opts.activate !== false) this.setActive(view, space, tab.id);
     this.changed(view);
     return tab;
@@ -164,6 +218,7 @@ export class Store {
     if (!tab) return;
     const loc = this.locate(tabId);
     if (loc?.space) view.activeSpaceId = loc.space.id;
+    this.own(view, tabId);
     this.setActive(view, this.activeSpaceOf(view), tabId);
     tab.lastActive = Date.now();
     this.changed(view);
@@ -197,6 +252,7 @@ export class Store {
         if (s.activeTabId === tabId) s.activeTabId = undefined;
         for (const view of this.views) if (view.activeTabs[s.id] === tabId) view.activeTabs[s.id] = null;
       }
+      for (const view of this.views) if (view.only) view.only = view.only.filter((id) => id !== tabId);
       this.changed();
       return 'unloaded';
     }
@@ -298,6 +354,7 @@ export class Store {
       delete space.splitMode;
     }
 
+    this.own(view, tabId);
     this.detach(tabId, space);
     const insert = (list: string[]) => {
       const i = target.beforeTabId ? list.indexOf(target.beforeTabId) : -1;
@@ -368,6 +425,7 @@ export class Store {
     const space = this.activeSpaceOf(view);
     const current = withTabId ?? this.activeTabIdIn(view, space);
     if (!current || current === tabId || !this.allTabIds(space).includes(tabId) || !this.allTabIds(space).includes(current)) return;
+    for (const id of [tabId, current]) this.own(view, id);
     space.split = side === 'left' ? [tabId, current] : [current, tabId];
     delete space.splitMode;
 
@@ -452,12 +510,12 @@ export class Store {
     this.changed();
   }
 
-  /** Closes the today tabs after `tabId`, or all others when `others` is set. Returns their ids. */
-  closeTodayTabs(tabId: string, which: 'below' | 'others'): string[] {
+  /** Closes the today tabs `view`'s window lists after `tabId`, or all others when `others` is set. Returns their ids. */
+  closeTodayTabs(view: WindowView, tabId: string, which: 'below' | 'others'): string[] {
     const space = this.locate(tabId)?.space;
     if (!space) return [];
     const index = space.today.indexOf(tabId);
-    const ids = space.today.filter((id, i) => (which === 'below' ? i > index : id !== tabId));
+    const ids = space.today.filter((id, i) => this.lists(view, id) && (which === 'below' ? i > index : id !== tabId));
     for (const id of ids) this.closeTab(id);
     return ids;
   }
@@ -711,13 +769,15 @@ export class Store {
     this.changed(view);
   }
 
-  /** Archives every today tab in `view`'s Space. Returns the removed ids. */
+  /** Archives every today tab `view`'s window lists in its Space. Returns the removed ids. */
   clearToday(view: WindowView): string[] {
     const space = this.activeSpaceOf(view);
-    const ids = space.today.splice(0);
-    for (const [index, id] of ids.entries()) {
+    const index = new Map(space.today.map((id, i) => [id, i]));
+    const ids = space.today.filter((id) => this.lists(view, id));
+    space.today = space.today.filter((id) => !ids.includes(id));
+    for (const id of ids) {
       this.archive(this.state.tabs[id]);
-      this.letGo(this.state.tabs[id], space, index);
+      this.letGo(this.state.tabs[id], space, index.get(id)!);
       delete this.state.tabs[id];
     }
     // The windows that showed one of them show nothing (settleViews).
@@ -1232,6 +1292,19 @@ export class Store {
         if (!space) delete view.activeTabs[spaceId];
         // A Space whose active tab went elsewhere shows nothing until you pick a tab.
         else if (tabId && !this.allTabIds(space).includes(tabId)) view.activeTabs[spaceId] = null;
+        // Another window's own tab now: back in that Space, this window starts afresh.
+        else if (tabId && spaceId !== view.activeSpaceId && !this.lists(view, tabId)) delete view.activeTabs[spaceId];
+      }
+      // A window of its own tabs shows one of them, wherever they are.
+      if (view.only) {
+        view.only = view.only.filter((id) => tabs[id] && this.locate(id));
+        const here = this.activeSpaceOf(view);
+        const next = view.only.findLast((id) => this.allTabIds(here).includes(id)) ?? view.only.at(-1);
+        const shown = this.activeTabIdIn(view, here);
+        if (next && !(shown && view.only.includes(shown))) {
+          view.activeSpaceId = this.locate(next)?.space?.id ?? here.id;
+          this.setActive(view, this.activeSpaceOf(view), next);
+        }
       }
       for (const id of Object.keys(view.recent)) if (!tabs[id]) delete view.recent[id];
 
@@ -1239,14 +1312,14 @@ export class Store {
       // On screen in the windows that come first, and in those still to come that keep their tab.
       const taken = new Set(settled.flatMap((v) => this.visibleTabIds(v)));
       const elsewhere = new Set(this.views.filter((v) => v !== view).flatMap((v) => shownWith(this.activeSpaceOf(v), v.activeTabs[v.activeSpaceId] ?? undefined)));
-      const free = (id: string | undefined) => !!id && shownWith(space, id).every((shown) => !elsewhere.has(shown));
+      const free = (id: string | undefined) => !!id && this.lists(view, id) && shownWith(space, id).every((shown) => !elsewhere.has(shown));
       const own = view.activeTabs[space.id];
       if (own === undefined) {
         // The window's first time in this Space: the Space's tab, or its most recently used free one.
         const start = space.activeTabId && this.allTabIds(space).includes(space.activeTabId) ? space.activeTabId : undefined;
         const others = [...pinnedTabIds(space.pinned), ...space.today].filter((id) => tabs[id] && free(id)).sort((a, b) => tabs[b].lastActive - tabs[a].lastActive);
         view.activeTabs[space.id] = !start ? null : free(start) ? start : (others[0] ?? null);
-      } else if (own && shownWith(space, own).some((id) => taken.has(id))) {
+      } else if (own && (!this.lists(view, own) || shownWith(space, own).some((id) => taken.has(id)))) {
         const before = this.allTabIds(space)
           .filter((id) => view.recent[id] !== undefined && free(id))
           .sort((a, b) => view.recent[b] - view.recent[a]);

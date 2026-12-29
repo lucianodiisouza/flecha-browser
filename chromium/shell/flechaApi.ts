@@ -219,6 +219,7 @@ const api: FlechaApi = {
   toggleStayOnTop: cmd('toggleStayOnTop'),
   setTabDragging: cmd('setTabDragging'),
   dropToSplit: cmd('dropToSplit'),
+  tearOff: cmd('tearOff'),
   splitNew: cmd('splitNew'),
   closePeek: cmd('closePeek'),
   // Chromium opens a download only in answer to a click, which a message to the background loses.

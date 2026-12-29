@@ -52,6 +52,7 @@ import { MAX_PAGES } from './lib/aiCompare';
 import { ClosedWindows } from './lib/closedWindows';
 import { followLanguage } from './language';
 import { t, tn } from '../shared/i18n';
+import { dropPlace } from './lib/tearOff';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 import { clearLastSession } from './features/privacy';
 // Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
@@ -559,10 +560,11 @@ async function start() {
   let media: UiState['media'];
 
   /** The state as a window shows it: everyone's Spaces and tabs, with its own Space, active tabs and sidebar. */
-  function uiState(win: Win): UiState {
+  function uiState(win: Win, sidebar: boolean): UiState {
     const tabs = Object.fromEntries(Object.entries(store.state.tabs).map(([id, { history, ...tab }]) => [id, tab]));
     const active = store.activeTabOf(win.view);
-    const state = store.stateFor(win.view);
+    // Settings has every Space and tab, whatever its window lists.
+    const state = sidebar ? store.listFor(win.view) : store.stateFor(win.view);
     return {
       ...state,
       // The notes travel on their own (space-note events), not with every change of tab.
@@ -586,7 +588,7 @@ async function start() {
       shortcuts: shortcutHints(store.state),
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
-      agentFolders: nativeHost?.sessions.folders(store.activeSpaceOf(win.view)),
+      agentFolders: nativeHost?.sessions.folders(state.spaces.find((s) => s.id === state.activeSpaceId)!),
       // It holds a password; what the pages need of it, torrents.ts tells them.
       torrents: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
@@ -600,11 +602,13 @@ async function start() {
 
   /** Every page gets the state of its window; pages of no window that of the window in front. */
   const sendState = () => {
-    const states = new Map<Win, UiState>();
+    const states = new Map<string, UiState>();
     broadcastEach('state', (page) => {
       const win = winFor(page);
-      if (!states.has(win)) states.set(win, uiState(win));
-      return [states.get(win)];
+      const sidebar = page.windowId !== undefined;
+      const key = `${win.id} ${sidebar}`;
+      if (!states.has(key)) states.set(key, uiState(win, sidebar));
+      return [states.get(key)];
     });
     for (const win of wins.values()) sendFrame(win);
   };
@@ -851,12 +855,33 @@ async function start() {
         for (const view of [...store.views].reverse()) {
           const win = winOf(view);
           // A window that closes while it is being shown mustn't keep the others waiting.
-          if (win) await show(win, showing).catch((err) => console.warn('Flecha shell: showing a window failed', err));
+          if (win && !emptied(win)) await show(win, showing).catch((err) => console.warn('Flecha shell: showing a window failed', err));
         }
+        for (const win of [...wins.values()]) if (emptied(win)) await closeEmptied(win);
         rememberViews();
         sendStateSoon();
       })
       .catch((err) => console.error('Flecha shell: sync failed', err));
+  }
+  /** A tab's own window (tearOff) whose tabs all closed or went to other windows. */
+  const emptied = (win: Win) => win.id >= 0 && win.view.only?.length === 0;
+  async function closeEmptied(win: Win) {
+    const windowId = store.views.map(winOf).find((w) => w && w !== win && w.id >= 0 && !w.view.only)?.id;
+    // Pages still in it that are another window's tabs now go on there.
+    const pages = (await chrome.tabs.query({ windowId: win.id })).flatMap((t) => (t.id !== undefined && flechaIdFor(t.id) ? [t.id] : []));
+    if (windowId !== undefined && pages.length) {
+      // Chromium refuses for a moment while a tab is being dragged. Closing the window with a
+      // page still in it would lose the page: it stays open then, and the next sync tries again.
+      const move = () => chrome.tabs.move(pages, { windowId, index: -1 }).then(() => true, () => false);
+      let moved = await move();
+      for (let i = 0; i < 10 && !moved; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        moved = await move();
+      }
+      if (!moved) return console.warn('Flecha shell: moving a tab between windows failed');
+    }
+    // Chromium has closed it already if that was all it had.
+    await chrome.windows.remove(win.id).catch(() => undefined);
   }
   /** Resolves once sync() has nothing left to do. */
   async function settled() {
@@ -1221,6 +1246,31 @@ async function start() {
     return navigateTab(chromeId, addressFor(address, chromeId));
   }
 
+  /** A tab dropped outside its window: a new window has it, page and all, as its only tab, where it was dropped. */
+  async function tearOff(tabId: string, x: number, y: number) {
+    const from = here();
+    if (!store.state.tabs[tabId]) return;
+    // One half of a split goes alone. A responsive mirror ends with its split: nothing to show.
+    if (store.activeSpaceOf(from.view).split?.includes(tabId)) exitSplit(from);
+    if (!store.state.tabs[tabId]) return;
+    // Already alone in its window: that window goes there.
+    if (from.view.only?.length === 1) return placeWindow(from.id, x, y);
+    await opening;
+    const win = makeWin(-1, store.createView({ from: from.view }));
+    const id = await windowIdOf(win);
+    await placeWindow(id, x, y);
+    if (wins.get(id) === win) store.tearOff(win.view, tabId);
+  }
+
+  /** Puts a window where a tab was dropped. */
+  async function placeWindow(id: number, x: number, y: number) {
+    // The source may be maximized, and the new window with it.
+    const [size, screens] = await Promise.all([chrome.windows.update(id, { state: 'normal' }), chrome.system.display.getInfo()]);
+    const { width = 0, height = 0 } = size ?? {};
+    const place = dropPlace(x, y, { width, height }, screens.map((s) => s.workArea));
+    if (place) await chrome.windows.update(id, place).catch((err) => console.warn('Flecha shell: placing a window failed', err));
+  }
+
   async function refreshNav(win: Win) {
     const asked = ++win.navAsked;
     const chromeId = activeChromeId(win);
@@ -1253,7 +1303,7 @@ async function start() {
    */
   function landingWin(win: Win, spaceId: string | undefined) {
     if (!spaceId || win.view.activeSpaceId === spaceId) return win;
-    const there = store.views.map(winOf).find((w) => w?.view.activeSpaceId === spaceId);
+    const there = store.views.map(winOf).find((w) => w?.view.activeSpaceId === spaceId && !w.view.only);
     if (!there) return win;
     if (there.id >= 0) void chrome.windows.update(there.id, { focused: true }).catch(() => undefined);
     return there;
@@ -1716,6 +1766,7 @@ async function start() {
     moveSpace: spacesOnly((id: string, beforeId?: string) => store.moveSpace(String(id), typeof beforeId === 'string' ? beforeId : undefined)),
     newSpace: spacesOnly(() => {
       const win = here();
+      if (win.view.only) return flash(win, 'New Spaces open in the main window');
       editSpace(store.newSpace(win.view).id, win);
     }),
     editSpace: spacesOnly((id: string) => editSpace(String(id))),
@@ -1862,7 +1913,7 @@ async function start() {
       const tab = store.state.tabs[id];
       if (tab?.homeUrl) store.updateTab(id, { homeUrl: tab.url });
     },
-    closeTabs: (id: string, which: string) => void unload(store.closeTodayTabs(id, which === 'others' ? 'others' : 'below')),
+    closeTabs: (id: string, which: string) => void unload(store.closeTodayTabs(here().view, id, which === 'others' ? 'others' : 'below')),
     updateSpace: (id: string, patch: { name?: string; emoji?: string; color?: string }) => store.updateSpace(id, patch ?? {}),
     setPinnedCollapsed: (id: string, collapsed: boolean) => store.setPinnedCollapsed(String(id), !!collapsed),
     openApplePasswords: () => {
@@ -1972,6 +2023,7 @@ async function start() {
     exitSplit: () => exitSplit(),
     swapSplit: () => store.swapSplit(here().view),
     dropToSplit: (id: string, side: string) => dropToSplit(String(id), side === 'left' ? 'left' : 'right'),
+    tearOff: (id: string, x: number, y: number) => tearOff(String(id), Number(x), Number(y)),
     splitNew: (input: string) => {
       const { view } = here();
       store.splitWith(view, openTab(input, false, view).id);
@@ -2084,7 +2136,7 @@ async function start() {
   /** ⌘1–⌘8 pick a tab by position (favorites, then pinned, then today); ⌘9 the last one. */
   function selectTabIndex(index: number) {
     const { view } = here();
-    const ids = store.allTabIds(store.activeSpaceOf(view));
+    const ids = store.listedTabIds(view);
     const id = index < 0 ? ids[ids.length - 1] : ids[index];
     if (id) store.activate(view, id);
   }
@@ -2094,7 +2146,7 @@ async function start() {
     const { view } = here();
     const space = store.activeSpaceOf(view);
     const active = store.activeTabIdIn(view, space);
-    const ids = store.allTabIds(space).filter((id) => id === active || !store.shownElsewhere(id, view));
+    const ids = store.listedTabIds(view).filter((id) => id === active || !store.shownElsewhere(id, view));
     if (!ids.length) return;
     const i = active ? ids.indexOf(active) : -1;
     store.activate(view, ids[(i + step + ids.length) % ids.length]);
@@ -2110,7 +2162,7 @@ async function start() {
     const { view } = win;
     const space = store.activeSpaceOf(view);
     const active = store.activeTabIdIn(view, space);
-    const tabs = store.allTabIds(space).flatMap((id) => {
+    const tabs = store.listedTabIds(view).flatMap((id) => {
       const lastActive = store.lastShown(view, id);
       return lastActive !== undefined && (id === active || !store.shownElsewhere(id, view)) ? [{ id, lastActive }] : [];
     });
