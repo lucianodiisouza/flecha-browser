@@ -29,6 +29,7 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
+import { setUnsafeSites } from './features/unsafeSites';
 import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
 import { showPasswordMenu } from './features/passwordMenu';
 import type { CompiledBoost } from '../shared/compileBoost';
@@ -128,6 +129,9 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   const adBlockOn = () => store.state.adBlock !== false;
   void setAdBlocking(adBlockOn());
 
+  // ---- the warning before dangerous sites: on unless turned off in Settings ----
+  const warnOn = () => store.state.warnUnsafeSites !== false;
+  setUnsafeSites(warnOn());
   // ---- privacy for every day: follows state.privacy ----
   void followPrivacy(store.state.privacy, inTorWindow);
   // ---- cookie banners: follows state.refuseCookieBanners and the sites left out ----
@@ -140,6 +144,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   store.onChange(() => {
     phone.sync();
     void setAdBlocking(adBlockOn());
+    setUnsafeSites(warnOn());
     void followPrivacy(store.state.privacy, inTorWindow);
     void setRefuseCookies(!!store.state.refuseCookieBanners);
     syncDarkMode(store.state);

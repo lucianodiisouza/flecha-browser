@@ -1084,6 +1084,11 @@ export class Store {
     this.changed();
   }
 
+  setWarnUnsafeSites(enabled: boolean) {
+    this.state.warnUnsafeSites = enabled;
+    this.changed();
+  }
+
   /** Saved without notifying listeners: nothing on screen depends on it. */
   setWindowBounds(bounds: WindowBounds) {
     this.state.window = bounds;

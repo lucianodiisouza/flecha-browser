@@ -270,6 +270,8 @@ export interface BrowserState {
   consoleBadgeHiddenHosts?: string[];
   /** Built-in ad and tracker blocking; on unless turned off. */
   adBlock?: boolean;
+  /** Dangerous sites get a warning first; on unless turned off. */
+  warnUnsafeSites?: boolean;
   /** Cookie banners are answered for you, with a refusal or with the necessary cookies only. Default off. */
   refuseCookieBanners?: boolean;
   /** Hosts (and their subdomains) whose cookie banners are left to you. */
@@ -557,6 +559,8 @@ export interface FlechinhaApi {
 /** What the settings page shows. */
 export interface SettingsView {
   adBlock: boolean;
+  /** The warning before dangerous sites, and how its lists are doing. */
+  unsafeSites: UnsafeSitesView;
   searchEngine: SearchEngineId;
   searchEngines: Array<{ id: SearchEngineId; name: string }>;
   /** For display only, with the home folder shortened to ~. */
@@ -617,9 +621,20 @@ export interface BackupFailure {
   privacy?: boolean;
 }
 
+export interface UnsafeSitesView {
+  on: boolean;
+  /** When the lists were last updated; undefined before the first time. */
+  updated?: number;
+  /** How many sites and pages are on them. */
+  count: number;
+  /** The last try to update them failed; the next hour tries again. */
+  problem?: boolean;
+}
+
 /** The downloads folder is only changed through the folder picker, never set directly. */
-export type SettingsPatch = Partial<Omit<SettingsView, 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint' | 'spacesBackup'>> & {
+export type SettingsPatch = Partial<Omit<SettingsView, 'unsafeSites' | 'searchEngines' | 'downloadsFolder' | 'defaultBrowser' | 'agent' | 'shortcuts' | 'notice' | 'spaces' | 'tint' | 'spacesBackup'>> & {
   agentEnabled?: boolean;
+  warnUnsafeSites?: boolean;
   /** A search service for agents: a key for Brave, an address for SearXNG; `service: ''` for the engine. */
   agentSearch?: { service: string; value?: string };
   spacesBackupEnabled?: boolean;

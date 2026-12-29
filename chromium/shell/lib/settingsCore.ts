@@ -23,6 +23,8 @@ export interface SettingsEnvironment {
   downloadsFolder: string;
   defaultBrowser: SettingsView['defaultBrowser'];
   agentEndpoint?: string;
+  /** How the lists of dangerous sites are doing. */
+  unsafeSites?: SettingsView['unsafeSites'];
   /** Why Flecha's native host last failed to start or stopped. */
   hostError?: string;
   /** The Spaces are being backed up right now. */
@@ -44,6 +46,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
   const s = store.state;
   return {
     adBlock: s.adBlock !== false,
+    unsafeSites: env.unsafeSites ?? { on: s.warnUnsafeSites !== false, count: 0 },
     searchEngine: s.searchEngine ?? 'google',
     downloadsFolder: env.downloadsFolder,
     askWhereToSave: !!s.askWhereToSave,
@@ -186,6 +189,7 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
     store.setAgent({ enabled: patch.agentEnabled, token: store.state.agent?.token || newToken() });
     await effects.agent(patch.agentEnabled).catch((err) => console.error('Agent bridge failed', err));
   }
+  if (patch.warnUnsafeSites !== undefined) store.setWarnUnsafeSites(!!patch.warnUnsafeSites);
   if (patch.agentSearch !== undefined) {
     const search = agentSearch(patch.agentSearch?.service, patch.agentSearch?.value);
     store.setAgent({ enabled: !!store.state.agent?.enabled, token: store.state.agent?.token ?? '', search });

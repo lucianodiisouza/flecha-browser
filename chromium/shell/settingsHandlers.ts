@@ -11,6 +11,7 @@ import { IS_MAC, IS_WINDOWS } from './lib/shortcuts';
 import type { SpacesBackup } from './lib/spacesBackup';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
+import { unsafeSitesView } from './features/unsafeSites';
 import { ICLOUD_PASSWORDS_PAGE, PASSWORD_MANAGER_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, type PasswordPage } from './passwords';
 import type { AutofillSetting } from '../shared/types';
 import { forgetPagesSince } from './features/pageSearch';
@@ -107,6 +108,7 @@ export function registerSettings(ctx: SettingsContext) {
       downloadsFolder: store.state.downloadsFolder ?? '~/Downloads',
       defaultBrowser: ctx.defaultBrowser?.() ?? { isDefault: false, canSet: false },
       agentEndpoint: ctx.agentEndpoint?.(),
+      unsafeSites: unsafeSitesView(store),
       hostError: ctx.hostError?.(),
       backingUp: ctx.spacesBackup?.()?.isRunning,
     });
