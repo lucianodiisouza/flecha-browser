@@ -1,5 +1,8 @@
-import type { ArchivedTab, BrowserState, DropTarget, Environment, LinkRule, PinnedNode, SearchEngineId, Space, TabInfo, TabPlacement, WindowBounds, WindowView } from './types';
+import type { ArchivedTab, BrowserState, DropTarget, Environment, GlassStrength, LinkRule, PinnedNode, PrivacySettings, SearchEngineId, SnoozedTab, Space, TabInfo, TabPlacement, TidyUndo, WindowBounds, WindowView } from './types';
 import type { ArcImport, ImportNode } from './importApply';
+import { cut, firstGrapheme, plainHost, plainPath } from './unicode.ts';
+// With its extension, so the tests can load this file.
+import { isLanguage, t, type Language } from './i18n.ts';
 
 const SPACE_COLORS = ['#cdd9f7', '#f6d6cc', '#d3ecd5', '#e8d6f3', '#f5e7c4', '#cfe8ec'];
 const SPACE_EMOJIS = ['🏠', '💼', '🎨', '📚', '🧪', '🎮'];
@@ -30,6 +33,7 @@ export class Store {
 
   constructor(private persistence: StatePersistence) {
     this.state = this.load() ?? this.initialState();
+    cleanNotes(this.state);
   }
 
   onChange(fn: () => void) {
@@ -177,8 +181,10 @@ export class Store {
   /**
    * Today tabs are archived and removed. Pinned tabs and favorites stay in the
    * sidebar and only unload, going back to their home URL (Arc's behaviour).
+   * Without `keep`, a Today tab leaves nothing in the archive.
+   * `goOn`: a window that showed it goes on to the next one; otherwise it shows none.
    */
-  closeTab(tabId: string): 'removed' | 'unloaded' {
+  closeTab(tabId: string, { keep = true, goOn = true } = {}): 'removed' | 'unloaded' {
     const tab = this.state.tabs[tabId];
     const loc = this.locate(tabId);
     if (!tab || !loc) return 'removed';
@@ -186,6 +192,7 @@ export class Store {
     if (loc.zone !== 'today' || !loc.space) {
       if (tab.homeUrl) tab.url = tab.homeUrl;
       delete tab.history;
+      delete tab.scroll;
       for (const s of this.state.spaces) {
         if (s.activeTabId === tabId) s.activeTabId = undefined;
         for (const view of this.views) if (view.activeTabs[s.id] === tabId) view.activeTabs[s.id] = null;
@@ -194,16 +201,87 @@ export class Store {
       return 'unloaded';
     }
 
-    const space = loc.space;
-    const index = space.today.indexOf(tabId);
-    space.today.splice(index, 1);
-    this.archive(tab);
-    delete this.state.tabs[tabId];
-    // The windows that showed it go on to the tab that took its place in Today.
-    if (space.activeTabId === tabId) space.activeTabId = space.today[Math.min(index, space.today.length - 1)];
-    for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = this.nextInToday(view, space, index);
+    if (keep) this.archive(tab);
+    this.letGo(tab, loc.space, loc.space.today.indexOf(tabId));
+    this.dropToday(loc.space, tabId, goOn);
     this.changed();
     return 'removed';
+  }
+
+  /** Takes a tab out of a Space's Today list, and out of the sidebar. */
+  private dropToday(space: Space, tabId: string, goOn = true) {
+    const index = space.today.indexOf(tabId);
+    space.today.splice(index, 1);
+    delete this.state.tabs[tabId];
+    // The windows that showed it go on to the tab that took its place in Today.
+    if (space.activeTabId === tabId) space.activeTabId = goOn ? space.today[Math.min(index, space.today.length - 1)] : undefined;
+    for (const view of this.views) if (view.activeTabs[space.id] === tabId) view.activeTabs[space.id] = goOn ? this.nextInToday(view, space, index) : null;
+  }
+
+  /**
+   * Puts a tab away until `wakeAt`: it leaves Today and comes back there. A pinned tab or a
+   * favorite keeps its place and unloads, as when closed; the page it was on comes back as a
+   * Today tab, with an id of its own. Returns nothing if there was no page to snooze.
+   */
+  snoozeTab(view: WindowView, tabId: string, wakeAt: number): SnoozedTab | undefined {
+    const tab = this.state.tabs[tabId];
+    const loc = this.locate(tabId);
+    if (!tab || !loc || tab.url === 'about:blank') return undefined;
+    const pinned = loc.zone !== 'today' || !loc.space;
+    const item: SnoozedTab = { id: pinned ? randomUUID() : tabId, url: tab.url, title: tab.title, spaceId: (loc.space ?? this.activeSpaceOf(view)).id, wakeAt };
+    if (tab.favicon) item.favicon = tab.favicon;
+    if (tab.muted) item.muted = true;
+    if (tab.scroll) item.scroll = tab.scroll;
+    // A pinned tab's own name is the pin's, not the page's.
+    if (tab.customTitle && !pinned) item.customTitle = tab.customTitle;
+    this.state.snoozed = [...(this.state.snoozed ?? []), item];
+    if (pinned) this.closeTab(tabId);
+    else this.dropToday(loc.space!, tabId);
+    this.changed();
+    return item;
+  }
+
+  /** Where a snoozed tab's page was scrolled, once the page has said. */
+  setSnoozedScroll(id: string, scroll: TabInfo['scroll']) {
+    if (!this.state.snoozed?.some((s) => s.id === id)) return;
+    this.state.snoozed = this.state.snoozed.map((s) => (s.id === id ? { ...s, scroll } : s));
+    this.changed();
+  }
+
+  /** Brings back the snoozed tabs that are due, marked so; no window goes to them. */
+  wakeSnoozed(now = Date.now()): TabInfo[] {
+    // Anything that isn't a time to come is due: better back early than never.
+    const due = (this.state.snoozed ?? []).filter((s) => !(s.wakeAt > now)).sort((a, b) => a.wakeAt - b.wakeAt);
+    const tabs = due.map((item) => Object.assign(this.unsnooze(item), { returned: true }));
+    if (tabs.length) this.changed();
+    return tabs;
+  }
+
+  /** Brings a snoozed tab back now, and shows it. */
+  openSnoozed(view: WindowView, id: string) {
+    const item = this.state.snoozed?.find((s) => s.id === id);
+    if (item) this.activate(view, this.unsnooze(item).id);
+  }
+
+  /** A snoozed tab won't come back: it goes to the archive, as a closed tab does. */
+  cancelSnoozed(id: string) {
+    const item = this.state.snoozed?.find((s) => s.id === id);
+    if (!item) return;
+    this.state.snoozed = this.state.snoozed!.filter((s) => s !== item);
+    this.archive(item);
+    this.changed();
+  }
+
+  /** At the top of Today in its Space, or in the active one if that is gone. */
+  private unsnooze(item: SnoozedTab): TabInfo {
+    this.state.snoozed = this.state.snoozed!.filter((s) => s !== item);
+    const { spaceId, wakeAt: _wakeAt, ...kept } = item;
+    const space = this.state.spaces.find((s) => s.id === spaceId) ?? this.frontSpace;
+    // Used just now, as far as the auto-archive goes: it wasn't there to be looked at.
+    const tab: TabInfo = { ...kept, lastActive: Date.now() };
+    this.state.tabs[tab.id] = tab;
+    space.today.unshift(tab.id);
+    return tab;
   }
 
   /** Moves a tab between favorites, pinned (optionally into a folder) and today, in `view`'s Space. */
@@ -395,12 +473,12 @@ export class Store {
   }
 
   /** In the Space `where` names (`view`'s, to say the one its window shows), optionally inside a folder. Returns the new folder's id. */
-  newFolder(name = 'New Folder', where: { view?: WindowView; spaceId?: string; parentId?: string } = {}): string | undefined {
+  newFolder(name = t('New Folder'), where: { view?: WindowView; spaceId?: string; parentId?: string } = {}): string | undefined {
     const space = where.spaceId ? this.state.spaces.find((s) => s.id === where.spaceId) : where.view && this.activeSpaceOf(where.view);
     const list = where.parentId ? (space && findFolder(space.pinned, where.parentId))?.children : space?.pinned;
     if (!list) return undefined;
     const id = randomUUID();
-    list.push({ kind: 'folder', id, name: name.trim().slice(0, 80) || 'New Folder', open: true, children: [] });
+    list.push({ kind: 'folder', id, name: cut(name.trim(), 80) || t('New Folder'), open: true, children: [] });
     this.changed();
     return id;
   }
@@ -463,12 +541,77 @@ export class Store {
     return true;
   }
 
+  /**
+   * Tidy Tabs: each group of the Space's Today tabs becomes a pinned folder. Tabs that have left
+   * Today since are passed over, and a group with fewer than two left isn't made. Returns what
+   * `untidyToday` needs, or undefined when nothing changed.
+   */
+  tidyToday(spaceId: string, groups: Array<{ name: string; tabs: string[] }>): TidyUndo | undefined {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    if (!space) return undefined;
+    const undo: TidyUndo = { spaceId, today: [...space.today], folders: [], ...(space.pinnedCollapsed ? { pinnedCollapsed: true } : {}) };
+    for (const { name, tabs } of groups) {
+      const ids = space.today.filter((id) => tabs.includes(id));
+      if (ids.length < 2) continue;
+      const id = randomUUID();
+      space.pinned.push({ kind: 'folder', id, name: name.trim().slice(0, 80) || 'New Folder', open: true, children: ids.map((tabId) => ({ kind: 'tab', tabId })) });
+      space.today = space.today.filter((tabId) => !ids.includes(tabId));
+      for (const tabId of ids) this.state.tabs[tabId].homeUrl ??= this.state.tabs[tabId].url;
+      undo.folders.push(id);
+    }
+    if (!undo.folders.length) return undefined;
+    delete space.pinnedCollapsed;
+    this.changed();
+    return undo;
+  }
+
+  /** What's left of a `tidyToday`: its folders that are still there, and the tabs it put in them. */
+  private tidied({ spaceId, today, folders }: TidyUndo) {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    const made = space ? folders.flatMap((id) => findFolder(space.pinned, id) ?? []) : [];
+    const back = new Set(made.flatMap((folder) => pinnedTabIds(folder.children)).filter((id) => today.includes(id)));
+    return space && back.size ? { space, made, back } : undefined;
+  }
+
+  /** Whether `untidyToday` has something to put back. */
+  canUntidy(undo: TidyUndo): boolean {
+    return !!this.tidied(undo);
+  }
+
+  /**
+   * Undoes `tidyToday`: the tabs still in its folders go back to their places in Today. A folder
+   * that got other tabs since stays, with those. Returns whether anything went back.
+   */
+  untidyToday(undo: TidyUndo): boolean {
+    const left = this.tidied(undo);
+    if (!left) return false;
+    const { space, made, back } = left;
+    const { today, pinnedCollapsed } = undo;
+    for (const folder of made) {
+      for (const id of back) removePinned(folder.children, id);
+      const parent = findParentList(space.pinned, folder.id)!;
+      if (!folder.children.length) parent.splice(parent.indexOf(folder), 1);
+    }
+    today.forEach((id, i) => {
+      if (!back.has(id)) return;
+      delete this.state.tabs[id].homeUrl;
+      // Behind the tab that was before it, else ahead of the one that was after it.
+      const before = today.slice(0, i).findLast((other) => space.today.includes(other));
+      const after = today.slice(i + 1).find((other) => space.today.includes(other));
+      const at = before ? space.today.indexOf(before) + 1 : after ? space.today.indexOf(after) : space.today.length;
+      space.today.splice(at, 0, id);
+    });
+    if (pinnedCollapsed) space.pinnedCollapsed = true;
+    this.changed();
+    return true;
+  }
+
   /** `view`'s window switches to the new Space; without one nothing does (Settings adds a Space without leaving the current one). */
   newSpace(view?: WindowView): Space {
     const n = this.state.spaces.length;
     const space: Space = {
       id: randomUUID(),
-      name: `Space ${n + 1}`,
+      name: t('Space {n}', { n: n + 1 }),
       emoji: SPACE_EMOJIS[n % SPACE_EMOJIS.length],
       color: SPACE_COLORS[n % SPACE_COLORS.length],
       pinned: [],
@@ -498,11 +641,35 @@ export class Store {
   updateSpace(spaceId: string, patch: { name?: string; emoji?: string; color?: string }) {
     const space = this.state.spaces.find((s) => s.id === spaceId);
     if (!space) return;
-    const name = typeof patch.name === 'string' ? patch.name.trim().slice(0, 40) : '';
+    const name = typeof patch.name === 'string' ? cut(patch.name.trim(), 40) : '';
     if (name) space.name = name;
-    if (typeof patch.emoji === 'string') space.emoji = [...patch.emoji.trim()].slice(0, 2).join('') || undefined;
+    if (typeof patch.emoji === 'string') space.emoji = firstGrapheme(patch.emoji);
     if (typeof patch.color === 'string' && /^#[0-9a-f]{6}$/i.test(patch.color)) space.color = patch.color.toLowerCase();
     this.changed();
+  }
+
+  /** A Space's note, empty if it has none. */
+  noteOf(spaceId: string): string {
+    return this.state.spaces.find((s) => s.id === spaceId)?.note ?? '';
+  }
+
+  /**
+   * Saves a Space's note, kept as it is typed (spaces and blank lines too) up to NOTE_LIMIT.
+   * Returns the note as stored, or undefined for a Space that isn't there (deleted while an edit
+   * was on its way). An empty note is no note.
+   */
+  setNote(spaceId: string, text: string): string | undefined {
+    const space = this.state.spaces.find((s) => s.id === spaceId);
+    if (!space) return undefined;
+    const note = clampNote(text);
+    const before = hasNote(space.note);
+    if (note === (space.note ?? '')) return note;
+    if (note) space.note = note;
+    else delete space.note;
+    // Typing in a note isn't a change the sidebar draws; only a note coming or going is.
+    if (before !== hasNote(note)) this.changed();
+    else this.scheduleSave();
+    return note;
   }
 
   setPinnedCollapsed(spaceId: string, collapsed: boolean) {
@@ -548,8 +715,9 @@ export class Store {
   clearToday(view: WindowView): string[] {
     const space = this.activeSpaceOf(view);
     const ids = space.today.splice(0);
-    for (const id of ids) {
+    for (const [index, id] of ids.entries()) {
       this.archive(this.state.tabs[id]);
+      this.letGo(this.state.tabs[id], space, index);
       delete this.state.tabs[id];
     }
     // The windows that showed one of them show nothing (settleViews).
@@ -565,10 +733,12 @@ export class Store {
     const cutoff = Date.now() - hours * 60 * 60 * 1000;
     const removed: string[] = [];
     for (const space of this.state.spaces) {
-      space.today = space.today.filter((id) => {
+      space.today = space.today.filter((id, index) => {
         const tab = this.state.tabs[id];
-        if (!tab || id === space.activeTabId || this.views.some((v) => v.activeTabs[space.id] === id) || tab.lastActive >= cutoff) return true;
+        // One back from a snooze waits until you've seen it.
+        if (!tab || tab.returned || id === space.activeTabId || this.views.some((v) => v.activeTabs[space.id] === id) || tab.lastActive >= cutoff) return true;
         this.archive(tab);
+        this.letGo(tab, space, index);
         delete this.state.tabs[id];
         removed.push(id);
         return false;
@@ -605,8 +775,18 @@ export class Store {
     this.changed();
   }
 
-  setAgent(agent: { enabled: boolean; token: string }) {
-    this.state.agent = agent;
+  setAgent(agent: Partial<NonNullable<BrowserState['agent']>> & { enabled: boolean; token: string }) {
+    this.state.agent = { ...this.state.agent, ...agent };
+    this.changed();
+  }
+
+  setSpacesBackup(patch: Partial<NonNullable<BrowserState['spacesBackup']>>) {
+    this.state.spacesBackup = { enabled: false, ...this.state.spacesBackup, ...patch };
+    this.changed();
+  }
+
+  setTorrents(torrents: BrowserState['torrents']) {
+    this.state.torrents = torrents;
     this.changed();
   }
 
@@ -624,20 +804,37 @@ export class Store {
     this.changed();
   }
 
-  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; peekShiftClick?: boolean; monochromeIcons?: boolean; compactFavorites?: boolean; sectionTitles?: boolean; spaceNameFirst?: boolean; restoreWindows?: boolean }) {
+  setPreferences(prefs: { theme?: 'system' | 'light' | 'dark'; peekPinnedLinks?: boolean; peekShiftClick?: boolean; monochromeIcons?: boolean; compactFavorites?: boolean; glass?: boolean; glassStrength?: GlassStrength; darkPages?: boolean; sectionTitles?: boolean; spaceNameFirst?: boolean; restoreWindows?: boolean }) {
     if (prefs.theme && ['system', 'light', 'dark'].includes(prefs.theme)) this.state.theme = prefs.theme;
     if (typeof prefs.peekPinnedLinks === 'boolean') this.state.peekPinnedLinks = prefs.peekPinnedLinks;
     if (typeof prefs.peekShiftClick === 'boolean') this.state.peekShiftClick = prefs.peekShiftClick;
     if (typeof prefs.monochromeIcons === 'boolean') this.state.monochromeIcons = prefs.monochromeIcons;
     if (typeof prefs.compactFavorites === 'boolean') this.state.compactFavorites = prefs.compactFavorites;
+    if (typeof prefs.glass === 'boolean') this.state.glass = prefs.glass;
+    if (prefs.glassStrength && ['subtle', 'normal', 'strong'].includes(prefs.glassStrength)) this.state.glassStrength = prefs.glassStrength;
+    if (typeof prefs.darkPages === 'boolean') this.state.darkPages = prefs.darkPages;
     if (typeof prefs.sectionTitles === 'boolean') this.state.sectionTitles = prefs.sectionTitles;
     if (typeof prefs.spaceNameFirst === 'boolean') this.state.spaceNameFirst = prefs.spaceNameFirst;
     if (typeof prefs.restoreWindows === 'boolean') this.state.restoreWindows = prefs.restoreWindows;
     this.changed();
   }
 
+  /** Dark Mode for one site. A choice that matches the one for every site isn't kept. */
+  setDarkSite(site: string, on: boolean) {
+    const sites = (this.state.darkSites ??= {});
+    if (on === !!this.state.darkPages) delete sites[site];
+    else sites[site] = on;
+    this.changed();
+  }
+
   setOnboarded(done: boolean) {
     this.state.onboarded = done;
+    this.changed();
+  }
+
+  /** 'auto' (or anything that isn't a language) follows the system. */
+  setLanguage(language: Language | 'auto') {
+    this.state.language = isLanguage(language) ? language : undefined;
     this.changed();
   }
 
@@ -797,8 +994,41 @@ export class Store {
     this.changed();
   }
 
+  setDrm(prefs: { openInSafari?: boolean; hosts?: string[] | null }) {
+    if (typeof prefs.openInSafari === 'boolean') this.state.openDrmInSafari = prefs.openInSafari;
+    if (prefs.hosts === null) delete this.state.drmHosts;
+    else if (prefs.hosts) this.state.drmHosts = prefs.hosts;
+    this.changed();
+  }
+
   setBlockThirdPartyCookies(block: boolean) {
     this.state.blockThirdPartyCookies = !!block;
+    this.changed();
+  }
+
+  setPrivacy(patch: PrivacySettings) {
+    const on = Object.entries(patch ?? {}).filter(([, value]) => typeof value === 'boolean');
+    this.state.privacy = { ...this.state.privacy, ...Object.fromEntries(on) };
+    this.changed();
+  }
+
+  setCleanLinks(enabled: boolean) {
+    this.state.cleanLinks = !!enabled;
+    this.changed();
+  }
+
+  setRefuseCookieBanners(refuse: boolean) {
+    this.state.refuseCookieBanners = !!refuse;
+    this.changed();
+  }
+
+  setCookieBannerExceptions(hosts: string[]) {
+    this.state.cookieBannerExceptions = hosts;
+    this.changed();
+  }
+
+  setPageSearch(on: boolean) {
+    this.state.pageSearch = !!on;
     this.changed();
   }
 
@@ -818,8 +1048,21 @@ export class Store {
     this.changed();
   }
 
+  /** Settings › Subtitles; a preference given as undefined goes back to its default. */
+  setSubtitles(prefs: import('./subtitles').SubtitlePrefs) {
+    this.state.subtitles = { ...this.state.subtitles, ...prefs };
+    this.changed();
+  }
+
   setArchiveAfter(hours: number) {
     this.state.archiveAfterHours = Math.max(0, hours);
+    this.changed();
+  }
+
+  /** When idle tabs go to sleep, in hours (0: never), and the sites that stay awake. */
+  setSleep(prefs: { afterHours?: number; neverSites?: string[] }) {
+    if (typeof prefs.afterHours === 'number') this.state.sleepAfterHours = Math.max(0, prefs.afterHours);
+    if (Array.isArray(prefs.neverSites)) this.state.neverSleepSites = [...new Set(prefs.neverSites.map(String))].sort();
     this.changed();
   }
 
@@ -841,12 +1084,12 @@ export class Store {
     this.changed();
   }
 
-  /** Saved without notifying listeners: nothing on screen depends on it. */
   setWarnUnsafeSites(enabled: boolean) {
     this.state.warnUnsafeSites = enabled;
     this.changed();
   }
 
+  /** Saved without notifying listeners: nothing on screen depends on it. */
   setWindowBounds(bounds: WindowBounds) {
     this.state.window = bounds;
     this.scheduleSave();
@@ -935,9 +1178,12 @@ export class Store {
   /** Takes over another Flecha's whole state (its Spaces, tabs and settings), as if it had been loaded. */
   replaceState(state: BrowserState): boolean {
     if (!state?.spaces?.length || !state.tabs) return false;
+    dropBadSnoozed(state);
     // Every window takes the new state up as a session does: its Space and its active tabs.
     const sameTabs = Object.keys(state.tabs).every((id) => this.state.tabs[id]);
-    this.state = state;
+    cleanNotes(state);
+    // The torrent app and its login are this Flecha's: they aren't in an exported file, and never come from one.
+    this.state = { ...state, torrents: this.state.torrents };
     if (!sameTabs) for (const view of this.views) Object.assign(view, { activeSpaceId: state.activeSpaceId, activeTabs: {}, recent: {} });
     this.changed();
     return true;
@@ -961,6 +1207,7 @@ export class Store {
       }
     }
     this.settleViews(actor);
+    for (const view of this.views) for (const id of this.visibleTabIds(view)) delete this.state.tabs[id]?.returned;
     this.scheduleSave();
     for (const fn of this.listeners) fn();
   }
@@ -1155,21 +1402,79 @@ export class Store {
     }
   }
 
-  private archive(tab: TabInfo | undefined) {
+  /** Tabs of Today that just went, by id: their page may still say no (comeBack). Never saved. */
+  private gone = new Map<string, { tab: TabInfo; space: string; index: number }>();
+  private letGo(tab: TabInfo, space: Space, index: number) {
+    this.gone.set(tab.id, { tab, space: space.id, index });
+    if (this.gone.size > 50) this.gone.delete(this.gone.keys().next().value!);
+  }
+
+  /**
+   * A closed tab whose page is still there: it asked "Leave site?" and was let stay. Back where it
+   * was, and out of the archive. False when there is nothing to put back.
+   */
+  comeBack(tabId: string): boolean {
+    if (this.state.tabs[tabId]) return true;
+    const was = this.gone.get(tabId);
+    const space = this.state.spaces.find((s) => s.id === was?.space) ?? this.state.spaces.find((s) => s.id === this.state.activeSpaceId);
+    if (!was || !space) return false;
+    this.gone.delete(tabId);
+    this.state.tabs[tabId] = was.tab;
+    space.today.splice(Math.min(was.index, space.today.length), 0, tabId);
+    const kept = this.state.archive.findIndex((a) => a.url === was.tab.url);
+    if (kept >= 0) this.state.archive.splice(kept, 1);
+    this.changed();
+    return true;
+  }
+
+  private archive(tab: Pick<TabInfo, 'url' | 'title'> | undefined) {
     if (!tab || tab.url === 'about:blank') return;
+    // Onion sites are in no list of what was opened: not here, nor in the history (connection.ts).
+    if (/^https?:\/\/[^/?#]*\.onion\.?(:\d+)?([/?#]|$)/i.test(tab.url)) return;
     this.state.archive.unshift({ url: tab.url, title: tab.title, closedAt: Date.now() });
     this.state.archive.length = Math.min(this.state.archive.length, ARCHIVE_LIMIT);
   }
 
   private load(): BrowserState | undefined {
     const state = this.persistence.load();
-    return state?.spaces?.length ? state : undefined;
+    if (!state?.spaces?.length) return undefined;
+    dropBadSnoozed(state);
+    return state;
   }
 
   private initialState(): BrowserState {
-    const space: Space = { id: randomUUID(), name: 'Personal', emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
+    const space: Space = { id: randomUUID(), name: t('Personal'), emoji: '🏠', color: SPACE_COLORS[0], pinned: [], today: [] };
     return { spaces: [space], activeSpaceId: space.id, favorites: [], tabs: {}, archive: [], sidebarVisible: true };
   }
+}
+
+/** Characters a note may hold: well over what anyone types, small enough to keep the saved state light. */
+export const NOTE_LIMIT = 100_000;
+
+/** A note as it is kept: text with plain line breaks, cut at the limit (never in the middle of an emoji). */
+export function clampNote(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  const plain = text.replace(/\r\n?/g, '\n');
+  if (plain.length <= NOTE_LIMIT) return plain;
+  const cut = plain.slice(0, NOTE_LIMIT);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** Whether a note says anything: spaces and blank lines don't count. */
+export const hasNote = (note: string | undefined) => !!note?.trim();
+
+/** A state from a file or from disk has notes that are text within the limit, or none. */
+function cleanNotes(state: BrowserState) {
+  for (const space of state.spaces) {
+    const note = clampNote(space.note);
+    if (note) space.note = note;
+    else delete space.note;
+  }
+}
+
+/** A state file edited by hand can hold anything here, and the browser counts on a list as it starts. */
+function dropBadSnoozed(state: BrowserState) {
+  if (!Array.isArray(state.snoozed)) delete state.snoozed;
 }
 
 /** The favorites `space` shows: its own when each Space has its own (Settings › Tabs), else the shared row. */
@@ -1207,11 +1512,11 @@ export function linkRuleSpace(rules: LinkRule[] | undefined, url: string): strin
   }
   if (!/^https?:$/.test(address.protocol)) return undefined;
   const host = address.hostname.toLowerCase().replace(/^www\./, '');
-  const path = address.pathname.toLowerCase();
+  const path = plainPath(address.pathname);
   for (const rule of rules ?? []) {
     const slash = rule.match.indexOf('/');
-    const ruleHost = slash < 0 ? rule.match : rule.match.slice(0, slash);
-    const rulePath = slash < 0 ? '' : rule.match.slice(slash);
+    const ruleHost = plainHost(slash < 0 ? rule.match : rule.match.slice(0, slash));
+    const rulePath = slash < 0 ? '' : plainPath(rule.match.slice(slash));
     if (host !== ruleHost && !host.endsWith(`.${ruleHost}`)) continue;
     if (rulePath && path !== rulePath && !path.startsWith(`${rulePath}/`)) continue;
     return rule.spaceId;
@@ -1251,10 +1556,4 @@ function removePinned(nodes: PinnedNode[], tabId: string) {
     if (n.kind === 'tab' && n.tabId === tabId) nodes.splice(i, 1);
     else if (n.kind === 'folder') removePinned(n.children, tabId);
   }
-}
-
-/** One emoji, whole (flags and skin tones are several code points): the first grapheme. */
-function firstGrapheme(value: string | undefined) {
-  const text = value?.trim();
-  return text ? new Intl.Segmenter().segment(text)[Symbol.iterator]().next().value?.segment : undefined;
 }

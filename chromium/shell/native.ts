@@ -10,9 +10,12 @@ import { SHORTCUTS, SPACE_MODIFIER, keysFor } from './lib/shortcuts';
 import { broadcast, callAs, caller, flashIn, handle, run as runHub, sendToWindow, windowOf } from './hub';
 import type { WindowView } from '../shared/types';
 import { flechaMenus } from './lib/menus';
+import { t } from '../shared/i18n';
+import { browserLanguage } from './language';
 import { incognito, sessionKey } from './incognito';
 import { PHONE } from './features/responsive';
 import { SETTINGS_PAGE } from './settingsHandlers';
+import { onPeekPage } from './peekWarning';
 
 export interface NativeContext {
   store: Store;
@@ -120,6 +123,7 @@ function registerMenus(ctx: NativeContext) {
       peek: focusedWindow !== undefined && peekWindows.has(focusedWindow),
       keys: (id) => keysFor(state, id),
       spaceModifier: SPACE_MODIFIER,
+      windowMenu: t('Window', {}, browserLanguage()),
     });
     const json = JSON.stringify(menus);
     if (json === sent) return;
@@ -240,6 +244,7 @@ if (has('openPeek')) {
   chrome.flechaPrivate.onPeekChanged.addListener(
     when((_ctx, windowId: number, peek?: chrome.flechaPrivate.PeekState) => sendToWindow(windowId, 'peek', peek ?? null, windowId)),
   );
+  chrome.flechaPrivate.onPeekChanged.addListener(when((_ctx, windowId: number, peek?: chrome.flechaPrivate.PeekState) => onPeekPage(windowId, peek?.url)));
 }
 
 // The windows with a Peek open, for the menu bar's Open Peek as Tab. The browser can't be
@@ -308,8 +313,12 @@ function registerPeek(ctx: NativeContext) {
     // bar's Open Peek as Tab names the window the keys were pressed in.
     openPeek: (url: string) => void chrome.flechaPrivate.openPeek(String(url), windowOf(caller())),
     closePeek: () => void chrome.flechaPrivate.closePeek(windowOf(caller())),
-    promotePeek: (windowId?: number) =>
-      void chrome.flechaPrivate.promotePeek(typeof windowId === 'number' && windowId >= 0 ? windowId : windowOf(caller())),
+    promotePeek: async (windowId?: number) => {
+      const id = typeof windowId === 'number' && windowId >= 0 ? windowId : windowOf(caller());
+      await chrome.flechaPrivate.promotePeek(id);
+      // features/passwordFill.ts: a sign-in form in it can take a saved password now.
+      runHub('peekPromoted', id);
+    },
   });
 
   // The browser keeps one switch for every window, incognito ones too: the regular shell's.
@@ -352,6 +361,8 @@ function registerPeek(ctx: NativeContext) {
   const soon = () => setTimeout(apply, 0);
   chrome.tabs.onCreated.addListener(soon);
   chrome.tabs.onRemoved.addListener(soon);
+  // Put to sleep, it becomes another Chromium tab.
+  chrome.tabs.onReplaced.addListener(soon);
 }
 
 // ---- Flechinha (patch 0023) --------------------------------------------------------------

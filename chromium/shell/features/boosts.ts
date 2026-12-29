@@ -13,8 +13,10 @@
  *    and run even on pages whose CSP forbids eval; without it they are evaluated on each
  *    load, through the DevTools protocol where the page's CSP forbids eval.
  */
+import type { CompiledBoost } from '../../shared/compileBoost';
 import { boostHostFor, boostMatches, boostName, parseBoostName, type BoostKind } from '../lib/boostFiles';
 import { displayKeys } from '../lib/shortcuts';
+import { t } from '../../shared/i18n';
 import { hold, release, send } from './debuggee';
 
 const STORE_KEY = 'boosts';
@@ -31,21 +33,15 @@ export interface BoostFile {
   error?: string;
 }
 
-/** A script boost as it runs: the compiled code, or why it didn't compile. */
-export interface CompiledBoost {
-  code?: string;
-  error?: string;
-}
-
 const TEMPLATES: Record<BoostKind, (host: string) => string> = {
-  script: (host) => `// Boost for ${host}: runs on every page of this site once it has loaded.
-// It's TypeScript; Flecha strips the types when you save (${displayKeys('CmdOrCtrl+S')}), and open ${host} tabs reload.
+  script: (host) => `// ${t('Boost for {host}: runs on every page of this site once it has loaded.', { host })}
+// ${t('It’s TypeScript; Flecha strips the types when you save ({keys}), and open {host} tabs reload.', { host, keys: displayKeys('CmdOrCtrl+S') })}
 
 export {};
 
 // document.querySelector('header')?.remove();
 `,
-  styles: (host) => `/* Boost for ${host}: these styles apply to every page of this site, live as you save (${displayKeys('CmdOrCtrl+S')}). */
+  styles: (host) => `/* ${t('Boost for {host}: these styles apply to every page of this site, live as you save ({keys}).', { host, keys: displayKeys('CmdOrCtrl+S') })} */
 
 /* body { font-family: ui-sans-serif, system-ui; } */
 `,

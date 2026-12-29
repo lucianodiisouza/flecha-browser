@@ -8,10 +8,13 @@
  * a question is up it covers the whole window (an "overlay", like the command bar): clicks
  * on the page dismiss the menu, and the dialog has room.
  */
+import { t } from '../shared/i18n';
 import type { PinnedNode, UiState } from '../shared/types';
 import { cmd, invoke, on } from './client';
 import type { MenuRun } from './protocol';
+import type { AskOptions } from './lib/tabManager';
 import { askDialog, popupMenu, type MenuEntry } from './settingsUi';
+import { fieldMoment, fieldValue, tomorrowMorning } from './lib/snooze';
 
 const framed = typeof chrome.flechaPrivate?.setFrame === 'function';
 const surface = document.documentElement.dataset.surface;
@@ -33,7 +36,7 @@ const resized = (ms: number) =>
   });
 
 /** Covers the window with the frame while `fn` runs. */
-async function overWindow<T>(name: string, fn: () => Promise<T>): Promise<T> {
+export async function overWindow<T>(name: string, fn: () => Promise<T>): Promise<T> {
   if (!windowId) return fn();
   const grow = !overlaid;
   cmd('setOverlay')(name, true);
@@ -57,10 +60,12 @@ export function setupWindowUi(h: WindowUiHooks) {
 }
 
 /** Asks for the background's menu `name` about `id`, shows it at the pointer and runs the pick. */
-export async function showMenu(name: 'tabMenu' | 'spaceMenu' | 'folderMenu' | 'extensionMenu', id: string) {
+export async function showMenu(name: 'tabMenu' | 'spaceMenu' | 'folderMenu' | 'agentFolderMenu' | 'extensionMenu' | 'subtitlesMenu' | 'passwordMenu', id: string) {
   const items = await invoke<MenuEntry<MenuRun>[] | undefined>(name, id);
   if (!items?.length) return;
-  const picked = await overWindow('menu', () => popupMenu(items));
+  // In the page's language. What the submenus list (your Spaces, your folders) has names of its own.
+  const translated = items.map((item) => ('label' in item ? { ...item, label: t(item.label) } : item));
+  const picked = await overWindow('menu', () => popupMenu(translated));
   if (picked) await runMenuItem(picked.run);
 }
 
@@ -72,10 +77,30 @@ async function runMenuItem(run: MenuRun) {
     if (windowId) await chrome.flechaPrivate.focus('frame', await windowId);
     hooks?.rename(run.rename);
   }
+  else if ('snooze' in run) await askSnooze(run.snooze);
   else if ('deleteSpace' in run) await confirmDeleteSpace(run.deleteSpace);
   else if ('deleteFolder' in run) await confirmDeleteFolder(run.deleteFolder);
   else if ('clearSpaceData' in run) await confirmClearSpaceData(run.clearSpaceData);
   else if ('uninstallExtension' in run) await chrome.management.uninstall(run.uninstallExtension, { showConfirmDialog: true }).catch(() => undefined);
+}
+
+/** "Snooze until…", in the page: any date and time to come, starting from tomorrow morning. */
+export async function askSnooze(tabId: string) {
+  const tab = hooks?.state()?.tabs[tabId];
+  if (!tab || tab.url === 'about:blank') return;
+  const field = Object.assign(document.createElement('input'), { type: 'datetime-local', className: 'shell-dialog-field', min: fieldValue(Date.now()) });
+  field.value = fieldValue(tomorrowMorning());
+  field.setAttribute('aria-label', 'Date and time');
+  await overWindow('dialog', async () => {
+    // From the command bar, whose closing gives the keyboard back to the page.
+    if (windowId) await chrome.flechaPrivate.focus('frame', await windowId);
+    for (let detail = 'It leaves the sidebar, and comes back in Today then.'; ; detail = 'Pick a date and time still to come.') {
+      const response = await askDialog({ message: `Snooze “${tab.customTitle || tab.title}” until`, detail, buttons: ['Snooze', 'Cancel'], defaultId: 0, cancelId: 1 }, field);
+      if (response !== 0) return;
+      const at = fieldMoment(field.value);
+      if (at !== undefined) return cmd('snoozeTab')(tabId, at);
+    }
+  });
 }
 
 /** Electron's "Sign out of everything in “Space”?" message box, in the page. */
@@ -93,6 +118,21 @@ async function confirmClearSpaceData(spaceId: string) {
   );
   if (response === 0) cmd('clearSpaceData')(spaceId);
 }
+
+// An agent's change to a Boost waits for the person, who answers here; no answer in time takes the question away.
+let agentQuestion: { id: number; over: AbortController } | undefined;
+on('agent:ask', async (id: number, options: AskOptions) => {
+  const over = new AbortController();
+  agentQuestion = { id, over };
+  // Clicking an answer moves the keyboard here; it goes back to the page the person was typing in.
+  const wasHere = document.hasFocus();
+  const response = await overWindow('agent-dialog', () => askDialog(options, undefined, over.signal));
+  cmd('agent:answer')(id, response);
+  if (!wasHere && windowId) await chrome.flechaPrivate.focus('page', await windowId);
+});
+on('agent:ask-over', (id: number) => {
+  if (agentQuestion?.id === id) agentQuestion.over.abort();
+});
 
 /** "Delete “Folder” and its tabs?", in the page. */
 async function confirmDeleteFolder(folderId: string) {
@@ -130,7 +170,7 @@ export async function confirmDeleteSpace(spaceId: string) {
   const response = await overWindow('dialog', () =>
     askDialog({
       message: `Delete “${space.name}”?`,
-      detail: 'Its pinned and today tabs are closed. This can’t be undone.',
+      detail: state!.notedSpaces.includes(spaceId) ? 'Its pinned and today tabs are closed, and its note is deleted. This can’t be undone.' : 'Its pinned and today tabs are closed. This can’t be undone.',
       buttons: ['Delete Space', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
