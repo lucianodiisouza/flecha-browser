@@ -1,0 +1,23 @@
+--- a/chrome/browser/ui/bookmarks/bookmark_bar_controller.cc
++++ b/chrome/browser/ui/bookmarks/bookmark_bar_controller.cc
+@@ -22,6 +22,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
++#include "chrome/browser/ui/views/frame/flecha_top_chrome.h"
+ #include "chrome/common/pref_names.h"
+ #include "chrome/common/url_constants.h"
+ #include "components/bookmarks/browser/bookmark_model.h"
+@@ -237,6 +238,12 @@
+ }
+ 
+ bool BookmarkBarController::ShouldShowBookmarkBar() const {
++  // Flecha: no bookmark bar either, or it would paint behind the page area and
++  // show around its corners.
++  if (FlechaHidesTopChrome(base::to_address(browser_))) {
++    return false;
++  }
++
+   Profile* profile = browser_->GetProfile();
+   if (profile->IsGuestSession()) {
+     return false;
