@@ -1,4 +1,6 @@
 /** The page a tab gets instead of a dangerous site (features/unsafeSites.ts). */
+import './pageLanguage';
+import { t } from '../shared/i18n';
 import { invoke } from './client';
 import type { Danger } from './lib/unsafeSites';
 
@@ -15,8 +17,8 @@ try {
 document.getElementById('host')!.textContent = host;
 document.getElementById('why')!.textContent =
   danger === 'malware'
-    ? 'It has been reported for spreading programs that harm your computer or steal what is on it.'
-    : 'It has been reported for pretending to be another site, to get passwords, card numbers or money.';
+    ? t('It has been reported for spreading programs that harm your computer or steal what is on it.')
+    : t('It has been reported for pretending to be another site, to get passwords, card numbers or money.');
 
 document.getElementById('back')!.addEventListener('click', async () => {
   // Its own entry and the site's are the last ones; a tab opened for the site has none before.

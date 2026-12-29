@@ -743,9 +743,9 @@ searchEngine.addEventListener('change', async () =>
 );
 function unsafeSitesStatus({ on, updated, count, problem }: SettingsView['unsafeSites']) {
   if (!on) return '';
-  if (!updated) return problem ? 'The lists couldn’t be downloaded yet: Flecha tries again every hour.' : 'Downloading the lists…';
-  const when = new Date(updated).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
-  return `${count.toLocaleString()} sites and pages, updated ${when}.`;
+  if (!updated) return t(problem ? 'The lists couldn’t be downloaded yet: Flecha tries again every hour.' : 'Downloading the lists…');
+  const when = new Date(updated).toLocaleString(locale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  return t('{n} sites and pages, updated {when}.', { n: count.toLocaleString(locale()), when });
 }
 warnUnsafeSites.addEventListener('change', async () => render(await api.set({ warnUnsafeSites: warnUnsafeSites.checked })));
 adBlock.addEventListener('change', async () => render(await api.set({ adBlock: adBlock.checked })));
