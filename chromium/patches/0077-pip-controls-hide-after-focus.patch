@@ -1,0 +1,12 @@
+--- a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
++++ b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
+@@ -559,6 +559,9 @@
+ 
+ void VideoOverlayWindowViews::OnNativeFocus() {
+   UpdateControlsVisibility(true);
++  // Flecha: a window that got the focus and no mouse or key after it kept its
++  // controls on screen until it lost the focus.
++  hide_controls_timer_.Reset();
+   views::Widget::OnNativeFocus();
+ }
+ 
