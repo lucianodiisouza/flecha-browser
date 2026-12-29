@@ -530,6 +530,33 @@ body {
   font-size: 9px;
 }
 
+/* Unread mail, over the icon's corner; a wide count grows over the icon, not out of a narrow tile. */
+.unread-badge {
+  position: absolute;
+  top: 4px;
+  right: max(2px, calc(50% - 20px));
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+#favorites.compact .unread-badge {
+  top: 1px;
+  right: max(1px, calc(50% - 15px));
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 14px;
+}
+
 /* Favorites reorder left and right (app.ts acceptTabDrops): the drop line stands up. */
 .fav.drop-before::before,
 .fav.drop-after::before {

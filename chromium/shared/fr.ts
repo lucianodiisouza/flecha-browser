@@ -388,6 +388,8 @@ export const fr: Record<string, string> = {
   'Boosted: your script or styles for this site run here': 'Boost actif : votre script ou vos styles pour ce site s’appliquent ici',
   '{n} console error · click to open the Console': '{n} erreur de console · cliquer pour ouvrir la console',
   '{n} console errors · click to open the Console': '{n} erreurs de console · cliquer pour ouvrir la console',
+  '{n} unread message': '{n} message non lu',
+  '{n} unread messages': '{n} messages non lus',
   'Type an emoji, or press {keys} to pick one': 'Tapez un emoji, ou {keys}',
   'Type an emoji': 'Tapez un emoji',
   Extensions: 'Extensions',

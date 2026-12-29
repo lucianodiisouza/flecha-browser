@@ -185,7 +185,7 @@ function render(s: UiState) {
       .map((id) => s.tabs[id])
       .filter(Boolean)
       .map((tab) => {
-        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}${s.asleep.includes(tab.id) ? ' asleep' : ''}`, title: tabTitle(tab) }, favicon(tab));
+        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}${s.asleep.includes(tab.id) ? ' asleep' : ''}`, title: favoriteTitle(tab), 'aria-label': favoriteTitle(tab) }, favicon(tab), unreadBadge(tab));
         wireTab(el, tab, { zone: 'favorites', beforeTabId: tab.id });
         el.addEventListener('dblclick', () => api.goHome(tab.id));
         return el;
@@ -646,6 +646,17 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
   );
   wireTab(row, tab, target);
   return row;
+}
+
+/** A favorite has no room for its name: the tooltip has it, with what the badge counts. */
+function favoriteTitle(tab: TabInfo) {
+  return tab.unread ? `${tabTitle(tab)} · ${tn('{n} unread message', '{n} unread messages', tab.unread)}` : tabTitle(tab);
+}
+
+/** Unread messages on a mail favorite; the tooltip says it in words. */
+function unreadBadge(tab: TabInfo) {
+  if (!tab.unread) return null;
+  return h('span', { class: 'unread-badge', 'aria-hidden': 'true' }, tab.unread > 99 ? '99+' : String(tab.unread));
 }
 
 /** Red count of console errors, only on pages you're developing (local URLs, less the hosts Settings hides). */

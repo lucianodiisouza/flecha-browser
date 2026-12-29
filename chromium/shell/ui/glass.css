@@ -316,7 +316,7 @@
   color: var(--text);
 }
 
-[data-glass][data-ground='dark'] :is(.env-badge, .error-badge, .tone) {
+[data-glass][data-ground='dark'] :is(.env-badge, .error-badge, .unread-badge, .tone) {
   color: #14100a;
 }
 
