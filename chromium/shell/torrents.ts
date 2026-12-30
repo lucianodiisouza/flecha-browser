@@ -7,6 +7,7 @@
  * in this file: pages are told whether there is one, never what it is.
  */
 import type { Store } from '../shared/store';
+import type { Debrid } from './debrid';
 import { otherWay } from './connection';
 import { broadcast, caller, handle, onConnect, sendToWindow, windowOf } from './hub';
 import { TORRENT_APPS, TorrentError, changeTorrents, followAdded, problemText, qbittorrent, torrentAddress, transmission, type TorrentApp, type TorrentAppId, type TorrentPatch, type TorrentSource, type TorrentStatus } from './lib/torrentApps';
@@ -19,6 +20,8 @@ export interface TorrentsContext {
   /** The main window to ask in: this one if it is one, else the one in front. */
   window(windowId?: number): number;
   flash(windowId: number, message: string): void;
+  /** The debrid service, which can fetch a magnet link too (debrid.ts). */
+  debrid: Debrid;
 }
 
 /** What a window asks before anything is handed over. */
@@ -28,6 +31,10 @@ export interface TorrentQuestion {
   size?: number;
   /** The app's name; without one, whatever macOS opens torrents with. */
   app?: string;
+  /** Whether there is a torrent app at all: with a debrid service there may be none. */
+  on: boolean;
+  /** The debrid service that could download it instead. */
+  debrid?: string;
   /** The way pages take, which the app doesn't. */
   around?: string;
 }
@@ -63,7 +70,7 @@ chrome.downloads.onChanged.addListener(async ({ id, state }) => {
 });
 
 export function registerTorrents(ctx: TorrentsContext) {
-  const { store, host } = ctx;
+  const { store, host, debrid } = ctx;
   const settings = () => store.state.torrents;
   const appName = () => {
     const app = settings()?.app;
@@ -141,6 +148,8 @@ export function registerTorrents(ctx: TorrentsContext) {
   // Not from 1: a question from before the background restarted must not be taken for a new one.
   let nextId = Date.now();
   const questions = new Map<number, { torrent: Torrent; source: TorrentSource; path?: string }>();
+  /** What the debrid service would get. */
+  const magnetOf = ({ torrent, source }: { torrent: Torrent; source: TorrentSource }) => ('magnet' in source ? source.magnet : torrent.magnet);
 
   function ask(torrent: Torrent, source: TorrentSource, windowId?: number, path?: string) {
     const id = nextId++;
@@ -149,7 +158,7 @@ export function registerTorrents(ctx: TorrentsContext) {
     const target = ctx.window(windowId);
     // A link clicked in a small window is asked about in the main one.
     if (target !== windowId) void chrome.windows.update(target, { focused: true }).catch(() => undefined);
-    sendToWindow(target, 'torrents:ask', { id, name: torrent.name, size: torrent.size, app: appName(), around: otherWay() } satisfies TorrentQuestion);
+    sendToWindow(target, 'torrents:ask', { id, name: torrent.name, size: torrent.size, app: appName(), on: !!settings(), debrid: magnetOf({ torrent, source }) && debrid.name(), around: otherWay() } satisfies TorrentQuestion);
   }
 
   function askMagnet(link: string, windowId?: number) {
@@ -160,12 +169,12 @@ export function registerTorrents(ctx: TorrentsContext) {
 
   begin({
     magnet: (link, tab) => {
-      if (settings()) askMagnet(link, tab?.windowId);
+      if (settings() || debrid.name()) askMagnet(link, tab?.windowId);
       // Turned off since the page loaded: the link does what it would have without Flecha.
       else if (tab?.id !== undefined && readMagnet(link)) void chrome.tabs.update(tab.id, { url: link });
     },
     downloaded: async (item) => {
-      if (!settings()) return;
+      if (!settings() && !debrid.name()) return;
       let bytes: Uint8Array<ArrayBuffer>;
       try {
         bytes = Uint8Array.from(atob(await host.read(item.filename)), (c) => c.charCodeAt(0));
@@ -174,6 +183,8 @@ export function registerTorrents(ctx: TorrentsContext) {
         return ctx.flash(ctx.window(), 'Can’t read the .torrent file');
       }
       const torrent = await readTorrentFile(bytes);
+      // A private one is for a torrent app only: without one, the file is just a file.
+      if (torrent && !settings() && !torrent.magnet) return;
       if (torrent) ask(torrent, { file: bytes, name: torrent.name }, undefined, item.filename);
       else ctx.flash(ctx.window(), 'This file isn’t a torrent');
     },
@@ -266,7 +277,7 @@ export function registerTorrents(ctx: TorrentsContext) {
   };
 
   handle({
-    'torrents:magnet': (link: string) => settings() && askMagnet(String(link), windowOf(caller())),
+    'torrents:magnet': (link: string) => (settings() || debrid.name()) && askMagnet(String(link), windowOf(caller())),
     'torrents:folder': async () => {
       try {
         return { folder: plainText(await use((app) => app.folder()), 1000) };
@@ -275,6 +286,13 @@ export function registerTorrents(ctx: TorrentsContext) {
       }
     },
     'torrents:add': (id: number, folder?: string) => add(Number(id), typeof folder === 'string' ? folder.trim() : undefined),
+    /** Through the debrid service instead. */
+    'torrents:debrid': (id: number) => {
+      const question = questions.get(Number(id));
+      const magnet = question && magnetOf(question);
+      questions.delete(Number(id));
+      if (magnet) debrid.magnet(magnet);
+    },
     'torrents:cancel': (id: number) => void questions.delete(Number(id)),
     'torrents:list': () => shared(),
     'torrents:pause': act((app, hash) => app.pause(hash)),
@@ -313,7 +331,7 @@ export function registerTorrents(ctx: TorrentsContext) {
 
   let scripts: Promise<void> = Promise.resolve();
   let watching: boolean | undefined;
-  /** The pages' click listener is only there while an app is chosen. */
+  /** The pages' click listener is only there while an app or a debrid service is chosen. */
   function watchPages(on: boolean) {
     if (watching === on) return;
     watching = on;
@@ -333,11 +351,11 @@ export function registerTorrents(ctx: TorrentsContext) {
 
   let told: string | undefined;
   /** The pages know which app there is, for the command bar and the panel. */
-  const tell = () => broadcast('torrents', { app: appName(), on: !!settings() });
+  const tell = () => broadcast('torrents', { app: appName(), on: !!settings(), debrid: debrid.name() });
   function follow() {
-    watchPages(!!settings());
+    watchPages(!!settings() || !!debrid.name());
     void rule();
-    const now = `${settings()?.app}`;
+    const now = `${settings()?.app} ${debrid.name()}`;
     if (now === told) return;
     told = now;
     tell();

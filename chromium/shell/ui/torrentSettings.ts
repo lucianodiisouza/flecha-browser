@@ -53,7 +53,8 @@ export function setupTorrentSettings() {
     const { ok, text } = await invoke<{ ok: boolean; text: string }>('torrents:test').catch((err) => ({ ok: false, text: String(err.message ?? err) }));
     say(text, !ok);
     test.disabled = false;
-    test.scrollIntoView({ block: 'nearest' });
+    // The whole row: the answer may take more lines than the button.
+    test.closest('.row')!.scrollIntoView({ block: 'nearest' });
   }
   test.addEventListener('click', () => void check());
   // The last thing filled in: whether it works is known without looking for a button.

@@ -23,9 +23,9 @@ export function dayOf(time: number): string {
 /**
  * What is this computer's own, so it stays out of files and no file changes it. The agent token
  * is a password to this browser: a file that could set it would let in whoever made the file.
- * The torrent app comes with its login.
+ * The torrent app comes with its login, the debrid service with its key and what it fetches.
  */
-const own = ({ agent, spacesBackup, torrents, window }: Partial<BrowserState>) => ({ agent, spacesBackup, torrents, window });
+const own = ({ agent, spacesBackup, torrents, debrid, window }: Partial<BrowserState>) => ({ agent, spacesBackup, torrents, debrid, window });
 
 /** Every Space, pinned tab and favorite; Today, the archive and the settings come along. */
 export function spacesJson(state: BrowserState): string {

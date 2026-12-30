@@ -29,6 +29,7 @@ import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
 // On the first turn too, for the magnet link or the finished .torrent file that woke the background.
 import { registerTorrents } from './torrents';
+import { registerDebrid } from './debrid';
 import { registerSiteCopy } from './siteCopy';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
@@ -587,8 +588,9 @@ async function start() {
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
       agentFolders: nativeHost?.sessions.folders(store.activeSpaceOf(win.view)),
-      // It holds a password; what the pages need of it, torrents.ts tells them.
+      // They hold a password and a key; what the pages need of them, torrents.ts and debrid.ts tell them.
       torrents: undefined,
+      debrid: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
       media: media && store.state.tabs[media.tabId] && live.has(media.tabId) && !asleep.has(live.get(media.tabId)!) ? media : undefined,
       subtitling: features?.subtitling(),
@@ -2325,7 +2327,7 @@ async function start() {
   if (nativeHost) connection.attach(nativeHost.host);
 
   if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
-  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });
+  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message), debrid: registerDebrid({ store, open: (address) => void openTab(address) }) });
   registerSiteCopy({
     host: () => nativeHost,
     page: () => {

@@ -6,6 +6,7 @@ import { setupAgentsPane } from './agentsPane.js';
 import { locale, t, tMessage, tn } from '../../shared/i18n';
 import { setupTabsPane } from './tabsPane.js';
 import { setupTorrentSettings } from './torrentSettings.js';
+import { setupDebridSettings } from './debridSettings.js';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
 import { reducedTransparency, shownTint, wearGlass } from './glass.js';
 import { finder, fold, readableHost, readableUrl } from '../../shared/unicode.ts';
@@ -34,6 +35,7 @@ function icon(name: IconName) {
 setupTabsPane(icon);
 const agentsPane = setupAgentsPane(icon, () => document.getElementById('newAgentToken')!.click());
 setupTorrentSettings();
+setupDebridSettings();
 setupSubtitlesPane(confirmed);
 
 for (const el of document.querySelectorAll<HTMLElement>('i[data-icon]')) el.replaceWith(icon(el.dataset.icon as IconName));

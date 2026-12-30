@@ -9,6 +9,7 @@ import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
 import { deviceTyped } from '../../shared/tailnet';
 import { setupTorrents } from './torrents.js';
+import { setupDebrid } from './debrid.js';
 import { webAddress } from '../lib/url';
 import { finder, firstGrapheme, fold, initial, readableHost, readableUrl } from '../../shared/unicode.ts';
 import { addressField } from './addressField.js';
@@ -1739,6 +1740,7 @@ function updatePalette() {
     if (typed) items.unshift({ ...device(typed.device, typed.url), group: '', label: q, sub: 'Open' });
     // A pasted magnet link is for the torrent app, not for the search engine.
     items.unshift(...torrents.suggestions(q));
+    items.push(...debrid.suggestions(q, activeUrl, () => !palette.hidden && updatePalette()));
   }
   for (const one of (network?.devices ?? []).filter((d) => d !== typed?.device && d.name.includes(q.toLowerCase())).slice(0, 6)) items.push(device(one, one.url));
 
@@ -2233,6 +2235,7 @@ if (document.documentElement.dataset.incognito !== undefined) $('btn-note').hidd
 api.onState(renderNotePanel);
 
 const torrents = setupTorrents({ panel: downloadsPanel, h, icon, formatBytes });
+const debrid = setupDebrid({ panel: downloadsPanel, h, icon, formatBytes });
 
 // ---- drop a tab on the page to split ---------------------------------------------------
 
