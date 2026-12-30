@@ -50,12 +50,12 @@ async function onPage(...frames: Frame[]) {
     tabs: {
       onRemoved: event,
       get: async () => tab,
-      sendMessage: async (_id: number, ask: { field: string; index?: number }, to: { frameId?: number; documentId?: string }) => {
+      sendMessage: async (_id: number, ask: { field: string; index?: number; password?: boolean }, to: { frameId?: number; documentId?: string }) => {
         const frame = frames.find((f) => (to.documentId ? to.documentId === `doc${f.id}` : f.id === to.frameId));
         const has = frame && { fill: frame.fill, new: frame.newPassword, code: frame.code }[ask.field];
         if (!has || (ask.index ?? 0) >= (frame.stuckAt ?? Infinity)) return { ok: false, count: 0, empty: false };
         focused = frame.id;
-        return { ok: true, count: frame.count ?? 1, empty: false };
+        return { ok: true, count: frame.count ?? 1, password: !!ask.password, empty: false };
       },
     },
   };
@@ -105,7 +105,7 @@ test('Apple Passwords’ card never points at another site’s frame', async () 
   assert.deepEqual(other.said, ['This form is another site’s, inside the page']);
   const own = await onPage({ id: 0, origin: PAGE, fill: true });
   await own.fill.applePasswords(7);
-  assert.deepEqual(own.said, ['apple-passwords']);
+  assert.deepEqual(own.said, [{ site: 'shop.example', password: true, open: true }]);
 });
 
 test('a code is a digit per box, and no box past it is touched', async () => {

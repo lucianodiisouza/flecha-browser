@@ -110,7 +110,7 @@ async function framesOf(tabId: number, want: keyof Fields, first: number | undef
   return [...new Set([...(first === undefined ? [] : [first]), ...known.sort((a, b) => a - b), 0])];
 }
 
-type Focused = { ok: boolean; count: number; point?: { x: number; y: number }; empty: boolean; rules?: PasswordRules };
+type Focused = { ok: boolean; count: number; point?: { x: number; y: number }; password: boolean; empty: boolean; rules?: PasswordRules };
 type Target = { frameId: number; documentId?: string };
 const ask = <T>(tabId: number, { frameId, documentId }: Target, message: object) =>
   chrome.tabs.sendMessage(tabId, message, documentId ? { documentId } : { frameId }).then((r) => r as T | undefined, () => undefined);
@@ -119,13 +119,13 @@ const WANTED: Record<SignInKind, keyof Fields> = { fill: 'fill', new: 'newPasswo
 
 /**
  * Puts the cursor in the page's field, and says in which frame. The sidebar has the keys after a click on it.
- * `anySite`: other sites' frames too, which only Chromium's own list may use.
+ * `password`: in the password's own field, when there is one. `anySite`: other sites' frames too, which only Chromium's own list may use.
  */
-async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame: number | undefined, { next = false, anySite = false } = {}) {
+async function focusField(tab: chrome.tabs.Tab, field: SignInKind, frame: number | undefined, { password = false, anySite = false } = {}) {
   await chrome.flechaPrivate?.focus?.('page', tab.windowId).catch(() => undefined);
   for (const frameId of await framesOf(tab.id!, WANTED[field], frame, anySite)) {
     const target: Target = { frameId, documentId: pages.get(tab.id!)?.[frameId]?.documentId };
-    const focused = await ask<Focused>(tab.id!, target, { flecha: 'sign-in-focus', field, next });
+    const focused = await ask<Focused>(tab.id!, target, { flecha: 'sign-in-focus', field, password });
     if (focused?.ok) return { ...focused, target };
   }
   return undefined;
@@ -153,7 +153,7 @@ export async function fillPassword(tabId: number | undefined, frame?: number) {
     // Only Chromium knows if there was anything to list, so this asks; in incognito it never fills by itself.
     if (at.empty && !incognito) {
       flashIn(tab.windowId, 'Nothing listed? None saved yet');
-      if (IS_MAC) sendToWindow(tab.windowId, 'apple-passwords');
+      if (IS_MAC) sendToWindow(tab.windowId, 'apple-passwords', { site: passwordSite(tab.url), password: at.password, open: false });
     }
   } finally {
     await release(tab.id, HOLDER);
@@ -161,16 +161,17 @@ export async function fillPassword(tabId: number | undefined, frame?: number) {
 }
 
 /**
- * Apple's passwords, through macOS's own AutoFill: AppKit adds Edit › AutoFill › Passwords… to
- * every app, and knows Chromium's password fields (it reads the page view's textInputType). It
- * asks for Touch ID, and Flecha only gets the account you pick. An extension can't open that
- * menu, so this puts the cursor in the field and says where to go.
+ * Apple's passwords, by way of the Passwords app and the clipboard. macOS adds Edit › AutoFill ›
+ * Passwords… to every app, but it can't fill a password in a page: it goes through the page view's
+ * input context, and Chromium has none for a password field (`inputContext` in
+ * render_widget_host_view_cocoa.mm), so that the menu is grey there. So this puts the cursor in the
+ * field, opens the app and says to paste. Nothing here reads the clipboard: you paste it yourself.
  */
 export async function applePasswords(tabId: number | undefined) {
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
   if (!tab?.id) return;
-  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', undefined, { next: true }));
-  if (at) sendToWindow(tab.windowId, 'apple-passwords');
+  const at = passwordSite(tab.url) && (await focusField(tab, 'fill', undefined, { password: true }));
+  if (at) sendToWindow(tab.windowId, 'apple-passwords', { site: passwordSite(tab.url), password: at.password, open: true });
   else flashIn(tab.windowId, signInKind(tab.id) === 'fill' ? 'This form is another site’s, inside the page' : 'No password field here');
 }
 

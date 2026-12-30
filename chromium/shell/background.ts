@@ -1547,7 +1547,7 @@ async function start() {
   function passwordMenu(): MenuEntry<MenuRun>[] {
     return [
       { label: 'Fill Password', run: does('fillPassword') },
-      ...(IS_MAC ? [{ label: 'Fill from Apple Passwords', run: does('applePasswords') }, { label: 'Open Apple Passwords', run: does('openApplePasswords') }] : []),
+      ...(IS_MAC ? [{ label: 'Copy from Apple Passwords', run: does('applePasswords') }, { label: 'Open Apple Passwords', run: does('openApplePasswords') }] : []),
       SEPARATOR,
       { label: 'Suggest a Strong Password', run: does('suggestPassword') },
       { label: 'Passwords for This Site', run: does('sitePasswords') },

@@ -396,6 +396,17 @@ export const fr: Record<string, string> = {
   'This site needs DRM': 'Ce site exige des DRM',
   '{site} plays only with Widevine DRM, which Flecha doesn’t include (it needs a paid certification). Watch it in Safari instead.': '{site} ne fonctionne qu’avec les DRM Widevine, que Flecha n’inclut pas (il faut une certification payante). Regardez-le plutôt dans Safari.',
   Dismiss: 'Ignorer',
+  'Your Apple passwords': 'Vos mots de passe Apple',
+  'In Passwords, look for {site} and copy the password. Then come back and paste it with ⌘V: the cursor will be in its field.':
+    'Dans Mots de passe, cherchez {site} et copiez le mot de passe. Revenez ensuite et collez-le avec ⌘V : le curseur sera dans son champ.',
+  'In Passwords, look for {site} and copy the user name. Then come back and paste it with ⌘V, and do the same when the page asks for the password.':
+    'Dans Mots de passe, cherchez {site} et copiez l’identifiant. Revenez ensuite et collez-le avec ⌘V, puis faites pareil quand la page demande le mot de passe.',
+  'Open Passwords': 'Ouvrir Mots de passe',
+  'Copy from Apple Passwords': 'Copier depuis Mots de passe',
+  "Right-click the key in the address bar and choose Copy from Apple Passwords: the cursor goes in the field and Passwords opens. Copy the password there, then come back and paste it with ⌘V. Passwords can also sit in the menu bar: its settings have a switch for it.":
+    'Faites un clic droit sur la clé de la barre d’adresse et choisissez Copier depuis Mots de passe : le curseur va dans le champ et Mots de passe s’ouvre. Copiez-y le mot de passe, puis revenez le coller avec ⌘V. Mots de passe peut aussi rester dans la barre des menus : l’option est dans ses réglages.',
+  "They stay in Passwords, the same as on your iPhone. macOS can't fill a password field in Flecha's pages. Listing your accounts under the field, saving new ones there and iCloud passkeys all wait for Apple to approve Flecha as a browser.":
+    'Ils restent dans Mots de passe, les mêmes que sur votre iPhone. macOS ne peut pas remplir un champ mot de passe dans les pages de Flecha. Pour voir vos comptes sous le champ, en enregistrer de nouveaux et utiliser les clés d’accès iCloud, il faut qu’Apple reconnaisse Flecha comme navigateur.',
   "Your passwords aren't being saved": 'Vos mots de passe ne sont plus enregistrés',
   "The iCloud Passwords extension turned off Flecha's own saving and filling, and macOS doesn't let it run in Flecha yet. Turning it off gives them back to Flecha.":
     'L’extension Mots de passe iCloud a coupé l’enregistrement et le remplissage de Flecha, et macOS ne la laisse pas encore fonctionner dans Flecha. La désactiver les rend à Flecha.',

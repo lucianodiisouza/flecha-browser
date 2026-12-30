@@ -846,7 +846,7 @@ function renderPasswords(view: PasswordsView) {
 }
 
 // macOS starts Apple's helper only for browsers Apple has approved, and stops it for any other (passwords.ts):
-// there, its own AutoFill menu fills these passwords instead of the extension.
+// there, they're copied from the Passwords app instead (features/passwordFill.ts).
 document.getElementById('iCloudPasswords')!.hidden = IS_MAC;
 for (const id of ['applePasswords', 'appleExport']) document.getElementById(id)!.hidden = !IS_MAC;
 for (const button of document.querySelectorAll('.open-apple-passwords')) button.addEventListener('click', () => api.openApplePasswords());

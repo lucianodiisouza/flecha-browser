@@ -928,8 +928,8 @@ export interface FlechaApi {
   onDrmSite(cb: (info: { site: string; url: string }) => void): void;
   /** Opens a page in Safari, or copies its link where Flecha can't. */
   openInSafari(url: string): void;
-  /** The cursor is in the page's field: macOS's own menu fills it from Apple Passwords. */
-  onApplePasswords(cb: () => void): void;
+  /** The cursor is in the page's field, for a password copied from Apple Passwords, which this opens too if asked for. */
+  onApplePasswords(cb: (info: { site?: string; password: boolean; open: boolean }) => void): void;
   /** The iCloud Passwords extension keeps Flecha from saving and filling, and can't run itself (passwords.ts). */
   onPasswordsHeld(cb: () => void): void;
   /** Don't say it in the sidebar again. */
@@ -1056,7 +1056,7 @@ export interface FlechaApi {
   exportSpaces(): void;
   /** Opens Chromium's list of the site's accounts, on the page's sign-in field. */
   fillPassword(): void;
-  /** Puts the cursor in the page's sign-in field and says how macOS fills it from Apple Passwords. */
+  /** Puts the cursor in the page's sign-in field and opens Apple Passwords, to copy from. */
   applePasswords(): void;
   /** The Passwords app. */
   openApplePasswords(): void;
