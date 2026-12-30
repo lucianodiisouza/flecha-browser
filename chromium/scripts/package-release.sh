@@ -16,7 +16,9 @@
 #   4. signs everything, innermost first: ad hoc (codesign --sign -) unless
 #      FLECHA_SIGN_IDENTITY names a keychain identity ("Developer ID Application: …"), which
 #      also gets the hardened runtime, a timestamp and Chromium's entitlements (as
-#      chrome/installer/mac/signing/parts.py does);
+#      chrome/installer/mac/signing/parts.py does). FLECHA_PROVISIONING_PROFILE, a Developer
+#      ID provisioning profile for the app, goes into it with what Apple grants there: the
+#      passkeys on the Mac and Apple Passwords (scripts/profile-entitlements.py);
 #   5. with --dmg, makes <release>/Flecha-<version>.dmg with hdiutil, laid out as an
 #      installer window (the background is chromium/branding/dmg, the .DS_Store is written by
 #      scripts/dmg-layout.py, no Finder scripting); with a Developer ID
@@ -209,7 +211,20 @@ else
   echo "note: no Sparkle.framework in the app (no flecha_sparkle_framework); no auto-update" >&2
 fi
 
-sign "$app" "$full_options" "$entitlements/app-entitlements.plist"
+app_entitlements="$entitlements/app-entitlements.plist"
+profile="${FLECHA_PROVISIONING_PROFILE:-}"
+if [ -n "$profile" ]; then
+  if [ "$identity" = "-" ]; then
+    echo "error: a provisioning profile needs FLECHA_SIGN_IDENTITY (a Developer ID Application)" >&2
+    exit 1
+  fi
+  echo "== entitlements from $profile"
+  app_entitlements="$work/app-entitlements.plist"
+  python3 "$here/scripts/profile-entitlements.py" "$profile" \
+    "$entitlements/app-entitlements.plist" "$here/branding/BRANDING" "$app_entitlements"
+  cp "$profile" "$app/Contents/embedded.provisionprofile"
+fi
+sign "$app" "$full_options" "$app_entitlements"
 codesign --verify --deep --strict --verbose=1 "$app"
 echo "signed $app"
 
