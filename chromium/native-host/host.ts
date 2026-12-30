@@ -27,8 +27,6 @@ import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
-import { readNetwork } from './connections';
-import { FastDownload } from './fastDownload';
 import { Connection, defaultDir } from './connection';
 import { clearLeftovers } from './privateWindow';
 import { deleteSecret, readSecret, saveSecret } from './keychain';
@@ -37,6 +35,8 @@ import { findTailscale, readTailscale } from './tailscale';
 import { findTor } from './tor';
 import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
+import { readNetwork } from './connections';
+import { FastDownload } from './fastDownload';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 import { SiteCopies } from './siteCopy';
@@ -142,26 +142,6 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
     }),
-  readNetwork: () => readNetwork(),
-  mayUseDownloads: () =>
-    fs.promises.opendir(path.join(os.homedir(), 'Downloads')).then(
-      (folder) => folder.close().then(() => true),
-      (err: NodeJS.ErrnoException) => err.code !== 'EPERM' && err.code !== 'EACCES',
-    ),
-  startFastDownload: (job) => {
-    if (downloads.has(job.id)) throw new Error('Already begun');
-    const download = new FastDownload(job, (update) => send({ type: 'fastDownload', id: job.id, update }));
-    downloads.set(job.id, download);
-    void download.run().finally(() => downloads.delete(job.id));
-  },
-  adoptFastDownload: (id) => downloads.get(id)?.adopt(),
-  stopFastDownload: (id) => downloads.get(id)?.stopNow(),
-  chooseConnections: (choices) => downloads.forEach((d) => d.choose(choices)),
-  openFile: (file, reveal) =>
-    new Promise<void>((resolve, reject) => {
-      if (process.platform !== 'darwin' || !path.isAbsolute(file)) return reject(new Error('Not a file on this Mac'));
-      execFile('open', reveal ? ['-R', file] : [file], (err) => (err ? reject(err) : resolve()));
-    }),
   openFullDiskAccess: () =>
     new Promise<void>((resolve, reject) => {
       if (process.platform !== 'darwin') return reject(new Error('Full Disk Access is only on macOS'));
@@ -193,6 +173,26 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (!name || process.platform === 'win32') return reject(new Error('Can’t tell'));
       // pgrep ends with 1 when nothing matches, and higher when it couldn't look.
       execFile('pgrep', ['-i', name], (err) => (!err ? resolve(true) : err.code === 1 ? resolve(false) : reject(err)));
+    }),
+  readNetwork: () => readNetwork(),
+  mayUseDownloads: () =>
+    fs.promises.opendir(path.join(os.homedir(), 'Downloads')).then(
+      (folder) => folder.close().then(() => true),
+      (err: NodeJS.ErrnoException) => err.code !== 'EPERM' && err.code !== 'EACCES',
+    ),
+  startFastDownload: (job) => {
+    if (downloads.has(job.id)) throw new Error('Already begun');
+    const download = new FastDownload(job, (update) => send({ type: 'fastDownload', id: job.id, update }));
+    downloads.set(job.id, download);
+    void download.run().finally(() => downloads.delete(job.id));
+  },
+  adoptFastDownload: (id) => downloads.get(id)?.adopt(),
+  stopFastDownload: (id) => downloads.get(id)?.stopNow(),
+  chooseConnections: (choices) => downloads.forEach((d) => d.choose(choices)),
+  openFile: (file, reveal) =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin' || !path.isAbsolute(file)) return reject(new Error('Not a file on this Mac'));
+      execFile('open', reveal ? ['-R', file] : [file], (err) => (err ? reject(err) : resolve()));
     }),
   subtitlesStatus: (prefs) => subtitles.status(prefs ?? {}),
   removeSubtitlesModel: (file: string) => subtitles.removeModel(String(file)),

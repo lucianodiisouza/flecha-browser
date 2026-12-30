@@ -17,20 +17,6 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
-  /** The computer's connections, for downloads through several at once. macOS only, as the rest of these. */
-  readNetwork(): import('../shared/fastDownloads').NetworkState;
-  /** Whether macOS lets the host into the Downloads folder. The first time macOS asks the person, and this waits for the answer. */
-  mayUseDownloads(): boolean;
-  /** Begins one; how it goes comes as `fastDownload` messages. */
-  startFastDownload(job: import('../shared/fastDownloads').FastDownloadJob): void;
-  /** Chromium's own download of the file is paused, so the host's may have its name once it is there. */
-  adoptFastDownload(id: string): void;
-  /** Ends it and deletes what there is of it. */
-  stopFastDownload(id: string): void;
-  /** Connections were switched on or off in Settings. */
-  chooseConnections(choices: import('../shared/fastDownloads').ConnectionChoices): void;
-  /** Opens a downloaded file, or shows it in the Finder. */
-  openFile(path: string, reveal?: boolean): void;
   /** Opens System Settings › Privacy & Security › Full Disk Access, which Safari's import needs. macOS only. */
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
@@ -63,6 +49,20 @@ export interface HostMethods {
   openTorrent(magnetOrFile: string): void;
   /** Whether a torrent app is running, to say why nothing answers at its address. */
   isAppOpen(app: string): boolean;
+  /** The computer's connections, for downloads through several at once. macOS only, as the rest of these. */
+  readNetwork(): import('../shared/fastDownloads').NetworkState;
+  /** Whether macOS lets the host into the Downloads folder. The first time macOS asks the person, and this waits for the answer. */
+  mayUseDownloads(): boolean;
+  /** Begins one; how it goes comes as `fastDownload` messages. */
+  startFastDownload(job: import('../shared/fastDownloads').FastDownloadJob): void;
+  /** Chromium's own download of the file is paused, so the host's may have its name once it is there. */
+  adoptFastDownload(id: string): void;
+  /** Ends it and deletes what there is of it. */
+  stopFastDownload(id: string): void;
+  /** Connections were switched on or off in Settings. */
+  chooseConnections(choices: import('../shared/fastDownloads').ConnectionChoices): void;
+  /** Opens a downloaded file, or shows it in the Finder. */
+  openFile(path: string, reveal?: boolean): void;
   /**
    * A website saved in Downloads (siteCopy.ts). The shell fetches, the host writes: big files come
    * in base64 pieces, each one answered before the next, so neither side holds a whole video.
@@ -92,10 +92,10 @@ export type ToShell =
   | { type: 'agent'; endpoint?: string; error?: string }
   /** How the relay, Tor and the proxies are doing: after each `connection`, and at every change. */
   | { type: 'connection'; status: import('../shared/connection').ConnectionStatus }
+  | { type: 'fastDownload'; id: string; update: import('../shared/fastDownloads').FastDownloadUpdate }
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */
   | { type: 'subtitles'; say: import('../shared/subtitles').SubtitlesSay }
   | { type: 'tool'; id: number; name: string; args: Record<string, unknown>; peer: import('../shared/agentTools').AgentPeer }
-  | { type: 'fastDownload'; id: string; update: import('../shared/fastDownloads').FastDownloadUpdate }
   /** One part of a message too big to send at once; the parts, joined, are its JSON. */
   | { type: 'chunk'; id: number; index: number; total: number; data: string };
 
