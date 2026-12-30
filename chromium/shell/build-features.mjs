@@ -8,8 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const featureEntries = {
   aiPage: path.join(here, 'aiPage.ts'),
-  boostsPage: path.join(here, 'boostsPage.ts'),
   watchPage: path.join(here, 'watchPage.ts'),
+  boostsPage: path.join(here, 'boostsPage.ts'),
   unsafePage: path.join(here, 'unsafePage.ts'),
   consoleHook: path.join(here, 'features/consoleHook.ts'),
   consoleBridge: path.join(here, 'features/consoleBridge.ts'),
@@ -43,10 +43,11 @@ export const wrappedEntries = {
 const WATCH_LIBRARIES = ['media-chrome', 'media-captions'];
 
 export function copyFeatureStatic(out) {
-  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'watch.html', 'watch.css', 'check.html', 'held.html', 'held.css', 'tidy.html', 'tidy.css', 'unsafe.html', 'unsafe.css', 'writing.html', 'writing.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
-  fs.mkdirSync(path.join(out, 'licenses'), { recursive: true });
-  for (const name of WATCH_LIBRARIES) fs.copyFileSync(path.join(here, '../../node_modules', name, 'LICENSE'), path.join(out, `licenses/${name}.txt`));
+  for (const f of ['ai.html', 'ai.css', 'boosts.html', 'boosts.css', 'check.html', 'held.html', 'held.css', 'tidy.html', 'tidy.css', 'unsafe.html', 'unsafe.css', 'writing.html', 'writing.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   fs.copyFileSync(path.join(here, 'features/darkMode.css'), path.join(out, 'darkMode.css'));
   // The page nobody sees that listens to a tab for its subtitles.
   fs.writeFileSync(path.join(out, 'subtitlesOffscreen.html'), '<!doctype html>\n<meta charset="utf-8" />\n<script type="module" src="subtitlesOffscreen.js"></script>\n');
+  for (const f of ['watch.html', 'watch.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+  fs.mkdirSync(path.join(out, 'licenses'), { recursive: true });
+  for (const name of WATCH_LIBRARIES) fs.copyFileSync(path.join(here, '../../node_modules', name, 'LICENSE'), path.join(out, `licenses/${name}.txt`));
 }

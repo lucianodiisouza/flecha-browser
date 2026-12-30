@@ -103,6 +103,17 @@ process.stdout.on('error', quit);
 
 // ---- what the shell asks for --------------------------------------------------
 
+/** System Settings' Full Disk Access list, where Flecha has to be turned on to read Safari. */
+const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
+/** Far above any real .torrent file. */
+const MAX_TORRENT_FILE = 20 * 1024 * 1024;
+/** The path of a .torrent file, and of nothing else on the disk. */
+function torrentFile(file: unknown) {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.torrent$/i.test(file)) throw new Error('Not a .torrent file');
+  return file;
+}
+const copies = new SiteCopies();
+
 /**
  * The path of the app that opens files with this extension, since `open` alone would hand a web
  * address to the browser. The one for .mp4 or .mov when there is none, or it is Flecha itself.
@@ -119,17 +130,6 @@ function run([extension]) {
   return '';
 }`;
 
-/** System Settings' Full Disk Access list, where Flecha has to be turned on to read Safari. */
-const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
-/** Far above any real .torrent file. */
-const MAX_TORRENT_FILE = 20 * 1024 * 1024;
-/** The path of a .torrent file, and of nothing else on the disk. */
-function torrentFile(file: unknown) {
-  if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.torrent$/i.test(file)) throw new Error('Not a .torrent file');
-  return file;
-}
-const copies = new SiteCopies();
-
 const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnType<HostMethods[K]>> | ReturnType<HostMethods[K]> } = {
   detectBrowsers: () => detectBrowsers(),
   readBrowser: (id: string, cookiesOnly?: boolean) => readBrowser(String(id), !!cookiesOnly),
@@ -140,6 +140,16 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (page.protocol !== 'https:' && page.protocol !== 'http:') return reject(new Error('Only web pages open in Safari'));
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
+    }),
+  openFullDiskAccess: () =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin') return reject(new Error('Full Disk Access is only on macOS'));
+      execFile('open', [FULL_DISK_ACCESS_PANE], (err) => (err ? reject(err) : resolve()));
+    }),
+  openApplePasswords: () =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin') return reject(new Error('Apple Passwords is only on macOS'));
+      execFile('open', ['-b', 'com.apple.Passwords'], (err) => (err ? reject(err) : resolve()));
     }),
   openInPlayer: (url: string, type: string) =>
     new Promise<string>((resolve, reject) => {
@@ -152,16 +162,6 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
         if (err || !app) return reject(err ?? new Error('No app on this Mac plays videos'));
         execFile('open', ['-a', app, video.href], (failed) => (failed ? reject(failed) : resolve(path.basename(app, '.app'))));
       });
-    }),
-  openFullDiskAccess: () =>
-    new Promise<void>((resolve, reject) => {
-      if (process.platform !== 'darwin') return reject(new Error('Full Disk Access is only on macOS'));
-      execFile('open', [FULL_DISK_ACCESS_PANE], (err) => (err ? reject(err) : resolve()));
-    }),
-  openApplePasswords: () =>
-    new Promise<void>((resolve, reject) => {
-      if (process.platform !== 'darwin') return reject(new Error('Apple Passwords is only on macOS'));
-      execFile('open', ['-b', 'com.apple.Passwords'], (err) => (err ? reject(err) : resolve()));
     }),
   writeBackup: (folder: string, json: string) => saveBackup(String(folder), String(json)),
   chooseBackupFolder: () => chooseBackupFolder(),

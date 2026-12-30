@@ -17,12 +17,12 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
-  /** Opens a video's address in the app this computer opens such files with (`type`: mp4, mkv…), and says which. macOS only. */
-  openInPlayer(url: string, type: string): string;
   /** Opens System Settings › Privacy & Security › Full Disk Access, which Safari's import needs. macOS only. */
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
   openApplePasswords(): void;
+  /** Opens a video's address in the app this computer opens such files with (`type`: mp4, mkv…), and says which. macOS only. */
+  openInPlayer(url: string, type: string): string;
   /** Whether a `tor`, a `wireproxy`, this computer's Tailscale and one Flecha could run are there, by path. */
   findConnectionTools(): { tor?: string; wireproxy?: string; tailscale?: string; tailscaled?: string };
   /** How this computer's Tailscale is, and what is in its network. */
