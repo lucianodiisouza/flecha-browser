@@ -226,7 +226,9 @@ const api: FlechaApi = {
     if (typeof chrome.downloads?.open !== 'function' || id.startsWith('copy:')) return cmd('openDownload')(id);
     void chrome.downloads.search({ limit: 0 }).then((all) => {
       const item = ownDownloads(all, incognito).find((one) => one.id === Number(id));
-      if (item?.state !== 'complete') return;
+      // One that came through several connections, which Chromium doesn't have.
+      if (!item) return cmd('openDownload')(id);
+      if (item.state !== 'complete') return;
       // An incognito download's number can be a regular one's too, which would open instead.
       return isShared(all, item.id) ? cmd('revealDownload')(id) : chrome.downloads.open(item.id);
     });

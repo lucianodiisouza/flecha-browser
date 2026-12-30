@@ -150,6 +150,10 @@ export interface DownloadInfo {
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
   waiting?: DownloadWaiting;
   startedAt: number;
+  /** Bytes a second, while it comes. */
+  speed?: number;
+  /** The names of the connections it comes through, when there are several at once. */
+  connections?: string[];
   /** A website being saved: `received` and `total` count pages, and this says the rest. */
   copy?: { pages: number; expected: number; bytes: number; leftOut: number; stopped?: string };
 }
@@ -263,6 +267,10 @@ export interface BrowserState {
   /** Where downloads go; the system Downloads folder when unset. */
   downloadsFolder?: string;
   askWhereToSave?: boolean;
+  /** Big downloads come through several of the computer's connections at once: off unless turned on in Settings. */
+  fastDownloads?: boolean;
+  /** The connections switched on or off for it; the others are on, except mobile data. */
+  downloadConnections?: import('./fastDownloads').ConnectionChoices;
   /** Off unless an app is chosen. Its password stays in the background and out of exported files. */
   torrents?: TorrentSettings;
   environments?: Environment[];
@@ -566,6 +574,8 @@ export interface SettingsView {
   /** For display only, with the home folder shortened to ~. */
   downloadsFolder: string;
   askWhereToSave: boolean;
+  /** Undefined where the computer can't (macOS only). */
+  fastDownloads?: boolean;
   defaultBrowser: { isDefault: boolean; canSet: boolean };
   /** Edited as text: one `label origin` per line. */
   environments: Array<{ id: string; name: string; targetsText: string }>;
@@ -641,6 +651,8 @@ export type SettingsPatch = Partial<Omit<SettingsView, 'unsafeSites' | 'searchEn
   /** An accelerator, null for no shortcut, or 'default' to go back to Flecha's. */
   shortcut?: { id: string; keys: string | null };
   resetShortcuts?: boolean;
+  /** One connection's switch, for faster downloads. */
+  downloadConnection?: { key: string; on: boolean };
 };
 
 /** A key pressed while Settings records a shortcut. */
@@ -728,6 +740,11 @@ export interface SettingsApi {
   get(): Promise<SettingsView>;
   set(patch: SettingsPatch): Promise<SettingsView>;
   chooseDownloadsFolder(): Promise<SettingsView>;
+  /**
+   * The computer's connections now, the keys of those switched on for faster downloads, and
+   * whether macOS keeps Flecha's helper out of the Downloads folder (it asks the first time).
+   */
+  connections(): Promise<import('./fastDownloads').NetworkState & { on: string[]; folderClosed?: boolean }>;
   makeDefaultBrowser(): Promise<SettingsView>;
   newAgentToken(): Promise<SettingsView>;
   copy(text: string): Promise<void>;

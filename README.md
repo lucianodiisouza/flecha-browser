@@ -89,6 +89,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 <p align="center"><img src="docs/screenshots/main-dark.png" alt="Flecha in dark mode, with the Space colour turned into a deep tint" width="720"></p>
 
 - Built-in ad and tracker blocking (EasyList and EasyPrivacy as declarativeNetRequest rules, plus element hiding), toggled in Settings
+- Faster downloads on macOS (Settings › Downloads): a big file arrives in pieces through several connections at once, such as Wi-Fi, Ethernet and a phone or tablet plugged in by USB. Off by default; a phone's mobile data is only used once you switch it on, and never around a VPN or a proxy (needs the native host)
 - A warning before dangerous sites (phishing, malware), from the lists [malware-filter](https://gitlab.com/malware-filter) puts together twice a day out of OpenPhish, PhishTank, IPThreat and URLhaus. They are looked up on your computer, so nobody learns what you open. On by default (Settings › Privacy)
 - Refuse cookie banners: Flecha clicks "Reject all" for you (or "Only necessary" where that is all there is), on the common consent platforms and on banners whose button plainly refuses. It never accepts more, so a banner that can't be refused stays on screen. Off by default (Settings, Privacy), with an exception per site in the site menu
 - Block third-party cookies, and clear browsing data by time range (Spaces with their own logins included)

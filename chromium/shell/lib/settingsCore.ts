@@ -50,6 +50,7 @@ export function settingsView(store: Store, env: SettingsEnvironment): SettingsVi
     searchEngine: s.searchEngine ?? 'google',
     downloadsFolder: env.downloadsFolder,
     askWhereToSave: !!s.askWhereToSave,
+    fastDownloads: IS_MAC ? !!s.fastDownloads : undefined,
     defaultBrowser: env.defaultBrowser,
     theme: s.theme ?? 'system',
     language: isLanguage(s.language) ? s.language : 'auto',
@@ -145,6 +146,8 @@ export async function applySettings(store: Store, patch: SettingsPatch, effects:
   if (patch.environments !== undefined) store.setEnvironments(sanitizeEnvironments(patch.environments));
   if (typeof patch.consoleBadgeHiddenHosts === 'string') store.setConsoleBadgeHiddenHosts(parseHostPatterns(patch.consoleBadgeHiddenHosts));
   if (patch.askWhereToSave !== undefined) store.setDownloads({ askWhereToSave: patch.askWhereToSave });
+  if (patch.fastDownloads !== undefined) store.setFastDownloads({ on: !!patch.fastDownloads });
+  if (patch.downloadConnection) store.setFastDownloads({ connection: { key: String(patch.downloadConnection.key), on: !!patch.downloadConnection.on } });
   if (patch.theme || patch.peekPinnedLinks !== undefined || patch.peekShiftClick !== undefined || patch.monochromeIcons !== undefined || patch.compactFavorites !== undefined || patch.glass !== undefined || patch.glassStrength !== undefined || patch.darkPages !== undefined || patch.sectionTitles !== undefined || patch.spaceNameFirst !== undefined || patch.restoreWindows !== undefined) {
     store.setPreferences({
       theme: patch.theme,

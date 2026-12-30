@@ -16,6 +16,7 @@ import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
 import { NotePad, continueList, findLinks, mapCaret, parseNote, toggleBox } from '../lib/notes';
 import { boostMatches } from '../lib/boostFiles';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { timeLeft } from '../lib/timeLeft';
 import { linkToCopy } from '../lib/cleanLink';
 import { darkFor } from '../lib/darkMode';
 import { momentLabel, snoozeChoices } from '../lib/snooze';
@@ -1967,7 +1968,10 @@ function downloadStatus(d: DownloadInfo) {
   if (d.state === 'completed') return formatBytes(d.received);
   if (d.state === 'cancelled') return t('Cancelled');
   if (d.state === 'interrupted') return t('Failed');
-  return d.total ? t('{done} of {total}', { done: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received);
+  const done = d.total ? t('{done} of {total}', { done: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received);
+  if (d.speed === undefined) return done;
+  const left = d.total && d.speed ? timeLeft((d.total - d.received) / d.speed) : undefined;
+  return `${done}, ${formatBytes(Math.round(d.speed))}/s${left ? ` · ${left.text.replace('{n}', String(left.n))}` : ''}`;
 }
 
 function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
@@ -1991,6 +1995,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
         },
         h('span', { class: 'name' }, d.filename),
         h('span', { class: 'status' }, downloadStatus(d)),
+        d.connections ? h('span', { class: 'via' }, `Through ${d.connections.join(' + ')}`) : null,
         d.state === 'progressing' && !d.waiting
           ? h('span', { class: 'bar' }, h('span', { class: 'fill', style: `width: ${Math.round(progress * 100)}%` }))
           : null,

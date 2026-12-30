@@ -5,6 +5,7 @@
  * - Importing from other browsers (browserImport.ts), or from a bookmarks file one exported:
  *   the host reads, the shell adds.
  * - The Electron spike's own saved state, for "import from Flecha".
+ * - Downloads through several of the computer's connections at once (fastDownload.ts).
  * - The daily backup of the Spaces (spacesBackup.ts), in a folder of the user's.
  * - Restarting Flecha (restart.ts), which an extension can't ask for.
  * - Websites saved in Downloads (siteCopy.ts): the shell reads and fetches, the host writes.
@@ -19,6 +20,7 @@
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
@@ -33,6 +35,8 @@ import { findTailscale, readTailscale } from './tailscale';
 import { findTor } from './tor';
 import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
+import { readNetwork } from './connections';
+import { FastDownload } from './fastDownload';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
 import { SiteCopies } from './siteCopy';
@@ -94,12 +98,25 @@ process.stdin.on('data', (data: Buffer) => {
   }
 });
 const quit = () => {
+  // First of all no process of a download and no partial file stays.
+  stopDownloads();
   subtitles.stop();
   void Promise.allSettled([connection.stop(), bridge.stop(), copies.endAll()]).then(() => process.exit(0));
 };
 process.stdin.on('end', quit);
 // Flecha is gone without a word: writing to it would otherwise end this process mid-sentence.
 process.stdout.on('error', quit);
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, quit);
+process.on('exit', () => stopDownloads());
+
+// ---- downloads through several connections ----------------------------------------
+
+const downloads = new Map<string, FastDownload>();
+/** Chromium kills a host two seconds after closing it: first of all no process and no partial file stays. */
+function stopDownloads() {
+  for (const download of downloads.values()) download.stopNow();
+  downloads.clear();
+}
 
 // ---- what the shell asks for --------------------------------------------------
 
@@ -156,6 +173,26 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (!name || process.platform === 'win32') return reject(new Error('Can’t tell'));
       // pgrep ends with 1 when nothing matches, and higher when it couldn't look.
       execFile('pgrep', ['-i', name], (err) => (!err ? resolve(true) : err.code === 1 ? resolve(false) : reject(err)));
+    }),
+  readNetwork: () => readNetwork(),
+  mayUseDownloads: () =>
+    fs.promises.opendir(path.join(os.homedir(), 'Downloads')).then(
+      (folder) => folder.close().then(() => true),
+      (err: NodeJS.ErrnoException) => err.code !== 'EPERM' && err.code !== 'EACCES',
+    ),
+  startFastDownload: (job) => {
+    if (downloads.has(job.id)) throw new Error('Already begun');
+    const download = new FastDownload(job, (update) => send({ type: 'fastDownload', id: job.id, update }));
+    downloads.set(job.id, download);
+    void download.run().finally(() => downloads.delete(job.id));
+  },
+  adoptFastDownload: (id) => downloads.get(id)?.adopt(),
+  stopFastDownload: (id) => downloads.get(id)?.stopNow(),
+  chooseConnections: (choices) => downloads.forEach((d) => d.choose(choices)),
+  openFile: (file, reveal) =>
+    new Promise<void>((resolve, reject) => {
+      if (process.platform !== 'darwin' || !path.isAbsolute(file)) return reject(new Error('Not a file on this Mac'));
+      execFile('open', reveal ? ['-R', file] : [file], (err) => (err ? reject(err) : resolve()));
     }),
   subtitlesStatus: (prefs) => subtitles.status(prefs ?? {}),
   removeSubtitlesModel: (file: string) => subtitles.removeModel(String(file)),

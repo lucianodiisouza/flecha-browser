@@ -25,6 +25,7 @@ import { researchTools, type AgentRun } from './agentResearch';
 import { agentSessions } from './agentSessions';
 import type { ConnectionPlan, ConnectionStatus } from '../shared/connection';
 import { broadcast, handle } from './hub';
+import { fastDownloadUpdate, fastDownloadsStopped } from './fastDownloads';
 import { hold, release } from './features/debuggee';
 import { nameImport } from './lib/hostNames';
 import { agentKey } from './lib/agentKeys';
@@ -134,6 +135,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       for (const call of calls.values()) call.reject(new Error(reason));
       calls.clear();
       chunks.clear();
+      fastDownloadsStopped();
       console.warn('Flecha shell: native host disconnected:', reason);
       hostError = isMissing(reason) ? NOT_INSTALLED : `Flecha’s helper stopped: ${reason}`;
       changed();
@@ -210,6 +212,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
       calls.delete(message.id);
       if (message.error) pending?.reject(new Error(message.error));
       else pending?.resolve(message.value);
+    } else if (message.type === 'fastDownload') {
+      void fastDownloadUpdate(message.id, message.update);
     } else if (message.type === 'agent') {
       endpoint = message.endpoint;
       hostError = message.error ? `The agent bridge couldn’t start: ${message.error}` : undefined;

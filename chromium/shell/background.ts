@@ -27,6 +27,7 @@ import { registerDrmSites } from './features/drmSites';
 import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
+import { registerFastDownloads } from './fastDownloads';
 // On the first turn too, for the magnet link or the finished .torrent file that woke the background.
 import { registerTorrents } from './torrents';
 import { registerSiteCopy } from './siteCopy';
@@ -2311,6 +2312,7 @@ async function start() {
       },
     },
   });
+  if (nativeHost) registerFastDownloads({ store, call: nativeHost.call });
   if (!incognito && !inPrivateFlecha()) {
     registerTailscale({
       tabs: () => [...live].map(([id, chromeId]) => ({ id, chromeId, spaceId: store.locate(id)?.space?.id })),

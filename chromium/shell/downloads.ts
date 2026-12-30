@@ -8,6 +8,8 @@
  * background going to sleep). Clearing erases finished downloads from Chromium's list; the
  * files stay on disk, as in Electron.
  *
+ * A big file may come through several connections at once instead (fastDownloads.ts).
+ *
  * Chromium holds some files back until you say yes: what came over plain http, or is of a
  * dangerous kind. chrome.downloads can't give that yes (acceptDanger refuses the http ones), only
  * a click in chrome://downloads can, so Keep goes there and comes back once it's settled.
@@ -16,8 +18,10 @@
  * (download.default_directory, download.prompt_for_download), which an extension can't set.
  */
 import type { DownloadInfo } from '../shared/types';
+import { cancelFastDownload, clearFastDownloads, openFastDownload, watchDownloads, withFastDownloads } from './fastDownloads';
 import { broadcast, callAs, caller, flashIn, handle, onConnect, run, windowOf } from './hub';
 import { incognito, sessionKey } from './incognito';
+import { DownloadSpeeds } from './lib/downloadSpeed';
 import { isFull, waitingFor } from './lib/downloadWaiting';
 import { openKeepMenu } from './lib/keepMenu';
 import { isShared, ownDownloads } from './lib/ownDownloads';
@@ -61,6 +65,19 @@ function toInfo(item: chrome.downloads.DownloadItem): DownloadInfo {
   };
 }
 
+const speeds = new DownloadSpeeds();
+
+/** With how fast those in progress go. */
+function withSpeeds(found: chrome.downloads.DownloadItem[]): DownloadInfo[] {
+  const now = Date.now();
+  const list = found.map((item) => {
+    const info = toInfo(item);
+    return { info, moves: info.state === 'progressing' && !item.paused };
+  });
+  speeds.keep(new Set(list.filter(({ moves }) => moves).map(({ info }) => info.id)));
+  return list.map(({ info, moves }) => (moves ? { ...info, speed: speeds.of(info.id, info.received, now) } : info));
+}
+
 /** What the panel shows beside Chromium's downloads: the sites being saved (siteCopy.ts). */
 export interface DownloadSource {
   items(): DownloadInfo[];
@@ -80,7 +97,7 @@ export async function downloadsChanged(started?: DownloadInfo) {
 
 async function items(): Promise<DownloadInfo[]> {
   const found = ownDownloads(await chrome.downloads.search({ startedAfter: await since, limit: 0 }), incognito);
-  return [...found.map(toInfo), ...(copies?.items() ?? [])].sort((a, b) => b.startedAt - a.startedAt);
+  return [...(await withFastDownloads(withSpeeds(found))), ...(copies?.items() ?? [])].sort((a, b) => b.startedAt - a.startedAt);
 }
 
 /** One of this copy's downloads by its number, and whether another one has that number too. */
@@ -151,22 +168,29 @@ export function registerDownloads() {
     void closeKeepTabs(erased);
     void emit();
   });
+  watchDownloads(() => void emit());
   onConnect(() => void emit());
 
   const id = (value: string) => Number(value);
   handle({
     // Opening needs a click, so pages open downloads themselves (flechaApi); this is the fallback.
-    openDownload: (value: string) => (isCopy(value) ? copies?.open(value) : chrome.downloads.open(id(value))),
+    openDownload: (value: string) => (isCopy(value) ? copies?.open(value) : openFastDownload(value, false) || chrome.downloads.open(id(value))),
     revealDownload: async (value: string) => {
       if (isCopy(value)) return copies?.reveal(value);
+      if (openFastDownload(value, true)) return;
       const from = caller();
       if ((await find(id(value))).shared) return flashIn(windowOf(from), 'Open it from the folder you saved it in');
       await chrome.downloads.show(id(value));
     },
-    cancelDownload: async (value: string) => (isCopy(value) ? copies?.cancel(value) : (await find(id(value))).shared ? remove(id(value)) : chrome.downloads.cancel(id(value))),
+    cancelDownload: async (value: string) => {
+      if (isCopy(value)) return copies?.cancel(value);
+      await cancelFastDownload(value);
+      await ((await find(id(value))).shared ? remove(id(value)) : chrome.downloads.cancel(id(value)));
+    },
     keepDownload: (value: string) => keep(id(value)),
     deleteDownload: (value: string) => remove(id(value)),
     clearDownloads: async () => {
+      await clearFastDownloads();
       copies?.clear();
       for (const d of await items()) if (d.state !== 'progressing' && !isCopy(d.id)) await remove(id(d.id));
       void emit();

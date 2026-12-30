@@ -775,6 +775,12 @@ export class Store {
     this.changed();
   }
 
+  setFastDownloads(options: { on?: boolean; connection?: { key: string; on: boolean } }) {
+    if (options.on !== undefined) this.state.fastDownloads = options.on;
+    if (options.connection) this.state.downloadConnections = { ...this.state.downloadConnections, [options.connection.key]: options.connection.on };
+    this.changed();
+  }
+
   setAgent(agent: Partial<NonNullable<BrowserState['agent']>> & { enabled: boolean; token: string }) {
     this.state.agent = { ...this.state.agent, ...agent };
     this.changed();
