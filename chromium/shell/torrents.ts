@@ -8,6 +8,7 @@
  */
 import type { Store } from '../shared/store';
 import type { Debrid } from './debrid';
+import { otherWay } from './connection';
 import { broadcast, caller, handle, onConnect, sendToWindow, windowOf } from './hub';
 import { TORRENT_APPS, TorrentError, changeTorrents, followAdded, problemText, qbittorrent, torrentAddress, transmission, type TorrentApp, type TorrentAppId, type TorrentPatch, type TorrentSource, type TorrentStatus } from './lib/torrentApps';
 import { plainText, readMagnet, readTorrentFile, type Torrent } from './lib/torrents';
@@ -34,6 +35,8 @@ export interface TorrentQuestion {
   on: boolean;
   /** The debrid service that could download it instead. */
   debrid?: string;
+  /** The way pages take, which the app doesn't. */
+  around?: string;
 }
 
 /** One row of the downloads panel. */
@@ -155,7 +158,7 @@ export function registerTorrents(ctx: TorrentsContext) {
     const target = ctx.window(windowId);
     // A link clicked in a small window is asked about in the main one.
     if (target !== windowId) void chrome.windows.update(target, { focused: true }).catch(() => undefined);
-    sendToWindow(target, 'torrents:ask', { id, name: torrent.name, size: torrent.size, app: appName(), on: !!settings(), debrid: magnetOf({ torrent, source }) && debrid.name() } satisfies TorrentQuestion);
+    sendToWindow(target, 'torrents:ask', { id, name: torrent.name, size: torrent.size, app: appName(), on: !!settings(), debrid: magnetOf({ torrent, source }) && debrid.name(), around: otherWay() } satisfies TorrentQuestion);
   }
 
   function askMagnet(link: string, windowId?: number) {

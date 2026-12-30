@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; font-src 'self'; img-src * data: crx: favicon: chrome://extension-icon; style-src 'self' 'unsafe-inline'; script-src 'self'"
+      content="default-src 'self'; connect-src 'self' http://127.0.0.1:11434; font-src 'self'; img-src * data: crx: favicon: chrome://extension-icon; style-src 'self' 'unsafe-inline'; script-src 'self'"
     />
     <title>Flecha</title>
     <link rel="stylesheet" href="tokens.css" />
@@ -30,14 +30,25 @@
           <span id="urlbar-env"></span>
           <span id="urlbar-text"></span>
         </button>
+        <button id="btn-password" class="url-action" hidden><i data-icon="key"></i></button>
         <button id="btn-copy-link" class="url-action" data-tip="Copy link" data-shortcut="copyLink"><i data-icon="link"></i></button>
         <button id="btn-site" class="url-action" data-tip="Site controls"><i data-icon="sliders"></i></button>
       </div>
 
-      <div id="agent-status" hidden>
+      <button id="agent-status" type="button" data-tip="What agents did in Flecha" hidden>
         <span class="agent-dot"></span>
         <span id="agent-status-text"></span>
-      </div>
+      </button>
+
+      <section id="connection" class="connection" aria-label="Connection" hidden>
+        <button id="connection-open" class="connection-head" type="button" data-tip="Connection settings">
+          <span class="connection-dot"></span>
+          <span id="connection-name"></span>
+          <span id="connection-state" role="status"></span>
+        </button>
+        <small id="connection-text"></small>
+        <div id="connection-actions" class="connection-actions"></div>
+      </section>
 
       <div id="favorites"></div>
 
@@ -55,6 +66,7 @@
         <span id="space-emoji"></span>
         <span id="space-title"></span>
         <span id="space-isolated" data-tip="This Space has its own cookies and logins" hidden><i data-icon="lock"></i></span>
+        <span id="space-tailscale" data-tip="Your Tailscale network opens in this Space" hidden><i data-icon="network"></i></span>
       </header>
 
       <div id="scroll">
@@ -67,6 +79,7 @@
           <button id="btn-new-folder" class="header-icon-button" type="button" data-tip="New folder" aria-label="New folder"><i data-icon="folderPlus"></i></button>
         </header>
         <div id="pinned" class="drop-zone"></div>
+        <div id="agent-folders"></div>
         <header class="group-header today-header">
           <span>Today</span>
           <button id="btn-clear" class="text-button" data-tip="Archive today's tabs" data-shortcut="clearToday">Clear</button>
@@ -86,6 +99,8 @@
         <div class="site-actions">
           <button id="site-copy" class="site-action"><i data-icon="link"></i><span>Copy Link</span></button>
           <button id="site-shot" class="site-action"><i data-icon="camera"></i><span>Screenshot</span></button>
+          <button id="site-reader" class="site-action"><i data-icon="reader"></i><span>Reader</span></button>
+          <button id="site-dark" class="site-action" aria-pressed="false" title="Dark Mode for This Site"><i data-icon="moon"></i><span>Dark Mode</span></button>
           <button id="site-boost" class="site-action"><i data-icon="zap"></i><span>Boost</span></button>
           <button id="site-devtools" class="site-action"><i data-icon="wrench"></i><span>DevTools</span></button>
         </div>
@@ -95,6 +110,7 @@
         </div>
         <div class="field-label site-label">Permissions</div>
         <div id="site-permissions"></div>
+        <div id="site-cookies"></div>
         <div class="site-row">
           <span>Zoom</span>
           <span class="zoom-control">
@@ -140,6 +156,15 @@
         <ul id="downloads-list"></ul>
       </div>
 
+      <div id="note-panel" class="popover" hidden>
+        <header class="popover-header">
+          <span id="note-title">Notes</span>
+          <button id="btn-note-add" class="text-button" data-tip="Add this page to the note">Add page</button>
+        </header>
+        <div id="note-view" class="note-view" hidden></div>
+        <textarea id="note-input" class="note-input" maxlength="100000" spellcheck="true" placeholder="Jot something down for this Space. Start a line with - [ ] for a checklist."></textarea>
+      </div>
+
       <section id="extensions" class="group" hidden>
         <header class="group-header">
           <button id="btn-extensions-toggle" class="extensions-toggle"><i data-icon="chevron"></i><span>Extensions</span></button>
@@ -157,16 +182,56 @@
         </div>
       </div>
 
+      <div id="apple-notice" class="sidebar-notice" role="status" hidden>
+        <strong>Your Apple passwords</strong>
+        <small>The cursor is in the field. In the menu bar, choose Edit › AutoFill › Passwords…, then the account. If it fills only one field, do the same in the other.</small>
+        <div class="sidebar-notice-actions">
+          <button id="apple-dismiss" class="text-button" type="button">Dismiss</button>
+          <button id="apple-open" class="primary-button" type="button">Open Passwords</button>
+        </div>
+      </div>
+
+      <div id="graphics-notice" class="sidebar-notice" role="status" hidden>
+        <strong id="graphics-notice-title"></strong>
+        <small id="graphics-notice-text"></small>
+        <small id="graphics-notice-lost"></small>
+        <div class="sidebar-notice-actions">
+          <button id="graphics-dismiss" class="text-button" type="button">Dismiss</button>
+          <button id="graphics-restart" class="primary-button" type="button">Restart Flecha</button>
+        </div>
+      </div>
+
       <div id="media-card" class="media-card" hidden>
         <button id="media-open" class="media-open" type="button" data-tip="Go to tab"><span id="media-icon"></span><span id="media-title"></span></button>
+        <button id="media-subtitles" class="icon-button" type="button" data-tip="Live Subtitles" aria-label="Live Subtitles"><i data-icon="subtitles"></i></button>
         <button id="media-toggle" class="icon-button" type="button" data-tip="Pause"><i data-icon="pause"></i></button>
         <button id="media-dismiss" class="icon-button" type="button" data-tip="Hide"><i data-icon="close"></i></button>
+      </div>
+
+      <div id="subtitles-note" class="sidebar-notice" role="status" hidden>
+        <strong id="subtitles-note-title"></strong>
+        <small id="subtitles-note-text"></small>
+        <div class="sidebar-notice-actions">
+          <button id="subtitles-note-dismiss" class="text-button" type="button">Dismiss</button>
+          <button id="subtitles-note-action" class="primary-button" type="button"></button>
+        </div>
+      </div>
+
+      <div id="subtitles-card" class="media-card subtitles-card" hidden>
+        <button id="subtitles-open" class="media-open" type="button"><span id="subtitles-icon"><i data-icon="subtitles"></i></span><span id="subtitles-title"></span></button>
+        <button id="subtitles-save" class="icon-button" type="button" data-tip="Save subtitles" aria-label="Save subtitles"><i data-icon="download"></i></button>
+        <button id="subtitles-stop" class="icon-button" type="button" aria-label="Stop"><i data-icon="close"></i></button>
+        <span id="subtitles-bar" class="subtitles-bar" hidden><span></span></span>
       </div>
 
       <footer>
         <button id="btn-downloads" class="icon-button" data-tip="Downloads">
           <i data-icon="download"></i>
           <span id="downloads-badge" hidden></span>
+        </button>
+        <button id="btn-note" class="icon-button" data-tip="Space notes">
+          <i data-icon="note"></i>
+          <span id="note-dot" hidden></span>
         </button>
         <div id="spaces"></div>
         <button id="btn-newspace" class="icon-button" data-tip="New Space" data-shortcut="newSpace"><i data-icon="plus"></i></button>

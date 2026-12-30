@@ -5,11 +5,13 @@
  */
 import type { FlechinhaApi, FlechinhaState, UiState } from '../shared/types';
 import { resolveInput } from './lib/url';
-import { spaceTint } from './lib/spaceTint';
+import { reducedTransparency, shownTint } from './ui/glass';
 import { tabHistory, type TabHistory } from './lib/tabHistory';
 import { navigateTab } from './lib/navigate';
 import { nextZoom } from './lib/zoom';
+import { linkToCopy } from './lib/cleanLink';
 import { cmd, on } from './client';
+import { pasteCode } from './pasteCode';
 
 const windowId = chrome.flechaPrivate.getWindowId();
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -38,9 +40,12 @@ function emit() {
     canGoBack: !isBlank(url) && pageHistory.canGoBack,
     canGoForward: !isBlank(url) && pageHistory.canGoForward,
     loading: tab?.status === 'loading',
-    tint: spaceTint(ui.tint, systemDark.matches),
+    tint: shownTint(ui, systemDark.matches),
+    glass: ui.glass,
+    glassStrength: ui.glassStrength,
     space: { name: space.name, emoji: space.emoji },
     searchEngineName: ui.searchEngineName,
+    signIn: isBlank(url) ? undefined : ui.signIn[String(tab.id)],
   };
   for (const cb of stateListeners) cb(state);
   paintWindow(state.tint);
@@ -78,7 +83,7 @@ on('state', (state: UiState) => {
   ui = state;
   emit();
 });
-systemDark.addEventListener('change', emit);
+for (const query of [systemDark, reducedTransparency]) query.addEventListener('change', emit);
 chrome.tabs.onUpdated.addListener(async (_id, info, updated) => {
   if (updated.windowId === (await windowId) && updated.active) {
     tab = updated;
@@ -89,6 +94,7 @@ chrome.tabs.onUpdated.addListener(async (_id, info, updated) => {
 chrome.tabs.onActivated.addListener(async (info) => info.windowId === (await windowId) && void refresh());
 
 const flash = (message: string) => flashListeners.forEach((cb) => cb(message));
+on('flechinha:flash', flash);
 
 /** Runs fn on the window's page, if it has one. */
 const onPage = (fn: (tabId: number) => unknown) => async () => {
@@ -132,11 +138,16 @@ const api: FlechinhaApi = {
   copyLink: () => {
     const url = tab?.url;
     if (url && !isBlank(url))
-      void writeClipboard(url).then(
+      void writeClipboard(linkToCopy(url, ui?.cleanLinks)).then(
         () => flash('Link copied'),
         (err) => console.error('Flecha shell: copying failed', err),
       );
   },
+  signIn: onPage((id) => {
+    const kind = ui?.signIn[String(id)];
+    if (kind === 'code') return pasteCode(flash, id);
+    cmd(kind === 'new' ? 'suggestPassword' : 'fillPassword')(id);
+  }),
   openInFlecha: () => void windowId.then((id) => cmd('flechinha:openInFlecha')(id)),
   close: () => void windowId.then((id) => chrome.windows.remove(id)),
 };
@@ -156,10 +167,11 @@ const pageCommands: Record<string, () => unknown> = {
   find: () => windowId.then((id) => chrome.flechaPrivate.showFindBar(id)),
   devTools: onPage((id) => chrome.flechaPrivate.openDevTools(id, { toggle: true })),
   muteTab: onPage((id) => chrome.tabs.update(id, { muted: !tab?.mutedInfo?.muted })),
+  summarizePage: onPage((id) => !isBlank(tab?.pendingUrl || tab?.url) && cmd('openAi')('summarize', id)),
   copyMarkdown: () => {
     const url = tab?.url;
     if (!url || isBlank(url)) return;
-    return writeClipboard(`[${tab?.title || url}](${url})`).then(() => flash('Markdown link copied'));
+    return writeClipboard(`[${tab?.title || url}](${linkToCopy(url, ui?.cleanLinks)})`).then(() => flash('Markdown link copied'));
   },
 };
 

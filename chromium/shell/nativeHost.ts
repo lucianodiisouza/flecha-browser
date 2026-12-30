@@ -12,14 +12,25 @@
  */
 import type { DetectedBrowser, HistoryEntry, ImportResult, UiState } from '../shared/types';
 import type { Store } from '../shared/store';
-import type { AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
+import type { AgentPeer, AgentResult, AgentTab, AgentToolName } from '../shared/agentTools';
 import { FIND_WEBSTORE_BUTTON, extensionId } from '../shared/webstore';
+import { fail, text } from '../shared/agentResult';
 import { applyBrowserImport, type ImportCookie } from '../shared/importApply';
+import { siteBoostName, visibleCode } from './lib/boostFiles';
+import type { BoostFile } from './features/boosts';
+import type { AskOptions } from './lib/tabManager';
+import type { CompiledBoost } from '../shared/compileBoost';
 import { HOST_NAME, type HostMethods, type ToHost, type ToShell } from '../native-host/protocol';
+import { researchTools, type AgentRun } from './agentResearch';
+import { agentSessions } from './agentSessions';
+import type { ConnectionPlan, ConnectionStatus } from '../shared/connection';
 import { broadcast, handle } from './hub';
 import { hold, release } from './features/debuggee';
+import { nameImport } from './lib/hostNames';
 import { agentKey } from './lib/agentKeys';
-import { resolveInput } from './lib/url';
+import { NO_PEER } from './lib/agentSessions';
+import type { BackupHost } from './lib/spacesBackup';
+import { isBrowserPage, resolveInput } from './lib/url';
 
 export interface NativeHostContext {
   store: Store;
@@ -27,15 +38,41 @@ export interface NativeHostContext {
   view(): import('../shared/types').WindowView;
   /** Sends every page the new state (the sidebar shows what an agent is doing). */
   broadcastState(): void;
+  /** Saves a boost and applies it, as the Boosts page does. */
+  saveBoost(name: string, code: string, build?: CompiledBoost): Promise<BoostFile | undefined>;
+  getBoost(name: string): Promise<BoostFile | undefined>;
+  deleteBoost(name: string): Promise<void>;
+  /** Sends an event to the sidebar of the window in front. */
+  toFrontWindow(name: string, ...args: unknown[]): void;
+  /** Settings › Connection (connection.ts), which needs the host while pages go through its relay. */
+  connection: {
+    plan(): ConnectionPlan | undefined;
+    status(status: ConnectionStatus): void;
+    gone(why: string): void;
+  };
   tabs: {
     /** Opens an address in a new Flecha tab, as the command bar does; returns its id. */
     open(url: string, background: boolean): string;
     /** The Chromium tab showing a Flecha tab, opened (in the background) if it has none yet. */
     chromeTab(tabId: string): Promise<number | undefined>;
     activate(tabId: string): void;
-    close(tabId: string): void;
+    /** `keep`: it can be found in the archive afterwards. */
+    close(tabId: string, keep?: boolean): void;
   };
 }
+
+const BROWSER_PAGE = 'This is a page of the browser itself, which agents can’t work on';
+/**
+ * Goes before every script an agent runs, since the page may still change between the last look
+ * at its address and the script. It has no value of its own, and nothing a page could redefine.
+ */
+const NOT_IN_BROWSER_PAGE = `switch (location.protocol) { case 'chrome:': case 'chrome-untrusted:': case 'chrome-extension:': case 'devtools:': throw new Error(${JSON.stringify(BROWSER_PAGE)}); }`;
+
+/** How much code there is, for a question about it. */
+const lines = (code: unknown) => {
+  const count = String(code).split('\n').length;
+  return `${count} ${count === 1 ? 'line' : 'lines'}`;
+};
 
 const NOT_INSTALLED =
   'Flecha’s helper isn’t registered, so it can’t import from other browsers or run the agent bridge. Quit and reopen Flecha to register it. Building Flecha yourself? Run chromium/scripts/install-native-host.sh.';
@@ -46,6 +83,12 @@ const RETRY_MAX = 60_000;
 
 /** Chromium's reasons for not starting a host at all (native_message_process_host.cc), as opposed to one that stopped. */
 const isMissing = (reason: string) => /host not found|host is forbidden|invalid native messaging host/i.test(reason);
+
+/** Rejects again with a reason to show in Settings. */
+function explain(err: unknown): never {
+  const message = String(err instanceof Error ? err.message : err);
+  throw new Error(isMissing(message) ? NOT_INSTALLED : message);
+}
 
 export function registerNativeHost(ctx: NativeHostContext) {
   const { store } = ctx;
@@ -81,6 +124,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
     port = p;
     sentAgent = '';
     p.onMessage.addListener((message: ToShell) => receive(message));
+    // A new host knows nothing yet.
+    const plan = ctx.connection.plan();
+    if (plan) p.postMessage({ type: 'connection', plan } satisfies ToHost);
     p.onDisconnect.addListener(() => {
       const reason = chrome.runtime.lastError?.message ?? 'The helper stopped';
       if (port === p) port = undefined;
@@ -91,24 +137,38 @@ export function registerNativeHost(ctx: NativeHostContext) {
       console.warn('Flecha shell: native host disconnected:', reason);
       hostError = isMissing(reason) ? NOT_INSTALLED : `Flecha’s helper stopped: ${reason}`;
       changed();
-      // The bridge should stay up while it's on: start the host again, a little later each time.
-      if (store.state.agent?.enabled) {
+      // Its relay went with it: pages are held from here on.
+      ctx.connection.gone(hostError);
+      const relayed = !!ctx.connection.plan();
+      // The bridge and the relay should stay up while they're on: start the host again, a little later each time.
+      if (store.state.agent?.enabled || relayed) {
         clearTimeout(retryTimer);
         retryTimer = setTimeout(() => {
           sentAgent = '';
           syncAgent();
-        }, retryDelay);
+          if (ctx.connection.plan()) connect();
+        }, relayed ? retryDelay / 4 : retryDelay);
         retryDelay = Math.min(retryDelay * 2, RETRY_MAX);
       }
     });
     return p;
   }
 
+  /** Work that lasts longer than its messages (a site being saved, waiting for its server). */
+  let kept = 0;
+  function keep() {
+    kept++;
+    return () => {
+      kept--;
+      touch();
+    };
+  }
+
   /** Closes the port after a quiet minute, unless the agent bridge needs it. */
   function touch() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!store.state.agent?.enabled && !calls.size) {
+      if (!store.state.agent?.enabled && !ctx.connection.plan() && !calls.size && !kept) {
         port?.disconnect();
         port = undefined;
       }
@@ -155,8 +215,10 @@ export function registerNativeHost(ctx: NativeHostContext) {
       hostError = message.error ? `The agent bridge couldn’t start: ${message.error}` : undefined;
       if (message.error) console.error('Flecha shell: agent bridge failed:', message.error);
       changed();
+    } else if (message.type === 'connection') {
+      ctx.connection.status(message.status);
     } else if (message.type === 'tool') {
-      void runTool(message.name as AgentToolName, message.args ?? {}).then((result) => {
+      void runTool(message.name as AgentToolName, message.args ?? {}, message.peer ?? NO_PEER).then((result) => {
         try {
           post({ type: 'toolResult', id: message.id, result });
         } catch {
@@ -229,7 +291,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     importBrowser: async (id: string): Promise<ImportResult> => {
       try {
-        return await applyBrowserImport(await call('readBrowser', String(id)), store, history, cookies);
+        return await applyBrowserImport(nameImport(await call('readBrowser', String(id))), store, history, cookies);
       } catch (err) {
         const message = String(err instanceof Error ? err.message : err);
         const missing = isMissing(message);
@@ -248,7 +310,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
     /** A bookmarks file exported from any browser as HTML, by its text, into a Space of its own. */
     importBookmarksFile: async (html: string, fileName?: string): Promise<ImportResult> => {
       try {
-        return await applyBrowserImport(await call('readBookmarksHtml', String(html), fileName), store, history, cookies);
+        return await applyBrowserImport(nameImport(await call('readBookmarksHtml', String(html), fileName)), store, history, cookies);
       } catch (err) {
         const message = String(err instanceof Error ? err.message : err);
         return { spaces: 0, bookmarks: 0, history: 0, cookies: 0, warnings: [isMissing(message) ? NOT_INSTALLED : message] };
@@ -261,7 +323,9 @@ export function registerNativeHost(ctx: NativeHostContext) {
   // ---- the agent bridge ---------------------------------------------------------
 
   let endpoint: string | undefined;
-  let activity: { tabId?: string; action: string; at: number } | undefined;
+  let activity: { tabId?: string; action: string; at: number; sessionId?: string } | undefined;
+  /** The session whose tool started last: what a tool says it does comes before anything it waits for. */
+  let acting: string | undefined;
   let activityTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Starts, stops or re-keys the bridge whenever Settings change it. */
@@ -287,7 +351,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
   syncAgent();
 
   function showActivity(tabId: string | undefined, action: string) {
-    activity = { tabId, action, at: Date.now() };
+    activity = { tabId, action, at: Date.now(), sessionId: acting };
     ctx.broadcastState();
     // Drop the "busy" highlight once the agent has been quiet for a moment.
     clearTimeout(activityTimer);
@@ -312,13 +376,22 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return tabs;
   }
 
-  async function runTool(name: AgentToolName, args: Record<string, any>): Promise<AgentResult> {
-    try {
-      return await tools[name](args);
-    } catch (err) {
-      return fail(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const sessions = agentSessions({
+    store,
+    broadcastState: () => ctx.broadcastState(),
+    closeTabs: (ids) => ids.forEach((id) => ctx.tabs.close(id)),
+    openTab: (url) => void ctx.tabs.open(url, false),
+  });
+
+  const runTool = (name: AgentToolName, args: Record<string, any>, peer: AgentPeer): Promise<AgentResult> =>
+    sessions.run(peer, name, args, store.activeTabOf(ctx.view())?.id, async (run) => {
+      try {
+        acting = peer.id;
+        return await tools[name](args, run);
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err));
+      }
+    });
 
   /** The tool's tab (the active one by default) with its Chromium tab, after telling the sidebar. */
   async function target(id: string | undefined, action: string) {
@@ -330,6 +403,40 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return { tabId, chromeId };
   }
 
+  /** Runs `fn` with a page drawing as if it were in front, also in a tab that isn't on screen, and only for that long. */
+  async function awake<T>(chromeId: number, fn: () => Promise<T>): Promise<T> {
+    await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+    try {
+      return await fn();
+    } finally {
+      await debug(chromeId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+    }
+  }
+
+  /** The tabs being read, with when each was last gone to: at its opening, unless you went to it since. */
+  const untouched = new Map<string, number | undefined>();
+  /** Closes a tab that was read, unless you went to it or put it elsewhere than in Today: then it is yours to close. */
+  function closeRead(tabId: string) {
+    const since = untouched.get(tabId);
+    untouched.delete(tabId);
+    if (store.state.tabs[tabId]?.lastActive === since && store.locate(tabId)?.zone === 'today') ctx.tabs.close(tabId, false);
+  }
+
+  const research = researchTools({
+    engine: () => store.state.searchEngine,
+    service: () => store.state.agent?.search,
+    open: async (url, run) => {
+      const tabId = ctx.tabs.open(url, true);
+      untouched.set(tabId, store.state.tabs[tabId]?.lastActive);
+      run.opens(tabId, url);
+      const chromeId = await ctx.tabs.chromeTab(tabId);
+      if (chromeId === undefined) closeRead(tabId);
+      return chromeId === undefined ? undefined : { tabId, chromeId };
+    },
+    close: closeRead,
+    evaluate,
+  });
+
   /** Brings a tab on screen and waits for Chromium to show it. */
   async function bringForward(tabId: string, chromeId: number) {
     ctx.tabs.activate(tabId);
@@ -337,12 +444,46 @@ export function registerNativeHost(ctx: NativeHostContext) {
     while (Date.now() < deadline && !(await chrome.tabs.get(chromeId)).active) await wait(50);
   }
 
-  const tools: Record<AgentToolName, (args: Record<string, any>) => Promise<AgentResult>> = {
+  let question: { id: number; answer(yes: boolean): void } | undefined;
+  let nextQuestion = 1;
+  handle({ 'agent:answer': (id: number, response: number) => void (question?.id === id && question.answer(response === 0)) });
+
+  /** Asks the person in the window in front; says why not, unless they press the first button. */
+  async function askPerson(options: Pick<AskOptions, 'message' | 'detail' | 'code' | 'buttons'>, timeoutMs: unknown): Promise<string | undefined> {
+    if (question) return 'Flecha is already asking about another boost; wait for that answer first';
+    const id = nextQuestion++;
+    const outcome = await new Promise<boolean | undefined>((resolve) => {
+      const timer = setTimeout(() => resolve(undefined), Math.min(Math.max(Number(timeoutMs) || 120000, 1000), 300000));
+      question = {
+        id,
+        answer: (yes) => {
+          clearTimeout(timer);
+          resolve(yes);
+        },
+      };
+      ctx.toFrontWindow('agent:ask', id, { ...options, defaultId: 1, cancelId: 1 } satisfies AskOptions);
+    });
+    question = undefined;
+    if (outcome) return undefined;
+    if (outcome === undefined) ctx.toFrontWindow('agent:ask-over', id);
+    return outcome === undefined ? 'Nobody answered Flecha’s question, so nothing changed' : 'The person said no, so nothing changed';
+  }
+
+  const tools: Record<AgentToolName, (args: Record<string, any>, run: AgentRun) => Promise<AgentResult>> = {
+    read_pages: async (args, run) => {
+      showActivity(undefined, `reading ${args.urls.length} pages`);
+      return research.read_pages(args as Parameters<typeof research.read_pages>[0], run);
+    },
+    web_search: async (args, run) => {
+      showActivity(undefined, 'searching the web');
+      return research.web_search(args as Parameters<typeof research.web_search>[0], run);
+    },
     list_tabs: async () => {
       showActivity(undefined, 'listing tabs');
       return text(listTabs());
     },
     open_tab: async ({ url, background }) => {
+      if (isBrowserPage(resolveInput(String(url), store.state.searchEngine))) return fail(BROWSER_PAGE);
       const tabId = ctx.tabs.open(String(url), !!background);
       showActivity(tabId, 'opening a tab');
       const chromeId = await ctx.tabs.chromeTab(tabId);
@@ -363,6 +504,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       return text('ok');
     },
     navigate: async ({ tabId, url, action }) => {
+      if (url && isBrowserPage(resolveInput(String(url), store.state.searchEngine))) return fail(BROWSER_PAGE);
       const t = await target(tabId, url ? `opening ${url}` : (action ?? 'navigating'));
       if (url) await chrome.tabs.update(t.chromeId, { url: resolveInput(String(url), store.state.searchEngine) });
       else if (action === 'back') await chrome.tabs.goBack(t.chromeId).catch(() => undefined);
@@ -386,14 +528,15 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     screenshot: async ({ tabId }) => {
       const t = await target(tabId, 'taking a screenshot');
-      await bringForward(t.tabId, t.chromeId);
-      await wait(300);
-      const shot = (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
+      const shot = await awake(t.chromeId, async () => {
+        await wait(300);
+        return (await debug(t.chromeId, 'Page.captureScreenshot', { format: 'png' })) as { data: string };
+      });
       return { content: [{ type: 'image', data: await shrink(shot.data, 1280), mimeType: 'image/png' }] };
     },
     console_logs: async ({ tabId, level, limit = 50 }) => {
       const t = await target(tabId, 'reading the console');
-      await attach(t.chromeId);
+      await attachToPage(t.chromeId);
       const entries = (consoleLogs.get(t.chromeId) ?? []).filter((e) => !level || e.level === level);
       return text(entries.slice(-limit).map((e) => `[${e.level}] ${e.message}${e.source ? `  (${e.source})` : ''}`).join('\n') || '(no messages)');
     },
@@ -443,6 +586,42 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const t = await target(tabId, 'running JavaScript');
       const result = await evaluate(t.chromeId, String(expression));
       return text(result === undefined ? 'undefined' : result);
+    },
+    // The host has already compiled a script (`build`).
+    save_boost: async ({ name, code, build, timeoutMs }) => {
+      const file = siteBoostName(String(name));
+      if (!file) return fail('Name one site, like github.com.css or github.com.ts');
+      if (file.endsWith('.ts') && !(build as CompiledBoost | undefined)?.code) return fail('The script came uncompiled; restart Flecha and try again');
+      const kind = file.endsWith('.ts') ? 'script' : 'CSS';
+      const site = file.replace(/\.(ts|css)$/, '');
+      const old = await ctx.getBoost(file);
+      const refused = await askPerson(
+        {
+          message: `Let an agent ${old ? 'replace' : 'add'} the Boost for ${site}?`,
+          detail: `Its ${kind} (${lines(code)}) will run on every page of ${site} and its subdomains until you delete it.${old ? ` The ${kind} you have now (${lines(old.code)}) will be lost.` : ''}`,
+          code: visibleCode(String(code)),
+          buttons: [old ? 'Replace' : 'Add', 'Cancel'],
+        },
+        timeoutMs,
+      );
+      if (refused) return fail(refused);
+      showActivity(undefined, `saving the boost ${file}`);
+      const saved = await ctx.saveBoost(file, String(code), build as CompiledBoost | undefined);
+      return saved ? text({ name: saved.name, kind: saved.kind }) : fail(`Couldn’t save ${file}`);
+    },
+    delete_boost: async ({ name, timeoutMs }) => {
+      const file = siteBoostName(String(name));
+      if (!file) return fail('Name one site, like github.com.css or github.com.ts');
+      const old = await ctx.getBoost(file);
+      if (!old) return fail(`There’s no boost named ${file}`);
+      const refused = await askPerson(
+        { message: `Let an agent delete ${file}?`, detail: `This Boost (${lines(old.code)}) will be gone for good.`, buttons: ['Delete', 'Cancel'] },
+        timeoutMs,
+      );
+      if (refused) return fail(refused);
+      showActivity(undefined, `deleting the boost ${file}`);
+      await ctx.deleteBoost(file);
+      return text({ deleted: file });
     },
     list_extensions: async () => {
       showActivity(undefined, 'listing extensions');
@@ -566,14 +745,27 @@ export function registerNativeHost(ctx: NativeHostContext) {
     return pending;
   }
 
-  async function debug(chromeId: number, method: string, params?: object) {
+  /** Flecha's own pages can do all the person can, answering for them included. */
+  async function refuseBrowserPage(chromeId: number) {
+    const { url, pendingUrl } = await chrome.tabs.get(chromeId);
+    if (isBrowserPage(url ?? '') || isBrowserPage(pendingUrl ?? '')) throw new Error(BROWSER_PAGE);
+  }
+
+  /** Attaches to a page that isn't the browser's own, also not by the time it is attached: that takes a moment. */
+  async function attachToPage(chromeId: number) {
+    await refuseBrowserPage(chromeId);
     await attach(chromeId);
+    await refuseBrowserPage(chromeId);
+  }
+
+  async function debug(chromeId: number, method: string, params?: object) {
+    await attachToPage(chromeId);
     return chrome.debugger.sendCommand({ tabId: chromeId }, method, params);
   }
 
   async function evaluate(chromeId: number, expression: string): Promise<unknown> {
     const result = (await debug(chromeId, 'Runtime.evaluate', {
-      expression,
+      expression: `${NOT_IN_BROWSER_PAGE}\n${expression}`,
       awaitPromise: true,
       returnByValue: true,
       userGesture: true,
@@ -617,8 +809,21 @@ export function registerNativeHost(ctx: NativeHostContext) {
   }
 
   return {
+    /** For connection.ts. */
+    host: {
+      // A host started for it gets the plan as it connects.
+      send: (plan: ConnectionPlan) => (port ? post({ type: 'connection', plan }) : void connect()),
+      running: () => !!port,
+      call,
+    },
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
+    /** System Settings at Full Disk Access, for Safari's import. */
+    openFullDiskAccess: () => call('openFullDiskAccess'),
+    /** The Passwords app. */
+    openApplePasswords: () => call('openApplePasswords'),
+    /** Quits Flecha and opens it again; answers only if it is still here. */
+    restartFlecha: () => call('restartFlecha'),
     /** What torrents.ts needs of this computer. */
     torrents: {
       read: (path: string) => call('readTorrentFile', path),
@@ -633,22 +838,31 @@ export function registerNativeHost(ctx: NativeHostContext) {
           busy: Date.now() - activity.at < 3_500,
           tabId: activity.tabId,
           action: activity.action,
+          name: sessions.name(activity.sessionId),
+          sessionId: activity.sessionId,
         }
       );
     },
+    /** Each agent session, its tabs and its history. */
+    sessions,
+    /** What the daily backup asks of the host (lib/spacesBackup.ts). */
+    backup: {
+      write: (folder, json) => call('writeBackup', folder, json).catch(explain),
+      chooseFolder: () => call('chooseBackupFolder').catch(explain),
+      defaultFolder: () => call('defaultBackupFolder').catch(explain),
+    } satisfies BackupHost,
+    openPrivacySettings: () => call('openPrivacySettings'),
     /** The bridge's address while it runs, for Settings. */
     agentEndpoint: () => endpoint,
     /** Why the host last failed to start or stopped, for Settings; undefined once it works. */
     hostError: () => hostError,
+    call,
+    /** Keeps the host running until the function it returns is called. */
+    keep,
   };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const text = (value: unknown): AgentResult => ({
-  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
-});
-const fail = (message: string): AgentResult => ({ content: [{ type: 'text', text: message }], isError: true });
 
 /** Waits for navigation the last action may have started, up to a few seconds. */
 async function settle(chromeId: number) {

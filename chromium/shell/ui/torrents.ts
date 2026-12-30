@@ -5,6 +5,8 @@
  */
 import { cmd, invoke, on } from '../client';
 import { isMagnet } from '../lib/magnet';
+import { timeLeft } from '../lib/timeLeft';
+import type { Peers } from '../lib/torrentApps';
 import { askDialog } from '../settingsUi';
 import type { TorrentQuestion, TorrentRow } from '../torrents';
 import { overWindow } from '../windowUi';
@@ -81,12 +83,28 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
   function status(t: TorrentRow) {
     const percent = `${Math.floor(t.progress * 100)}%`;
     if (t.state === 'downloading') return `${percent} of ${formatBytes(t.size)} · ${formatBytes(t.speed)}/s`;
-    if (t.state === 'waiting') return t.size ? 'Waiting' : 'Getting its details…';
+    if (t.state === 'waiting') return !t.size ? 'Getting its details…' : (t.seeders?.connected ?? t.seeders?.all) === 0 ? `Waiting for a seeder · ${percent}` : `Waiting · ${percent}`;
     if (t.state === 'checking') return 'Checking files…';
     if (t.state === 'paused') return `Paused · ${percent}`;
     if (t.state === 'seeding') return `Done, sharing · ${formatBytes(t.size)}`;
     if (t.state === 'error') return `Stopped: see ${app}`;
     return `Done · ${formatBytes(t.size)}`;
+  }
+
+  /** "12/85": connected, and in all where the tracker knows of more. */
+  const people = ({ connected, all }: Peers = {}) => (connected === undefined ? all : all !== undefined && all > connected ? `${connected}/${all}` : connected);
+
+  /** The line below: with whom, how long still, and what it gives back. */
+  function sharing(t: TorrentRow) {
+    if (t.state !== 'downloading' && t.state !== 'waiting' && t.state !== 'seeding') return '';
+    const [seeders, leechers] = [people(t.seeders), people(t.leechers)];
+    const left = t.state === 'downloading' ? timeLeft(t.left) : undefined;
+    return [
+      ...(seeders === undefined ? [] : [`Seeders ${seeders}`]),
+      ...(leechers === undefined ? [] : [`Leechers ${leechers}`]),
+      ...(left ? [left.text.replace('{n}', String(left.n))] : []),
+      ...(t.up ? [`↑ ${formatBytes(t.up)}/s`] : []),
+    ].join(' · ');
   }
 
   /** The rows on screen by hash. They are kept from one answer to the next, so a click isn't lost to a redraw. */
@@ -103,12 +121,13 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
         });
     const name = h('span', { class: 'name' });
     const line = h('span', { class: 'status' });
+    const via = h('span', { class: 'via' });
     const fill = h('span', { class: 'fill' });
     const bar = h('span', { class: 'bar' }, fill);
     const pause = h('button', { class: 'icon-button', onclick: () => act(resumes() ? 'torrents:resume' : 'torrents:pause') });
     const resumes = () => t.state === 'paused' || t.state === 'error';
     const remove = h('button', { class: 'icon-button', title: 'Remove', 'aria-label': 'Remove', onclick: () => void askRemove(t, (deleteFiles) => act('torrents:remove', deleteFiles)) }, icon('close'));
-    const row = h('li', {}, name, line, bar, h('span', { class: 'torrent-actions' }, pause, remove));
+    const row = h('li', {}, name, line, via, bar, h('span', { class: 'torrent-actions' }, pause, remove));
     let shows = '';
     const update = (next: TorrentRow) => {
       t = next;
@@ -116,6 +135,8 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
       name.textContent = t.name || 'Unnamed torrent';
       row.dataset.tip = t.name;
       line.textContent = status(t);
+      via.textContent = sharing(t);
+      via.hidden = !via.textContent;
       bar.hidden = t.state === 'done' || t.state === 'seeding';
       fill.style.width = `${Math.round(t.progress * 100)}%`;
       pause.hidden = t.state === 'done';
@@ -175,7 +196,7 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
   });
 
   /** Names the torrent and where it goes; resolves with whether it was added. */
-  function ask({ id, name, size, app: to, on: hasApp, debrid: service }: TorrentQuestion): Promise<boolean> {
+  function ask({ id, name, size, app: to, on: hasApp, debrid: service, around }: TorrentQuestion): Promise<boolean> {
     return new Promise((resolve) => {
       let added = false;
       /** The app's own folder, sent back only when it was changed. */
@@ -194,6 +215,7 @@ export function setupTorrents({ panel, h, icon, formatBytes }: TorrentsUi) {
         {},
         h('strong', {}, title),
         h('p', { class: 'torrent-name' }, name || 'Unnamed torrent', size ? h('small', {}, formatBytes(size)) : null),
+        around ? h('p', {}, `It downloads by its own connection, not through ${around}: the others in the torrent see your address, unless you set a proxy there too.`) : null,
         to ? h('label', { class: 'torrent-folder' }, 'Save to', folder) : null,
         problem,
         h('div', { class: 'shell-dialog-buttons' }, h('button', { class: 'button', type: 'button', onclick: () => dialog.close() }, 'Cancel'), hasApp && service ? h('button', { class: 'button', type: 'button', onclick: through }, `Use ${service}`) : null, add),

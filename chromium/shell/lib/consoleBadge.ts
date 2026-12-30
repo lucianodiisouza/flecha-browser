@@ -4,6 +4,8 @@
  * router as a dev server, and their errors aren't yours to fix.
  */
 
+import { plainHost } from '../../shared/unicode.ts';
+
 const DEV_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|local|test)$/;
 
 /** Settings' text as host patterns: one per line (or space, or comma), `*` for any run of characters. */
@@ -13,13 +15,13 @@ export function parseHostPatterns(text: string): string[] {
     .split(/[\s,]+/)
     // A pasted address counts as its host: no scheme, port or path.
     .map((entry) => entry.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d*$/, ''))
-    .filter((entry) => /^[a-z0-9.*\-[\]:]+$/.test(entry));
+    .filter((entry) => /^[\p{L}\p{M}\p{N}.*\-[\]:]+$/u.test(entry));
   return [...new Set(patterns)].slice(0, 200);
 }
 
 /** `*.local` covers `nas.local` and `a.b.local`, not `local` itself. */
 export function hostMatches(hostname: string, pattern: string) {
-  const source = pattern.split('*').map((part) => part.replace(/[.[\]\\^$+?(){}|-]/g, '\\$&')).join('.*');
+  const source = plainHost(pattern).split('*').map((part) => part.replace(/[.[\]\\^$+?(){}|-]/g, '\\$&')).join('.*');
   return new RegExp(`^${source}$`).test(hostname.toLowerCase());
 }
 

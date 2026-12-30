@@ -3,7 +3,7 @@
  * Electron's settings preload exposes, over the hub instead of ipcRenderer. It has to run
  * before ui/settings.ts, which reads `window.settings` as it loads.
  */
-import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, TabsMenuAction, TabsView } from '../shared/types';
+import type { ArchivedTab, DetectedBrowser, ImportResult, RecordedKey, SettingsApi, SettingsView, SnoozedTab, TabsMenuAction, TabsView, PageSearchStatus, AgentSessionView, PasswordsView } from '../shared/types';
 import type { AskOptions, TabsMenuItem } from './lib/tabManager';
 import { cmd, invoke, on } from './client';
 import type { NotYet } from './settingsHandlers';
@@ -78,6 +78,13 @@ const api: SettingsApi = {
   importBrowser: (id) => invoke<ImportResult>('importBrowser', id),
   importBrowserCookies: (id) => invoke<ImportResult>('importBrowserCookies', id),
   importBookmarksFile: (html, fileName) => invoke<ImportResult>('importBookmarksFile', html, fileName),
+  openFullDiskAccess: () => invoke('settings:open-full-disk-access').then(tellNotYet).then(() => undefined),
+  passwords: () => invoke<PasswordsView>('settings:passwords'),
+  setAutofill: (key, on) => invoke<PasswordsView>('settings:set-autofill', key, on),
+  openPasswords: (page) => invoke('settings:open-passwords', page).then(() => undefined),
+  openApplePasswords: () => invoke('openApplePasswords').then(() => undefined),
+  installICloudPasswords: () => invoke('settings:install-icloud-passwords').then(() => undefined),
+  getPasswordManager: () => invoke('settings:get-password-manager').then(() => undefined),
   onPane: (cb) => {
     on('settings:pane', cb);
     window.addEventListener('hashchange', () => location.hash.length > 1 && cb(location.hash.slice(1)));
@@ -101,9 +108,30 @@ const api: SettingsApi = {
   archive: () => invoke<ArchivedTab[]>('settings:archive'),
   editArchive: (edit) => invoke<ArchivedTab[]>('settings:edit-archive', edit),
   onArchive: (cb) => on('settings:archive', cb),
+  snoozed: () => invoke<SnoozedTab[]>('settings:snoozed'),
+  editSnoozed: (edit) => invoke<SnoozedTab[]>('settings:edit-snoozed', edit),
+  onSnoozed: (cb) => on('settings:snoozed', cb),
   clearBrowsingData: (request) => invoke('settings:clear-browsing-data', request).then(() => undefined),
+  pageSearch: () => invoke<PageSearchStatus>('settings:page-search'),
+  erasePageSearch: () => invoke<PageSearchStatus>('settings:erase-page-search'),
+  agentSessions: () => invoke<AgentSessionView[]>('agents:sessions'),
+  blockAgent: (id, block) => invoke('agents:block', id, block).then(() => undefined),
+  forgetAgents: (id) => invoke('agents:forget', id).then(() => undefined),
+  closeAgentTabs: (id) => invoke('agents:close-tabs', id).then(() => undefined),
+  reopenAgentTab: (url) => invoke('agents:reopen', url).then(() => undefined),
+  onAgents: (cb) => on('agents:changed', cb),
   exportSpaces: () => invoke('exportSpaces').then(() => undefined),
   importSpaces: (json) => invoke('importSpaces', json).then(() => undefined),
+  chooseBackupFolder: () => invoke<SettingsView>('settings:choose-backup-folder'),
+  backUpNow: () => invoke<SettingsView>('settings:back-up-now'),
+  openPrivacySettings: () => invoke('settings:open-privacy-settings').then(() => undefined),
+  subtitles: () => invoke('subtitles:status'),
+  setSubtitles: (patch) => invoke('subtitles:set', patch),
+  downloadSubtitlesModel: (id) => invoke('subtitles:download', id).then(() => undefined),
+  cancelSubtitlesDownload: () => invoke('subtitles:cancel-download').then(() => undefined),
+  onSubtitlesDownload: (cb) => on('subtitles:download', cb),
+  removeSubtitlesModel: (path) => invoke('subtitles:remove-model', path).then(() => undefined),
+  chooseSubtitlesModel: (prompt) => invoke('subtitles:choose-model', prompt),
 };
 
 window.settings = api;
