@@ -58,8 +58,9 @@ const loaded = (async () => {
  */
 async function mayUseOtherConnections(): Promise<boolean> {
   if (incognito || otherWay()) return false;
-  const mode = await chrome.proxy.settings.get({}).then((s) => s.value?.mode, () => undefined);
-  return mode === 'system' || mode === 'direct';
+  const now = await chrome.proxy.settings.get({}).catch(() => undefined);
+  // While pages go direct, a setting of Flecha's own is only about a few names (connection.ts), and leaves the rest direct.
+  return now?.levelOfControl === 'controlled_by_this_extension' || now?.value?.mode === 'system' || now?.value?.mode === 'direct';
 }
 
 // ---- what Chromium asked for, and was answered -------------------------------------------
