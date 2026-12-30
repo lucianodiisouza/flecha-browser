@@ -12,6 +12,7 @@
  *   writes down what is said in it.
  * - The agent bridge (agentServer.ts): an MCP server on 127.0.0.1 whose tool calls
  *   go to the shell, which runs them with chrome.tabs, chrome.scripting and chrome.debugger.
+ * - Phones in a tab (phones.ts): Android and iOS devices, listed, started, shown and driven.
  * - Tor and proxies (connection.ts): the relay pages go through when they don't go direct.
  *
  * Chromium starts it when the shell calls chrome.runtime.connectNative and stops it (closes
@@ -32,6 +33,7 @@ import { cleanProxy, secretName, type WindowOptions } from '../shared/connection
 import { findTailscale, readTailscale } from './tailscale';
 import { findTor } from './tor';
 import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
+import { Phones } from './phones';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';
@@ -48,6 +50,9 @@ const CHUNK = 128 * 1024;
 const TOOL_TIMEOUT = 60_000;
 
 const log = (...args: unknown[]) => console.error('[flecha-host]', ...args);
+
+// A phone pulled out in the middle of something mustn't take the agent bridge with it.
+process.on('unhandledRejection', (err) => log('unhandled', err));
 
 // Chromium passes the caller's origin first; only the shell may use the host.
 const caller = process.argv.find((a) => a.startsWith('chrome-extension://'));
@@ -95,13 +100,15 @@ process.stdin.on('data', (data: Buffer) => {
 });
 const quit = () => {
   subtitles.stop();
-  void Promise.allSettled([connection.stop(), bridge.stop(), copies.endAll()]).then(() => process.exit(0));
+  void Promise.allSettled([connection.stop(), bridge.stop(), copies.endAll(), phones.quit()]).then(() => process.exit(0));
 };
 process.stdin.on('end', quit);
 // Flecha is gone without a word: writing to it would otherwise end this process mid-sentence.
 process.stdout.on('error', quit);
 
 // ---- what the shell asks for --------------------------------------------------
+
+const phones = new Phones(SHELL_ORIGIN.slice(0, -1), (busy) => send({ type: 'phones', busy }));
 
 /** System Settings' Full Disk Access list, where Flecha has to be turned on to read Safari. */
 const FULL_DISK_ACCESS_PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
@@ -168,6 +175,11 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       return undefined;
     }
   },
+  phones: () => phones.list(),
+  startPhone: (id: string) => phones.start(String(id)),
+  stopPhone: (id: string) => phones.stop(String(id)),
+  fetchScrcpy: () => phones.fetchScrcpy(),
+  phoneTicket: (id: string) => phones.ticket(String(id)),
   openWindow: (options: WindowOptions) =>
     connection.openWindow({
       route: options?.route === 'normal' ? 'normal' : 'tor',

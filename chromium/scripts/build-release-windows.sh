@@ -90,7 +90,7 @@ host="$fresh/resources/native-host"
 rm -rf "$fresh"
 mkdir -p "$host"
 cp -R "$here/shell/dist" "$fresh/resources/flecha-shell"
-cp "$here/native-host/dist/flecha-host.cjs" "$host/"
+cp "$here/native-host/dist/flecha-host.cjs" "$here/native-host/dist/THIRD-PARTY-LICENSES.txt" "$host/"
 cp "$node" "$host/flecha-node.exe"
 printf '@"%%~dp0flecha-node.exe" "%%~dp0flecha-host.cjs" %%*\r\n' >"$host/flecha-host.cmd"
 # A path relative to the manifest, which Chromium takes on Windows only (launch_context.cc).

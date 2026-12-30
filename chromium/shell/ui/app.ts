@@ -1593,6 +1593,8 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     icon: 'import',
     run: () => api.importMenu(),
   },
+  { label: 'Open a Phone…', keywords: 'phones android ios iphone emulator simulator mobile device app', icon: 'phone', run: () => api.openPhones() },
+  { label: 'Open This Page on the Phone', keywords: 'phones android ios iphone emulator simulator mobile send', icon: 'phone', run: () => api.openOnPhone() },
   { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', shortcut: 'summarizePage', run: () => api.openAi('summarize') },
   { label: 'Ask About Page', keywords: 'ai local model ollama question chat demander poser page selection', icon: 'sparkle', run: () => api.openAi('ask') },
   { label: 'Translate Page Text', keywords: 'ai local model ollama translation traduire traduction language selection', icon: 'sparkle', run: () => api.openAi('translate') },

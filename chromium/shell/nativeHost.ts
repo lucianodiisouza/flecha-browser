@@ -105,6 +105,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
   let hostError: string | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = RETRY_FIRST;
+  /** A phone is open, or was started by Flecha: the host stays for it. */
+  let phonesBusy = false;
 
   /** Tells the sidebar and an open Settings page that the host or bridge changed. */
   function changed() {
@@ -131,6 +133,7 @@ export function registerNativeHost(ctx: NativeHostContext) {
       const reason = chrome.runtime.lastError?.message ?? 'The helper stopped';
       if (port === p) port = undefined;
       endpoint = undefined;
+      phonesBusy = false;
       for (const call of calls.values()) call.reject(new Error(reason));
       calls.clear();
       chunks.clear();
@@ -164,11 +167,11 @@ export function registerNativeHost(ctx: NativeHostContext) {
     };
   }
 
-  /** Closes the port after a quiet minute, unless the agent bridge needs it. */
+  /** Closes the port after a quiet minute, unless the agent bridge or a phone needs it. */
   function touch() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!store.state.agent?.enabled && !ctx.connection.plan() && !calls.size && !kept) {
+      if (!store.state.agent?.enabled && !phonesBusy && !ctx.connection.plan() && !calls.size && !kept) {
         port?.disconnect();
         port = undefined;
       }
@@ -215,6 +218,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
       hostError = message.error ? `The agent bridge couldn’t start: ${message.error}` : undefined;
       if (message.error) console.error('Flecha shell: agent bridge failed:', message.error);
       changed();
+    } else if (message.type === 'phones') {
+      phonesBusy = message.busy;
     } else if (message.type === 'connection') {
       ctx.connection.status(message.status);
     } else if (message.type === 'tool') {

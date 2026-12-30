@@ -1,0 +1,376 @@
+/* The Phones page: the list of devices, and one device's screen with its buttons. Values come from tokens.css. */
+
+html {
+  background: var(--surface-2);
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  font: var(--text-md) / 1.45 var(--font);
+  color: var(--text);
+}
+
+[hidden],
+body[data-view='list'] #phone,
+body[data-view='phone'] #list,
+body[data-kind='simulator'] .android {
+  display: none !important;
+}
+
+h1 {
+  margin: 0 0 var(--space-1);
+  font-size: 22px;
+}
+
+h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.lead,
+.hint {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.hint {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.button {
+  padding: 4px 10px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.button:hover {
+  background: var(--surface-2);
+}
+
+.button.primary {
+  background: var(--selection);
+  border-color: transparent;
+  color: var(--selection-text);
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
+/* ---- the list ---- */
+
+#list {
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 40px 24px 60px;
+}
+
+section {
+  margin-top: 28px;
+}
+
+.phones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.phones:empty {
+  display: none;
+}
+
+.phones li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 6px 12px;
+}
+
+.phones li + li {
+  border-top: 1px solid var(--surface-line);
+}
+
+.phones .about {
+  flex: 1;
+  min-width: 0;
+}
+
+.phones .name,
+.phones .detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phones .name {
+  font-weight: 500;
+}
+
+.phones .detail {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.phones .on::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.missing > div {
+  margin-top: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.missing p {
+  margin: 0;
+}
+
+.missing .how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.missing code {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font: var(--text-sm) / 1.5 var(--mono);
+  white-space: nowrap;
+}
+
+.banner {
+  margin: var(--space-4) 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.banner.error {
+  color: var(--red);
+}
+
+/* ---- a phone ---- */
+
+#phone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+#phone header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--surface-line);
+  background: var(--surface);
+}
+
+#phone .title {
+  flex: 1 1 90px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#system {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+#tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+#tools .gap {
+  width: 10px;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+}
+
+.tool:hover,
+.tool[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.tool:disabled {
+  opacity: 0.35;
+}
+
+#stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+/* A canvas keeps its proportions by itself when only its largest size is given. */
+#screen {
+  position: absolute;
+  inset: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  margin: auto;
+  border-radius: var(--radius-lg);
+  background: #000;
+  box-shadow: var(--shadow-pop);
+  touch-action: none;
+}
+
+#stage.typing #screen {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* Out of sight, not hidden: a hidden field gets no keys. */
+#keys {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+
+#state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-width: 380px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+#state p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#drop {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--selection);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-size: var(--text-lg);
+  pointer-events: none;
+}
+
+#note {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  transform: translateX(-50%);
+  overflow-wrap: anywhere;
+}
+
+#apps-panel {
+  position: absolute;
+  top: 48px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 280px;
+  max-width: calc(100% - 20px);
+  max-height: min(480px, calc(100% - 64px));
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+#apps-search {
+  padding: 5px 8px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font: inherit;
+  color: inherit;
+}
+
+#apps-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#apps-list p {
+  margin: 6px 8px;
+  color: var(--text-2);
+}
+
+#apps-list button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+#apps-list button:hover {
+  background: var(--surface-2);
+}
+
+#apps-list small {
+  display: block;
+  overflow: hidden;
+  color: var(--text-2);
+  font: var(--text-xs) / 1.4 var(--mono);
+  text-overflow: ellipsis;
+}

@@ -17,6 +17,7 @@
   "devDependencies": {
     "@types/chrome": "^0.3.6",
     "@types/node": "^26.6.5",
+    "@types/ws": "8.18.2",
     "sucrase": "^3.35.1",
     "typescript": "^7.0.2"
   },
@@ -24,6 +25,11 @@
     "@echogarden/fvad-wasm": "0.2.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
+    "@yume-chan/adb": "2.6.4",
+    "@yume-chan/adb-scrcpy": "2.3.2",
+    "@yume-chan/adb-server-node-tcp": "2.5.2",
+    "@yume-chan/scrcpy": "2.3.0",
+    "@yume-chan/stream-extra": "2.6.1",
     "css-tree": "3.2.1",
     "esbuild": "^0.28.2",
     "ipaddr.js": "1.9.1",
@@ -36,7 +42,9 @@
     "p-queue": "10.0.0",
     "parse5": "8.1.1",
     "robots-parser": "3.1.2",
+    "serve-sim": "0.1.50",
     "srcset": "5.0.3",
+    "ws": "8.23.4",
     "zod": "^4.6.7"
   }
 }

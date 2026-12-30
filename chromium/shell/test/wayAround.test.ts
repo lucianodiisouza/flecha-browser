@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { standIn, type StandIn } from './fixtures/standInChrome.ts';
 
-const contents = ['./connection', './features/drmSites', './features/subtitles', './torrents', './siteCopy', './siteIcons', './models', './features/unsafeSites'].map((file) => `export * from '${file}';`).join('\n');
+const contents = ['./connection', './features/drmSites', './features/subtitles', './torrents', './siteCopy', './siteIcons', './models', './features/unsafeSites', './phones'].map((file) => `export * from '${file}';`).join('\n');
 const { outputFiles } = await build({ stdin: { contents: `${contents}\nexport { call, listen } from './hub';`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) }, bundle: true, platform: 'browser', format: 'iife', globalName: 'shell', write: false, logLevel: 'silent' });
 const patient = (timer: typeof setTimeout | typeof setInterval) => (work: () => void, ms = 0) => timer(work, ms | 0).unref();
 
@@ -88,6 +88,20 @@ test('a torrent app downloads by its own connection: the question says so', asyn
     shell.registerTorrents({ store: store({ torrents: { app: 'system' } }), host: {}, window: () => 1, flash() {} });
     shell.call('torrents:magnet', `magnet:?xt=urn:btih:${'a'.repeat(40)}&dn=Something`);
     assert.equal(said('torrents:ask')[0].around, around);
+  }
+});
+
+test('a phone has a network of its own: a page that is open through Tor stays here, and scrcpy isn’t fetched around it', async () => {
+  for (const [connection, goes] of [[direct, true], [tor, false]] as const) {
+    const { shell, said, chromium } = await start(connection, { before: (c) => c.tabs.push({ id: 1, url: 'https://example.com/', active: true } as StandIn['tabs'][0]) });
+    const asked: string[] = [];
+    shell.registerPhones({ host: async (method: string) => void asked.push(method), open: (url: string) => void chromium.tabs.push({ id: 2, url }) });
+    shell.call('openOnPhone');
+    await wait(20);
+    assert.deepEqual([said('flash').some((text) => /stays here/.test(text)), chromium.tabs.length], goes ? [false, 2] : [true, 1]);
+    if (goes) await shell.call('phones:fetch-scrcpy');
+    else assert.throws(() => shell.call('phones:fetch-scrcpy'), /Tor doesn’t cover/);
+    assert.deepEqual(asked, goes ? ['fetchScrcpy'] : []);
   }
 });
 

@@ -19,6 +19,7 @@ import type { MenuEntry } from './settingsUi';
 import { spaceMenuLabel } from './ui/spaceIcons';
 import { openSettings, registerSettings } from './settingsHandlers';
 import { registerNativeHost } from './nativeHost';
+import { registerPhones } from './phones';
 import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
@@ -2323,6 +2324,7 @@ async function start() {
     store.onChange(countTabs);
   }
   if (nativeHost) connection.attach(nativeHost.host);
+  registerPhones({ host: nativeHost?.call, open: (address) => openTab(address) });
 
   if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
   if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });

@@ -64,6 +64,14 @@ export interface HostMethods {
   copyWritePage(id: string, key: string, last: boolean, leftOut: Array<{ url: string; why: import('../shared/siteCopy').LeftOut }>): import('../shared/siteCopy').CopyTotals;
   copyFinish(id: string, end: import('../shared/siteCopy').CopyEnd): import('../shared/siteCopy').CopyTotals & { path: string };
   copyShow(path: string, open: boolean): void;
+  /** The phones this computer has, and what is missing to use them (phones.ts). */
+  phones(): import('../shared/phones').PhonesView;
+  startPhone(id: string): void;
+  stopPhone(id: string): void;
+  /** Fetches scrcpy's server from GitHub, after a click that says so. */
+  fetchScrcpy(): void;
+  /** Where the Phones page connects to see and drive one phone, and the ticket that lets it in once. */
+  phoneTicket(id: string): { port: number; ticket: string };
   /** What automatic subtitles have to work with on this computer: whisper.cpp, FFmpeg, models. */
   subtitlesStatus(prefs: import('../shared/subtitles').SubtitlePrefs): import('../shared/subtitles').SubtitlesStatus;
   /** Deletes a model Flecha downloaded. */
@@ -76,6 +84,8 @@ export type ToShell =
   | { type: 'reply'; id: number; value?: unknown; error?: string }
   /** The agent bridge started (with its address), stopped, or failed. */
   | { type: 'agent'; endpoint?: string; error?: string }
+  /** A phone is open, or runs because of Flecha: the host has to stay. */
+  | { type: 'phones'; busy: boolean }
   /** How the relay, Tor and the proxies are doing: after each `connection`, and at every change. */
   | { type: 'connection'; status: import('../shared/connection').ConnectionStatus }
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */

@@ -98,7 +98,8 @@ mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources/native-host"
 cp "$node" "$app/Contents/Helpers/flecha-node"
 chmod 755 "$app/Contents/Helpers/flecha-node"
 host="$app/Contents/Resources/native-host"
-cp "$here/native-host/dist/flecha-host.cjs" "$host/flecha-host.cjs"
+cp "$here/native-host/dist/flecha-host.cjs" "$here/native-host/dist/THIRD-PARTY-LICENSES.txt" "$host/"
+rsync -a --delete "$here/native-host/dist/simulator/" "$host/simulator/"
 cat >"$host/flecha-host" <<'EOF'
 #!/bin/sh
 # Flecha's native messaging host: the app's own Node runs the bundled host script.
@@ -175,6 +176,8 @@ fi
 /usr/libexec/PlistBuddy -c 'Delete :com.apple.security.get-task-allow' "$node_entitlements" \
   >/dev/null 2>&1 || true
 sign "$app/Contents/Helpers/flecha-node" "runtime" "$node_entitlements"
+# What shows iOS simulators, which that Node loads.
+sign "$app/Contents/Resources/native-host/simulator/native/serve-sim-native.node" "runtime"
 
 # Sparkle (the auto-updater, patch 0053), innermost first, as Sparkle's documentation has
 # it for apps signed with a Developer ID: its XPC services (the Downloader keeping its
