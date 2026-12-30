@@ -181,10 +181,11 @@ chromium/scripts/run.sh
 ```bash
 export FLECHA_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 export FLECHA_NOTARY_PROFILE=flecha-notary   # made once with: xcrun notarytool store-credentials
+export FLECHA_PROVISIONING_PROFILE=~/flecha.provisionprofile   # optional: passkeys on the Mac, see below
 chromium/scripts/build-release.sh --dmg
 ```
 
-`build-release.sh` builds the shell, applies the patches, stages the shell into the checkout, writes `out/Release/args.gn` from `chromium/build/release.gn`, builds (3 to 6 hours, resumable) and calls `package-release.sh`. That copies the app, adds the native host with its Node, signs everything innermost first (hardened runtime, timestamp and Chromium's entitlements when `FLECHA_SIGN_IDENTITY` is set; ad hoc otherwise), makes the dmg with an installer window, and with `FLECHA_NOTARY_PROFILE` notarizes it and staples the ticket. Releases build for `target_cpu = "arm64"`; `FLECHA_ARCH=x64` builds the Intel app into `out/Release-x64` instead. Both include H.264 and AAC (`proprietary_codecs`, `ffmpeg_branding = "Chrome"`), since many sites only serve video in those formats.
+`build-release.sh` builds the shell, applies the patches, stages the shell into the checkout, writes `out/Release/args.gn` from `chromium/build/release.gn`, builds (3 to 6 hours, resumable) and calls `package-release.sh`. That copies the app, adds the native host with its Node, signs everything innermost first (hardened runtime, timestamp and Chromium's entitlements when `FLECHA_SIGN_IDENTITY` is set; ad hoc otherwise), makes the dmg with an installer window, and with `FLECHA_NOTARY_PROFILE` notarizes it and staples the ticket. `FLECHA_PROVISIONING_PROFILE` is a Developer ID provisioning profile for Flecha's App ID: the app gets the passkey entitlements it grants, and the script says which. Passkeys from iCloud Keychain need `com.apple.developer.web-browser.public-key-credential`, which the team's Account Holder asks Apple for; Chromium's own, with Touch ID, need Keychain Sharing on the App ID and `MAC_TEAM_ID` in `chromium/branding/BRANDING` before building. Releases build for `target_cpu = "arm64"`; `FLECHA_ARCH=x64` builds the Intel app into `out/Release-x64` instead. Both include H.264 and AAC (`proprietary_codecs`, `ffmpeg_branding = "Chrome"`), since many sites only serve video in those formats.
 
 On Windows, in Git Bash:
 
