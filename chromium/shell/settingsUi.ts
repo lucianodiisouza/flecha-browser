@@ -4,6 +4,7 @@
  * "Delete …?" questions, and a note for what isn't ported yet. Styles are in shell.css.
  */
 import type { AskOptions } from './lib/tabManager';
+import { t, tMessage } from '../shared/i18n';
 
 /** A menu as data, like Electron's menu templates: items carry whatever `run` the caller picks. */
 export type MenuEntry<T> =
@@ -188,19 +189,23 @@ export function popupMenu<T>(items: MenuEntry<T>[]): Promise<Picked<T> | undefin
   });
 }
 
-/** Asks with buttons, like Electron's message box; resolves with the index of the button chosen. */
-export function askDialog(options: AskOptions): Promise<number> {
+/**
+ * Asks with buttons, like Electron's message box; resolves with the index of the button chosen.
+ * A `field` to fill in goes above them, and Enter in it is the default button. `signal` cancels it.
+ */
+export function askDialog(options: AskOptions, field?: HTMLInputElement, signal?: AbortSignal): Promise<number> {
   window.dispatchEvent(new CustomEvent('shell-menu-open'));
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'shell-dialog';
-    const message = Object.assign(document.createElement('strong'), { textContent: options.message });
-    const detail = Object.assign(document.createElement('p'), { textContent: options.detail });
+    // The question is in English: it is translated here.
+    const message = Object.assign(document.createElement('strong'), { textContent: tMessage(options.message) });
+    const detail = Object.assign(document.createElement('p'), { textContent: t(options.detail) });
     const buttons = document.createElement('div');
     buttons.className = 'shell-dialog-buttons';
     let answer = options.cancelId;
     options.buttons.forEach((label, i) => {
-      const button = Object.assign(document.createElement('button'), { className: 'button', textContent: label });
+      const button = Object.assign(document.createElement('button'), { className: 'button', textContent: t(label) });
       if (i === options.defaultId) button.classList.add('primary');
       if (/^Delete/.test(label)) button.classList.add('danger');
       button.addEventListener('click', () => {
@@ -209,16 +214,26 @@ export function askDialog(options: AskOptions): Promise<number> {
       });
       buttons.append(button);
     });
+    signal?.addEventListener('abort', () => dialog.close());
     // Esc cancels.
     dialog.addEventListener('close', () => {
       dialog.remove();
       window.dispatchEvent(new CustomEvent('shell-menu-close'));
       resolve(answer);
     });
-    dialog.append(message, detail, buttons);
+    dialog.append(message, detail, ...(field ? [field] : []));
+    if (options.code !== undefined) {
+      const code = Object.assign(document.createElement('pre'), { className: 'shell-dialog-code', textContent: options.code, tabIndex: 0 });
+      code.setAttribute('aria-label', 'Code');
+      dialog.classList.add('with-code');
+      dialog.append(code);
+    }
+    dialog.append(buttons);
     document.body.append(dialog);
     dialog.showModal();
-    (buttons.children[options.defaultId] as HTMLButtonElement | undefined)?.focus();
+    const main = buttons.children[options.defaultId] as HTMLButtonElement | undefined;
+    if (field) field.onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), main?.click());
+    (field ?? main)?.focus();
   });
 }
 
