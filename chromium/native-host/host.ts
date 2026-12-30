@@ -26,7 +26,6 @@ import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
-import { Phones } from './phones';
 import { Connection, defaultDir } from './connection';
 import { clearLeftovers } from './privateWindow';
 import { deleteSecret, readSecret, saveSecret } from './keychain';
@@ -34,6 +33,7 @@ import { cleanProxy, secretName, type WindowOptions } from '../shared/connection
 import { findTailscale, readTailscale } from './tailscale';
 import { findTor } from './tor';
 import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
+import { Phones } from './phones';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
 import type { HostMethods, ToHost, ToShell } from './protocol';

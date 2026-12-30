@@ -17,14 +17,6 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
-  /** The phones this computer has, and what is missing to use them (phones.ts). */
-  phones(): import('../shared/phones').PhonesView;
-  startPhone(id: string): void;
-  stopPhone(id: string): void;
-  /** Fetches scrcpy's server from GitHub, after a click that says so. */
-  fetchScrcpy(): void;
-  /** Where the Phones page connects to see and drive one phone, and the ticket that lets it in once. */
-  phoneTicket(id: string): { port: number; ticket: string };
   /** Opens System Settings › Privacy & Security › Full Disk Access, which Safari's import needs. macOS only. */
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
@@ -72,6 +64,14 @@ export interface HostMethods {
   copyWritePage(id: string, key: string, last: boolean, leftOut: Array<{ url: string; why: import('../shared/siteCopy').LeftOut }>): import('../shared/siteCopy').CopyTotals;
   copyFinish(id: string, end: import('../shared/siteCopy').CopyEnd): import('../shared/siteCopy').CopyTotals & { path: string };
   copyShow(path: string, open: boolean): void;
+  /** The phones this computer has, and what is missing to use them (phones.ts). */
+  phones(): import('../shared/phones').PhonesView;
+  startPhone(id: string): void;
+  stopPhone(id: string): void;
+  /** Fetches scrcpy's server from GitHub, after a click that says so. */
+  fetchScrcpy(): void;
+  /** Where the Phones page connects to see and drive one phone, and the ticket that lets it in once. */
+  phoneTicket(id: string): { port: number; ticket: string };
   /** What automatic subtitles have to work with on this computer: whisper.cpp, FFmpeg, models. */
   subtitlesStatus(prefs: import('../shared/subtitles').SubtitlePrefs): import('../shared/subtitles').SubtitlesStatus;
   /** Deletes a model Flecha downloaded. */

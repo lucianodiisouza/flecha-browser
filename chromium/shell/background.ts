@@ -2312,7 +2312,6 @@ async function start() {
       },
     },
   });
-  registerPhones({ host: nativeHost?.call, open: (address) => openTab(address) });
   if (!incognito && !inPrivateFlecha()) {
     registerTailscale({
       tabs: () => [...live].map(([id, chromeId]) => ({ id, chromeId, spaceId: store.locate(id)?.space?.id })),
@@ -2325,6 +2324,7 @@ async function start() {
     store.onChange(countTabs);
   }
   if (nativeHost) connection.attach(nativeHost.host);
+  registerPhones({ host: nativeHost?.call, open: (address) => openTab(address) });
 
   if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
   if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });

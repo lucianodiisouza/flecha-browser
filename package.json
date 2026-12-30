@@ -32,8 +32,6 @@
     "@yume-chan/stream-extra": "2.6.1",
     "css-tree": "3.2.1",
     "esbuild": "^0.28.2",
-    "serve-sim": "0.1.50",
-    "ws": "8.23.4",
     "ipaddr.js": "1.9.1",
     "magnet-uri": "7.0.10",
     "filenamify": "7.0.3",
@@ -44,7 +42,9 @@
     "p-queue": "10.0.0",
     "parse5": "8.1.1",
     "robots-parser": "3.1.2",
+    "serve-sim": "0.1.50",
     "srcset": "5.0.3",
+    "ws": "8.23.4",
     "zod": "^4.6.7"
   }
 }

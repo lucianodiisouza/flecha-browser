@@ -91,6 +91,20 @@ test('a torrent app downloads by its own connection: the question says so', asyn
   }
 });
 
+test('a phone has a network of its own: a page that is open through Tor stays here, and scrcpy isn’t fetched around it', async () => {
+  for (const [connection, goes] of [[direct, true], [tor, false]] as const) {
+    const { shell, said, chromium } = await start(connection, { before: (c) => c.tabs.push({ id: 1, url: 'https://example.com/', active: true } as StandIn['tabs'][0]) });
+    const asked: string[] = [];
+    shell.registerPhones({ host: async (method: string) => void asked.push(method), open: (url: string) => void chromium.tabs.push({ id: 2, url }) });
+    shell.call('openOnPhone');
+    await wait(20);
+    assert.deepEqual([said('flash').some((text) => /stays here/.test(text)), chromium.tabs.length], goes ? [false, 2] : [true, 1]);
+    if (goes) await shell.call('phones:fetch-scrcpy');
+    else assert.throws(() => shell.call('phones:fetch-scrcpy'), /Tor doesn’t cover/);
+    assert.deepEqual(asked, goes ? ['fetchScrcpy'] : []);
+  }
+});
+
 test('a site isn’t saved while the connection isn’t there, not even one whose page only waits', async () => {
   const { shell, said } = await start(tor);
   let opened = 0;
@@ -126,20 +140,6 @@ test('a private window can’t reach the models on this computer, and says that 
   const { shell } = await start(direct, { incognito: true, before: (c) => (c.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid', '<-loopback>'] } }) });
   await assert.rejects(shell.listModels(), /private window/);
   await assert.rejects((await start(direct)).shell.listModels(), /isn’t running/);
-});
-
-test('a phone has a network of its own: a page that is open through Tor stays here, and scrcpy isn’t fetched around it', async () => {
-  for (const [connection, goes] of [[direct, true], [tor, false]] as const) {
-    const { shell, said, chromium } = await start(connection, { before: (c) => c.tabs.push({ id: 1, url: 'https://example.com/', active: true } as StandIn['tabs'][0]) });
-    const asked: string[] = [];
-    shell.registerPhones({ host: async (method: string) => void asked.push(method), open: (url: string) => void chromium.tabs.push({ id: 2, url }) });
-    shell.call('openOnPhone');
-    await wait(20);
-    assert.deepEqual([said('flash').some((text) => /stays here/.test(text)), chromium.tabs.length], goes ? [false, 2] : [true, 1]);
-    if (goes) await shell.call('phones:fetch-scrcpy');
-    else assert.throws(() => shell.call('phones:fetch-scrcpy'), /Tor doesn’t cover/);
-    assert.deepEqual(asked, goes ? ['fetchScrcpy'] : []);
-  }
 });
 
 test('a site of the private network isn’t saved, and that is what is said', async () => {
