@@ -155,6 +155,9 @@ test('the proxy script: the network to the relay, nothing else, and without a re
   const there = run(5555);
   for (const host of ['nas', 'nas.made-up.ts.net', '100.64.0.2', 'fd7a:115c:a1e0::2', '[fd7a:115c:a1e0::2]', '10.20.0.1', 'relay.flecha.invalid']) assert.equal(there(`http://${host}/`, host), 'PROXY 127.0.0.1:5555', host);
   for (const host of ['example.com', 'nasty', '100.63.0.1', '192.168.1.1', '2001:db8::1', 'blog.someone-else.ts.net']) assert.equal(there(`http://${host}/`, host), 'DIRECT', host);
+  // This script takes the place of the setting that keeps onion names from the DNS.
+  for (const script of [there, run()]) for (const host of ['made-up.onion', 'www.made-up.ONION', 'made-up.onion.']) assert.equal(script(`http://${host}/`, host), 'PROXY 127.0.0.1:1', host);
+  assert.equal(there('http://onion.example/', 'onion.example'), 'DIRECT');
   assert.throws(() => run()('http://nas/', 'nas'));
   assert.equal(run()('https://example.com/', 'example.com'), 'DIRECT');
 });

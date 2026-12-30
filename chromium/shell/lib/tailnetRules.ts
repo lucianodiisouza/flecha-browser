@@ -8,7 +8,7 @@
  * allow are session rules, the only kind that can be about a tab, and end with it.
  */
 import { BARE_NAMES, hostPattern, INSIDE_IPV6, urlPattern } from '../../shared/tailnet';
-import { RELAY_HOST } from '../../shared/connection';
+import { NOWHERE, RELAY_HOST } from '../../shared/connection';
 
 type Rule = chrome.declarativeNetRequest.Rule;
 type Condition = chrome.declarativeNetRequest.RuleCondition;
@@ -64,12 +64,13 @@ export const allowances = (allowed: Allowed[]): Rule[] =>
 /**
  * Sends the network's hosts to the relay on a port, and nothing else; everything else goes as it
  * would without a script. Without a port they fail: with `mandatory`, a script that throws fails the page.
+ * Onion names go nowhere, as they do without this script (ONION_NOWHERE), whose place it takes.
  */
 export function tailnetScript(hosts: string[], port: number | undefined) {
   const pattern = `^\\[?(${[RELAY_HOST, ...hosts].map(hostPattern).join('|')})\\]?\\.?$`;
   const there = port ? `return 'PROXY 127.0.0.1:${port}'` : "throw new Error('Tailscale is not there yet')";
   return {
     mode: 'pac_script' as const,
-    pacScript: { mandatory: true as const, data: `var kept = new RegExp(${JSON.stringify(pattern)}, 'i');\nfunction FindProxyForURL(url, host) {\n  if (kept.test(host)) ${there};\n  return 'DIRECT';\n}` },
+    pacScript: { mandatory: true as const, data: `var kept = new RegExp(${JSON.stringify(pattern)}, 'i');\nfunction FindProxyForURL(url, host) {\n  if (/\\.onion\\.?$/i.test(host)) return 'PROXY 127.0.0.1:${NOWHERE}';\n  if (kept.test(host)) ${there};\n  return 'DIRECT';\n}` },
   };
 }

@@ -136,6 +136,30 @@ test('on a Mac, what is kept only goes by the relay: closed to everyone, other e
   assert.deepEqual([refused(NAS, 1), chromium.sent.at(-1).tailscale.relay], [true, false]);
 });
 
+test('beside Tailscale, onion names go nowhere either way: by its script, and by a setting of their own once it is off', async () => {
+  const onion = 'http://made-up.onion/';
+  const { chromium, shell, refused, host, tabs } = await start();
+  const status = (more: object = {}) => ({ relay: { port: 5555, password: 'p' }, tor: { state: 'off', progress: 0 }, problems: {}, tailscale: ON, macProxy: false, ...more });
+  host(status());
+  await until(() => chromium.proxy() === 'SCRIPT' && !refused(NAS, 3));
+  assert.deepEqual([onion, NAS, CLEAR].map((url) => chromium.way(url)), ['NOWHERE', 'RELAY', 'DIRECT']);
+  // No allowed tab is open: its network is shut, and theirs still is.
+  const [work] = tabs.splice(2, 1);
+  shell.countTabs();
+  await until(() => chromium.way(NAS) === 'HOLD');
+  assert.equal(chromium.way(onion), 'NOWHERE');
+  tabs.push(work);
+  await done(shell.call('tailscale:set', { on: false }));
+  await until(() => chromium.proxy() === 'ONION NOWHERE');
+  await done(shell.call('tailscale:set', { on: true }));
+  // The native host looks again, now that Tailscale asks too.
+  host(status());
+  await until(() => chromium.proxy() === 'SCRIPT');
+  // macOS's own proxy is kept to, whatever else is on.
+  host(status({ macProxy: true }));
+  await until(() => chromium.proxy() === 'SYSTEM');
+});
+
 test('Tailscale can’t be asked: whatever may be its network stays shut elsewhere, and opens where it was allowed', async () => {
   const { refused, explain, shell } = await start({ answer: new Error('No method readTailscale') });
   await until(() => !refused(NAS, 3));

@@ -31,6 +31,8 @@ export interface StandIn {
   reloaded: number[];
   /** Windows open, of this copy's. */
   windows: Array<{ id: number }>;
+  /** Extensions installed. */
+  extensions: Array<{ id: string; enabled: boolean; permissions: string[] }>;
   /** Leaves the shell's own requests without an answer until they are given up. */
   hang?: boolean;
   /** Has setting the proxy fail, once. */
@@ -74,20 +76,22 @@ export function ruledOut(rules: StandIn['rules'], { url, type = 'main_frame', in
 
 export const EXTENSION = 'chrome-extension://abdiaepfgbbhdjaecjipmaailijaaide/';
 
-export function standIn({ local = {}, session = {}, incognito = false, version = 158 }: { local?: Record<string, any>; session?: Record<string, any>; incognito?: boolean; version?: number } = {}): StandIn {
+/** `kept`: the proxy setting the last run left. */
+export function standIn({ local = {}, session = {}, incognito = false, version = 158, kept }: { local?: Record<string, any>; session?: Record<string, any>; incognito?: boolean; version?: number; kept?: unknown } = {}): StandIn {
   const listeners: Record<string, Set<(...args: any[]) => any>> = {};
   const event = (name: string) => {
     const set = (listeners[name] ??= new Set());
     return { addListener: (fn: any) => void set.add(fn), removeListener: (fn: any) => void set.delete(fn), hasListener: (fn: any) => set.has(fn) };
   };
-  let mine: any;
+  let mine: any = kept;
   const chromeState: StandIn = {
-    proxy: () => (chromeState.other.has('proxy') ? 'ANOTHER EXTENSION' : chromeState.own ? 'RELAY' : !mine ? 'SYSTEM' : mine.mode === 'fixed_servers' ? 'RELAY' : /var kept/.test(mine.pacScript.data) ? 'SCRIPT' : 'HOLD'),
+    proxy: () => (chromeState.other.has('proxy') ? 'ANOTHER EXTENSION' : chromeState.own ? 'RELAY' : !mine ? 'SYSTEM' : mine.mode === 'fixed_servers' ? (mine.rules.bypassList ? 'ONION NOWHERE' : 'RELAY') : /var kept/.test(mine.pacScript.data) ? 'SCRIPT' : 'HOLD'),
     way: (url) => {
       if (chromeState.proxy() !== 'SCRIPT') return chromeState.proxy();
       const script = new Function(`${mine.pacScript.data}; return FindProxyForURL`)();
       try {
-        return /^PROXY/.test(script(url, new URL(url).hostname)) ? 'RELAY' : 'DIRECT';
+        const way = script(url, new URL(url).hostname);
+        return way === 'PROXY 127.0.0.1:1' ? 'NOWHERE' : /^PROXY/.test(way) ? 'RELAY' : 'DIRECT';
       } catch {
         return 'HOLD';
       }
@@ -106,6 +110,7 @@ export function standIn({ local = {}, session = {}, incognito = false, version =
     stays: new Set(),
     reloaded: [],
     windows: [],
+    extensions: [],
     local,
     fire: (name, ...args) => [...(listeners[name] ?? [])].map((fn) => fn(...args)),
     globals: { chrome: undefined, fetch: undefined, navigator: undefined },
@@ -168,6 +173,7 @@ export function standIn({ local = {}, session = {}, incognito = false, version =
     },
     windows: { create: async () => ({}), getAll: async () => chromeState.windows, onCreated: event('windows.onCreated'), onRemoved: event('windows.onRemoved') },
     browsingData: { remove: async (options: any, what: any) => (what?.serviceWorkers ? void chromeState.called.push(['forgetWorkers', options.origins]) : chromeState.onForget?.()) },
+    management: { getAll: async () => chromeState.extensions, onInstalled: event('management.onInstalled'), onUninstalled: event('management.onUninstalled'), onEnabled: event('management.onEnabled'), onDisabled: event('management.onDisabled') },
     history: { search: async () => chromeState.visited.map((url) => ({ url })), onVisited: event('history.onVisited'), deleteUrl: async ({ url }: any) => void chromeState.forgotten.push(url) },
     flechaPrivate: { runInRegularProfile: async () => {}, closePeek: async (id: number) => void chromeState.called.push(['closePeek', id, chromeState.proxy()]) },
   };

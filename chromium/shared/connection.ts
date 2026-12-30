@@ -55,6 +55,8 @@ export interface ConnectionPlan {
   proxies: SavedProxy[];
   routes: Record<RouteName, Hops>;
   torThrough?: string;
+  /** Asks to be told of macOS's own proxy (`ConnectionStatus.macProxy`). */
+  watchMacProxy?: boolean;
   /** Tailscale in some Spaces and tabs (shell/tailscale.ts); unset while that is off. */
   tailscale?: TailscalePlan;
 }
@@ -76,8 +78,12 @@ export interface ConnectionStatus {
   /** Private windows that are open. */
   windows?: number;
   tailscale?: TailscaleStatus;
-  /** Whether macOS has a proxy set, which a script of Flecha's would take the place of. Told while Tailscale is kept to some tabs. */
-  macProxy?: boolean;
+  /**
+   * Whether macOS has a proxy set, which a setting of Flecha's would take the place of: once asked for
+   * (`watchMacProxy`), or while Tailscale is kept to some tabs. Null when it can't be told, or it was
+   * only asked for the onion sites and there is no Tor here to open one with.
+   */
+  macProxy?: boolean | null;
 }
 
 /** Answered by the relay itself, never sent on: proof that pages go through it (native-host/relay.ts). */
@@ -211,7 +217,7 @@ export function routeState(hops: Hops, status: ConnectionStatus | undefined, pro
 /** The two shapes of chrome.proxy.ProxyConfig used here. */
 export type ProxyConfig =
   | { mode: 'pac_script'; pacScript: { data: string; mandatory: true } }
-  | { mode: 'fixed_servers'; rules: { singleProxy: { scheme: 'http'; host: string; port: number } } };
+  | { mode: 'fixed_servers'; rules: { singleProxy: { scheme: 'http'; host: string; port: number }; bypassList?: string[] } };
 
 /** Every page fails, this computer's own servers aside: Chromium asks no proxy script about those. */
 export const HOLD: ProxyConfig = {
@@ -223,6 +229,30 @@ export const HOLD: ProxyConfig = {
 
 /** Every page to the relay. One proxy and no "DIRECT" after it: a dead relay fails the page. */
 export const throughRelay = (port: number): ProxyConfig => ({ mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port } } });
+
+/** Nothing listens on this port. */
+export const NOWHERE = 1;
+
+/** Patterns for every host but the onion ones: a bypass list can't say "all but". */
+function allButOnion(): string[] {
+  const end = '.onion';
+  const hosts = [...end].flatMap((letter, i) => {
+    const rest = end.slice(i + 1);
+    const others = [...'abcdefghijklmnopqrstuvwxyz0123456789-_.'].filter((c) => c !== letter).map((c) => `*${c}${rest}`);
+    // A host that is no longer than that itself: "on", say.
+    return i > 0 && rest ? [...others, rest] : others;
+  });
+  // A name may end with a dot, an onion one too.
+  return [...hosts.filter((pattern) => pattern !== '*.'), ...hosts.map((pattern) => `${pattern}.`), '::/0'];
+}
+
+/**
+ * Onion sites to a proxy that isn't there, and everything else direct. Chromium looks names up
+ * before it has read a rule as it starts, and as it connects ahead of a page a rule then stops:
+ * only a proxy keeps it from that. A list rather than a script, which takes a process of its own.
+ */
+export const ONION_NOWHERE: ProxyConfig = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: NOWHERE }, bypassList: allButOnion() } };
+export const isOnionNowhere = (config: ProxyConfig | undefined) => config?.mode === 'fixed_servers' && config.rules?.singleProxy?.port === NOWHERE;
 
 /** What normal windows' proxy setting should be; undefined leaves macOS's own. */
 export function proxyConfig(hops: Hops, status: ConnectionStatus | undefined): ProxyConfig | undefined {
