@@ -21,6 +21,8 @@ export interface HostMethods {
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
   openApplePasswords(): void;
+  /** Opens a video's address in the app this computer opens such files with (`type`: mp4, mkv…), and says which. macOS only. */
+  openInPlayer(url: string, type: string): string;
   /** Whether a `tor`, a `wireproxy`, this computer's Tailscale and one Flecha could run are there, by path. */
   findConnectionTools(): { tor?: string; wireproxy?: string; tailscale?: string; tailscaled?: string };
   /** How this computer's Tailscale is, and what is in its network. */

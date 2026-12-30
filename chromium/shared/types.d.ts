@@ -994,6 +994,8 @@ export interface FlechaApi {
   undoTidyTabs(): void;
   /** The writing window on the text field the cursor is in, with a model on this computer. */
   openWriting(task: 'fix' | 'shorten' | 'friendly' | 'formal' | 'translate'): void;
+  /** The Watch page: films and series from the add-ons somebody added. */
+  openWatch(): void;
   openBoostsFolder(): void;
   splitWith(tabId: string, side?: 'left' | 'right', withTabId?: string): void;
   /** The split's halves trade sides. */

@@ -29,6 +29,7 @@ import { watchLocalServers } from './features/localServers';
 import { responsive } from './features/responsive';
 import { registerPageSearch } from './features/pageSearch';
 import { setAdBlocking } from './features/adblock';
+import { openShellPage } from './features/shellPage';
 import { setUnsafeSites } from './features/unsafeSites';
 import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
 import { showPasswordMenu } from './features/passwordMenu';
@@ -194,6 +195,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     'boosts:delete': async (name: string) => {
       await deleteBoost(String(name));
     },
+
+    openWatch: () => openShellPage('watch.html'),
 
     // ⌥⌘E: the same page on the project's next environment.
     nextEnvironment: () => {

@@ -18,6 +18,7 @@ import { boostHostFor, boostMatches, boostName, parseBoostName, type BoostKind }
 import { displayKeys } from '../lib/shortcuts';
 import { t } from '../../shared/i18n';
 import { hold, release, send } from './debuggee';
+import { openShellPage } from './shellPage';
 
 const STORE_KEY = 'boosts';
 /** Compiled scripts, by boost name: compiling happens on save, not on every page load. */
@@ -257,14 +258,4 @@ async function refreshPages({ host, kind }: { host: string; kind: BoostKind }, r
 }
 
 /** Opens the Boosts page (the list, or one boost's editor), or brings the open one forward. */
-export async function openPage(name?: string) {
-  const base = chrome.runtime.getURL(BOOSTS_PAGE);
-  const url = name ? `${base}#${encodeURIComponent(name)}` : base;
-  const open = (await chrome.tabs.query({})).find((t) => t.url?.startsWith(base));
-  if (open?.id !== undefined) {
-    await chrome.tabs.update(open.id, { url, active: true });
-    if (open.windowId !== undefined) await chrome.windows.update(open.windowId, { focused: true });
-    return;
-  }
-  await chrome.tabs.create({ url });
-}
+export const openPage = (name?: string) => openShellPage(BOOSTS_PAGE, encodeURIComponent(name ?? ''));

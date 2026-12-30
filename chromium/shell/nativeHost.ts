@@ -818,6 +818,8 @@ export function registerNativeHost(ctx: NativeHostContext) {
     },
     /** A page Flecha can't play (Widevine DRM), in Safari. */
     openInSafari: (url: string) => call('openInSafari', url),
+    /** A video Flecha can't play, in the computer's own player: the name of that app. */
+    openInPlayer: (url: string, type: string) => call('openInPlayer', url, type),
     /** System Settings at Full Disk Access, for Safari's import. */
     openFullDiskAccess: () => call('openFullDiskAccess'),
     /** The Passwords app. */

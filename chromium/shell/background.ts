@@ -55,8 +55,8 @@ import { t, tn } from '../shared/i18n';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 import { clearLastSession } from './features/privacy';
 // Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
-import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, registerConnection, windowPreferences } from './connection';
-import { countTabs, registerTailscale, tailscaleIn, tailscaleView } from './tailscale';
+import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, otherWay, registerConnection, windowPreferences } from './connection';
+import { countTabs, mayAsk, registerTailscale, tailscaleIn, tailscaleView } from './tailscale';
 
 const STATE_KEY = 'state';
 /** Flecha tab id ↔ Chromium tab id, for the tabs that are open. Kept across background restarts. */
@@ -1877,6 +1877,13 @@ async function start() {
       // No helper (incognito, or it isn't installed): the link, to paste into another browser.
       if (!open) return copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome');
       return open.catch(() => copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome'));
+    },
+    // Its page copies the address instead when there is no helper, or no player.
+    'watch:open-in-player': (url: string, type: string) => {
+      if (!nativeHost) throw new Error('No native host');
+      // The player asks for the video itself, around Tor, a proxy or what Tailscale keeps to some tabs.
+      if (otherWay() || !mayAsk(new URL(String(url)).hostname)) throw new Error('The player doesn’t use this connection');
+      return nativeHost.openInPlayer(String(url), String(type));
     },
     // Answers only if Flecha is still here after all.
     restartFlecha: async () => {

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Posters, films and add-ons come from the web; code only from Flecha. The player's controls carry their own styles in their shadow trees, hence unsafe-inline. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self'; img-src 'self' data: http: https:; media-src http: https:; connect-src http: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Watch</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shell.css" />
+    <link rel="stylesheet" href="watch.css" />
+  </head>
+  <body>
+    <header id="bar">
+      <a id="home" href="#/">Watch</a>
+      <form id="search" role="search">
+        <i data-icon="search"></i>
+        <input id="query" type="search" placeholder="Search movies and series" aria-label="Search movies and series" spellcheck="false" autocomplete="off" />
+      </form>
+      <a id="to-addons" class="button" href="#/addons">Add-ons</a>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <div id="player" hidden></div>
+    <script type="module" src="watchPage.js"></script>
+  </body>
+</html>

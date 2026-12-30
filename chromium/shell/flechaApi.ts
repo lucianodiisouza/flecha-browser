@@ -213,6 +213,7 @@ const api: FlechaApi = {
   tidyTabs: cmd('tidyTabs'),
   undoTidyTabs: cmd('undoTidyTabs'),
   openWriting: cmd('openWriting'),
+  openWatch: cmd('openWatch'),
   openBoostsFolder: cmd('openBoostsFolder'),
   splitWith: cmd('splitWith'),
   swapSplit: cmd('swapSplit'),
