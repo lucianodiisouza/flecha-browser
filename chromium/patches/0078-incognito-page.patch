@@ -1,0 +1,486 @@
+diff --git a/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.css b/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.css
+index 9c5ca7a283..806d2059ae 100644
+--- a/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.css
++++ b/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.css
+@@ -2,323 +2,96 @@
+  * Use of this source code is governed by a BSD-style license that can be
+  * found in the LICENSE file. */
+ 
+-body {
+-  -webkit-font-smoothing: antialiased;
+-  font-size: 100%;
+-  margin: 0;
+-}
+-
+-[hidden] {
+-  display: none !important;
+-}
+-
+-/** Typography -------------------------------------------------------------- */
+-
+-.content {
+-  color: rgb(232, 234, 237);  /* --google-grey-200 */
+-  font-size: calc(100% - 2px);
+-  line-height: calc(100% + 6px);
+-  min-width: 240px;
+-}
+-
+-h1 {
+-  font-size: calc(100% + 8px);
+-  font-weight: 400;
+-  line-height: calc(100% + 8px);
+-}
+-
+-em {
+-  color: white;
+-  font-style: normal;
+-}
+-
+-/* Small font on small screens. */
+-@media (max-width: 240px),
+-       (max-height: 320px) {
+-  .content {
+-    font-size: calc(100% - 4px);
+-    line-height: calc(100% + 6px);
+-  }
+-
+-  h1 {
+-    font-size: calc(100% + 4px);
+-    line-height: calc(100% + 4px);
+-  }
++/* Flecha: the incognito page is Flecha's own, always dark like the frame. */
++:root {
++  --bg: #171b24;
++  --grid: rgb(122 170 210 / 0.055);
++  --line: #5fb4dc;
++  --text: #eef2f6;
++  --text-2: #a9b4c4;
++  color-scheme: dark;
+ }
+ 
+-/** Icon -------------------------------------------------------------------- */
+-
+-.icon {
+-  content: url(../../../../ui/webui/resources/images/incognito_splash.svg);
+-  height: 120px;
+-  width: 120px;
+-}
+-
+-/* Medium-sized icon on medium-sized screens. */
+-@media (max-height: 480px),
+-       (max-width: 720px) {
+-  .icon {
+-    height: 72px;
+-    width: 72px;
+-  }
+-}
+-
+-/* Very small icon on very small screens. */
+-@media (max-width: 720px) {
+-  @media (max-width: 240px),
+-         (max-height: 480px) {
+-    .icon {
+-      height: 48px;
+-      width: 48px;
+-    }
+-  }
+-}
+-
+-/** The "Learn more" link --------------------------------------------------- */
+-
+-/* By default, we only show the inline "Learn more" link. */
+-.content > .learn-more-button {
+-  display: none;
+-}
+-
+-/* On narrow screens, we show the standalone "Learn more" link. */
+-@media (max-width: 720px) {
+-  #subtitle > .learn-more-button {
+-    display: none;
+-  }
+-
+-  .content > .learn-more-button {
+-    display: inline;
+-  }
+-}
+-
+-/** Cookie Controls --------------------------------------------------------- */
+-
+-#cookie-controls {
+-  align-items: center;
+-  background-color: rgb(40, 40, 40); /* var(--neutral-container) */
+-  border-radius: 4px;
++* {
+   box-sizing: border-box;
+-  display: flex;
+-  padding: 12px 20px;
+-}
+-
+-#cookie-controls-description {
+-  flex: 1;
+-  padding-inline-end: 12px;
+ }
+ 
+-#cookie-controls-description em {
+-  display: block;
++body {
++  -webkit-font-smoothing: antialiased;
++  background: var(--bg);
++  color: var(--text);
++  display: grid;
++  font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui,
++      sans-serif;
++  margin: 0;
++  min-height: 100vh;
++  padding: 32px;
++  place-items: center;
++}
++
++/* The drawing grid of Flecha's icon. */
++body::before {
++  background:
++      linear-gradient(var(--grid) 1px, transparent 1px) 50% 50% / 32px 32px,
++      linear-gradient(90deg, var(--grid) 1px, transparent 1px)
++          50% 50% / 32px 32px;
++  content: '';
++  inset: 0;
++  mask: radial-gradient(circle at 50% 45%, #000, transparent 62%);
++  pointer-events: none;
++  position: fixed;
++}
++
++main {
++  max-width: 400px;
++  position: relative;
++  text-align: center;
+ }
+ 
+-#cookie-controls-header {
++svg {
+   display: block;
+-  line-height: 20px;
+-  margin: 4px 0 8px 0;
+-}
+-
+-#cookie-controls-header svg {
+-  fill: rgba(234, 240, 249, 1);
+-  height: 20px;
+-  margin-right: 8px;
+-  vertical-align: top;
+-  width: 20px;
+-}
+-
+-#cookie-controls-header em {
+-  display: inline-block;
+-  font-weight: 500;
+-}
+-
+-.learn-more-button,
+-#cookie-controls-description a {
+-  color: rgb(138, 180, 248);
+-}
+-
+-/** Layout ------------------------------------------------------------------ */
+-
+-/* Align the content, icon, and title to to the center. */
+-.content {
+-  margin-inline-end: auto;
+-  margin-inline-start: auto;
+-  max-width: 600px;
+-}
+-
+-.icon {
+-  margin-inline-end: auto;
+-  margin-inline-start: auto;
++  height: 168px;
++  margin: 0 auto 24px;
++  overflow: visible;
++  width: 168px;
+ }
+ 
+ h1 {
+-  text-align: center;
++  font-size: 24px;
++  font-weight: 600;
++  letter-spacing: -0.015em;
++  line-height: 1.25;
++  margin: 0 0 8px;
+ }
+ 
+-/* Align the two columns of bulletpoints next to each other. */
+-#bulletpoints-wrapper {
+-  display: flex;
+-  flex-wrap: wrap;
+-  justify-content: space-between;
+-}
+-
+-.bulletpoints {
+-  flex-basis: 285px;  /* (600px - 30px) / 2. */
+-  flex-grow: 1;
+-  flex-shrink: 0;
+-}
+-
+-.bulletpoints.first {
+-  margin-inline-end: 30px;
+-}
+-
+-/* On narrow screens, align everything to the left. */
+-@media (max-width: 720px) {
+-  .content {
+-    max-width: 600px !important;  /* must override the rule set by JS which
+-                                   * is only valid for width > 720px cases. */
+-    text-align: start;
+-  }
+-
+-  .icon {
+-    margin-inline-start: 0;
+-  }
+-
+-  h1 {
+-    text-align: start;
+-  }
++p {
++  color: var(--text-2);
++  margin: 0 0 8px;
++  text-wrap: balance;
+ }
+ 
+-/** Paddings and margins ---------------------------------------------------- */
+-
+-.bulletpoints ul {
+-  margin: 4px 0 0;
+-  padding-inline-start: 16px;
++a {
++  border-radius: 6px;
++  color: var(--text-2);
++  display: inline-block;
++  font-size: 13px;
++  margin-top: 8px;
++  padding: 4px 8px;
++  text-underline-offset: 3px;
+ }
+ 
+-/* Wide screens. */
+-@media (min-width: 720px) {
+-  .icon,
+-  h1,
+-  #subtitle,
+-  .learn-more-button {
+-    margin-top: 1.5rem;
+-  }
+-
+-  .icon,
+-  h1,
+-  #subtitle,
+-  .bulletpoints,
+-  #cookie-controls {
+-    margin-bottom: 1.5rem;
+-  }
+-
+-  .content {
+-    margin-top: 40px;
+-    min-width: 240px;
+-    padding: 8px 48px 24px;
+-  }
+-
+-  /* Snap the content box to the whole height on short screens. */
+-  @media (max-height: 480px) {
+-    html,
+-    body,
+-    .content {
+-      height: 100%;
+-    }
+-
+-    .content {
+-      margin-bottom: 0;
+-      margin-top: 0;
+-      padding-bottom: 0;
+-      padding-top: 0;
+-    }
+-
+-    .icon {
+-      margin-top: 0;
+-      padding-top: 32px;  /* Define the top offset through the icon's padding,
+-                           * otherwise the screen height would be 100% + 32px */
+-    }
+-  }
+-
+-  /* Smaller vertical margins on very short screens. */
+-  @media (max-height: 320px) {
+-    h1,
+-    #subtitle {
+-      margin-bottom: 16px;
+-      margin-top: 16px;
+-    }
+-
+-    .learn-more-button,
+-    .bulletpoints,
+-    .icon,
+-    #cookie-controls {
+-      margin-bottom: 16px;
+-    }
+-  }
++a:hover {
++  color: var(--text);
+ }
+ 
+-/* Narrow screens */
+-@media (max-width: 720px) {
+-  .content {
+-    min-width: 176px;
+-    padding: 72px 32px;
+-  }
+-
+-  .icon,
+-  h1,
+-  #subtitle {
+-    margin-bottom: 1.5rem;
+-    margin-top: 1.5rem;
+-  }
+-
+-  .bulletpoints,
+-  .learn-more-button,
+-  #cookie-controls {
+-    margin-bottom: 1.5rem;
+-  }
+-
+-  /* Smaller offsets on smaller screens. */
+-  @media (max-height: 600px) {
+-    .content {
+-      padding-top: 48px;
+-    }
+-
+-    .icon,
+-    h1,
+-    #subtitle {
+-      margin-bottom: 1rem;
+-      margin-top: 1rem;
+-    }
+-
+-    .bulletpoints,
+-    .learn-more-button,
+-    #cookie-controls {
+-      margin-bottom: 1rem;
+-    }
+-  }
+-
+-  /* Small top offset on very small screens. */
+-  @media (max-height: 480px) {
+-    .content {
+-      padding-top: 32px;
+-    }
+-  }
+-
+-  /* Undo the first and last elements margins. */
+-  .icon {
+-    margin-top: 0;
+-  }
+-
+-  .learn-more-button {
+-    margin-bottom: 0;
+-  }
++a:focus-visible {
++  outline: 2px solid var(--line);
++  outline-offset: 2px;
+ }
+ 
+-/* Very narrow screens. */
+-@media (max-width: 240px) {
+-  .content {
+-    min-width: 192px;
+-    padding-inline-end: 24px;
+-    padding-inline-start: 24px;
+-  }
++/* One text shows: the browser's language, or English. */
++html:lang(pt) section:not([lang='pt']),
++html:lang(fr) section:not([lang='fr']),
++html:not(:lang(pt), :lang(fr)) section:not([lang='en']) {
++  display: none;
+ }
+diff --git a/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.html b/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.html
+index 04e88e027a..a64f018600 100644
+--- a/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.html
++++ b/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.html
+@@ -1,54 +1,39 @@
+ <!doctype html>
+-<html dir="$i18n{textdirection}"
+-      hascustombackground="$i18n{hasCustomBackground}"
+-      lang="$i18n{language}"
+-      class="md">
++<!-- Flecha: Flecha's own incognito page, short on purpose. Its texts are here
++     and not in Chromium's strings, so a new language is one more section (and
++     its rule in incognito_tab.css). -->
++<html dir="$i18n{textdirection}" lang="$i18n{language}">
+ <head>
+ <meta charset="utf-8">
+-<meta name="color-scheme" content="light dark">
++<meta name="color-scheme" content="dark">
+ <title>$i18n{title}</title>
+ <link rel="icon" type="image/svg+xml" href="../../../../ui/webui/resources/images/incognito_icon.svg">
+ <meta name="viewport" content="width=device-width">
+-<link id="incognitothemecss" rel="stylesheet">
+-<script>
+-// Until themes can clear the cache, force-reload the theme stylesheet.
+-document.querySelector('#incognitothemecss').href =
+-    'chrome://theme/css/incognito_tab_theme.css?' + Date.now();
+-</script>
+-<link rel="stylesheet" href="chrome://resources/css/text_defaults_md.css">
+ <link rel="stylesheet" href="incognito_tab.css">
+ </head>
+ <body>
+-<div class="content">
+-  <div class="icon" role="presentation" alt=""></div>
+-  <h1>$i18n{incognitoTabHeading}</h1>
+-  <p id="subtitle">
+-    <span>$i18n{incognitoTabDescription}</span>
+-    <a class="learn-more-button"
+-        href="$i18n{learnMoreLink}"
+-        aria-label="$i18nPolymer{learnMoreA11yLabel}">$i18n{learnMore}</a>
+-  </p>
+-  <div id="bulletpoints-wrapper">
+-    <div class="bulletpoints first">$i18nRaw{incognitoTabFeatures}</div>
+-    <div class="bulletpoints">$i18nRaw{incognitoTabWarning}</div>
+-  </div>
+-  <div id="cookie-controls">
+-    <div id="cookie-controls-description">
+-      <div id="cookie-controls-header">
+-        <svg viewBox="0 -960 960 960" aria-hidden="true">
+-          <path d="m637-425-62-62q4-38-23-65.5T487-576l-62-62q13-5 27-7.5t28-2.5q70 0 119 49t49 119q0 14-2.5 28t-8.5 27Zm133 133-52-52q36-28 65.5-61.5T833-480q-49-101-144.5-158.5T480-696q-26 0-51 3t-49 10l-58-58q38-15 77.5-21t80.5-6q143 0 261.5 77.5T912-480q-22 57-58.5 103.5T770-292Zm-2 202L638-220q-38 14-77.5 21t-80.5 7q-143 0-261.5-77.5T48-480q22-57 58-104t84-85L90-769l51-51 678 679-51 51ZM241-617q-35 28-65 61.5T127-480q49 101 144.5 158.5T480-264q26 0 51-3.5t50-9.5l-45-45q-14 5-28 7.5t-28 2.5q-70 0-119-49t-49-119q0-14 3.5-28t6.5-28l-81-81Zm287 89Zm-96 96Z"/>
+-        </svg>
+-        <em>$i18n{cookieControlsTitle}</em>
+-      </div>
+-      <span>$i18nRaw{cookieControlsDescription}</span>
+-    </div>
+-  </div>
+-  <a class="learn-more-button" href="$i18n{learnMoreLink}"
+-      aria-label="$i18nPolymer{learnMoreA11yLabel}">$i18n{learnMore}</a>
+-</div>
+-<script type="module" src="incognito_tab.js"></script>
+-<!-- Lazy-load cr_elements to avoid performance penalty introduced by loading Polymer -->
+-<script type="module" src="chrome://resources/cr_elements/cr_toggle/cr_toggle.js" async></script>
+-<script type="module" src="chrome://resources/cr_elements/policy/cr_tooltip_icon.js" async></script>
++<main>
++  <svg viewBox="0 0 168 168" fill="none" aria-hidden="true">
++    <circle cx="84" cy="84" r="62" stroke="#5fb4dc" stroke-opacity=".28"/>
++    <path d="M18 150 150 18" stroke="#5fb4dc" stroke-opacity=".5" stroke-dasharray="9 4 2 4"/>
++    <path d="M136 32 91 151 73 95 17 77Z" fill="#171b24" stroke="#eef2f6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 5"/>
++  </svg>
++  <section lang="en">
++    <h1>Incognito window</h1>
++    <p>History, cookies and form entries go away when you close it. Downloads and bookmarks stay.</p>
++    <p>Sites and your network can still see you.</p>
++  </section>
++  <section lang="pt">
++    <h1>Janela anônima</h1>
++    <p>Histórico, cookies e formulários somem quando você fechar. Downloads e favoritos ficam.</p>
++    <p>Os sites e a sua rede ainda veem você.</p>
++  </section>
++  <section lang="fr">
++    <h1>Fenêtre de navigation privée</h1>
++    <p>L’historique, les cookies et les formulaires disparaissent à la fermeture. Les téléchargements et les favoris restent.</p>
++    <p>Les sites et votre réseau peuvent toujours vous voir.</p>
++  </section>
++  <a href="$i18n{learnMoreLink}" aria-label="$i18nPolymer{learnMoreA11yLabel}">$i18n{learnMore}</a>
++</main>
+ </body>
+ </html>
