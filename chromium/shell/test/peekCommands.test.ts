@@ -24,7 +24,7 @@ test('shortcuts about a tab leave the tab behind the Peek alone', () => {
 });
 
 test('the window\'s shortcuts run as always', () => {
-  for (const id of ['newTab', 'toggleSidebar', 'nextTab', 'nextSpace', 'settings', 'reopenTab', 'selectTab:1']) assert.equal(peekShortcut(id), undefined);
+  for (const id of ['newTab', 'toggleSidebar', 'nextTab', 'nextSpace', 'settings', 'reopenTab', 'selectTab:1', 'summarizePage']) assert.equal(peekShortcut(id), undefined);
 });
 
 test('every shortcut it knows is a real one', () => {

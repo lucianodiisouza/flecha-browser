@@ -1,0 +1,98 @@
+/* The warning before a dangerous site. Values come from tokens.css. */
+
+html {
+  height: 100%;
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+  color-scheme: light dark;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  margin: 0;
+  padding: 32px;
+  box-sizing: border-box;
+  font: 14px / 1.5 var(--font);
+  color: var(--text);
+}
+
+main {
+  max-width: 460px;
+}
+
+.sign {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0 0 12px;
+}
+
+.host {
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.buttons {
+  margin: 20px 0 24px;
+}
+
+.button {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--surface-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+
+.button.primary {
+  border-color: transparent;
+  background: var(--red);
+  color: #fff;
+}
+
+.button:hover {
+  filter: brightness(0.96);
+}
+
+.button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.button.danger {
+  color: var(--red);
+}
+
+summary {
+  width: fit-content;
+  border-radius: 4px;
+  color: var(--text-2);
+  cursor: default;
+}
+
+details p {
+  margin-top: 10px;
+  color: var(--text-2);
+}

@@ -3,6 +3,9 @@ import type { IconName } from './icons.js';
 import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { primaryModifier } from '../lib/shortcuts';
 import { shownSpaceColor } from '../lib/spaceTint';
+import { addressField } from './addressField.js';
+import { finder, initial, lastGrapheme, readableHost, readableUrl } from '../../shared/unicode.ts';
+import { t, tn } from '../../shared/i18n';
 
 /**
  * Settings → Tabs & Spaces: favorites and every Space's pinned tree and Today tabs in one
@@ -42,7 +45,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ..
 function host(url: string) {
   try {
     const u = new URL(url);
-    return u.host.replace(/^www\./, '') || u.protocol.replace(':', '');
+    return readableHost(u.host.replace(/^www\./, '')) || u.protocol.replace(':', '');
   } catch {
     return url;
   }
@@ -56,16 +59,15 @@ function hueFor(text: string) {
 }
 
 function label(tab: Tab) {
-  return tab.customTitle || tab.title || tab.url;
+  // A blank tab's name is Flecha's, as in the sidebar.
+  return tab.customTitle || (tab.url === 'about:blank' ? t(tab.title) : tab.title) || readableUrl(tab.url);
 }
 
 function tabCount(nodes: PinnedNode[]): number {
   return nodes.reduce((n, node) => n + (node.kind === 'tab' ? 1 : tabCount(node.children)), 0);
 }
 
-function plural(n: number, one: string, many = `${one}s`) {
-  return `${n} ${n === 1 ? one : many}`;
-}
+const tabsCounted = (n: number) => tn('{n} tab', '{n} tabs', n);
 
 export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   const api = window.settings;
@@ -96,11 +98,11 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   const lists = new Map<string, TabPlacement>();
 
   const iconButton = (name: IconName, title: string, onclick: (e: MouseEvent) => void, cls = '') =>
-    el('button', { class: `tm-icon-button ${cls}`, title, 'aria-label': title, onclick }, icon(name));
+    el('button', { class: `tm-icon-button ${cls}`, title: t(title), 'aria-label': t(title), onclick }, icon(name));
 
   function favicon(tab: Tab) {
     const site = host(tab.homeUrl ?? tab.url);
-    const letter = () => el('span', { class: 'tm-favicon letter', style: `--hue: ${hueFor(site)}` }, (site.replace(/^[^a-z0-9]+/i, '')[0] ?? '•').toUpperCase());
+    const letter = () => el('span', { class: 'tm-favicon letter', style: `--hue: ${hueFor(site)}` }, initial(site, { letters: true }));
     let hostname = '';
     try {
       hostname = new URL(tab.url).hostname;
@@ -120,8 +122,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   function matches(id: string) {
     const tab = view?.tabs[id];
     if (!tab) return false;
-    const q = query.trim().toLowerCase();
-    return !q || [tab.customTitle, tab.title, tab.url, tab.homeUrl].some((s) => s?.toLowerCase().includes(q));
+    return finder(query)(label(tab), tab.title, tab.url, tab.homeUrl);
   }
 
   function render() {
@@ -144,7 +145,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
             'div',
             { class: 'tm-group-head' },
             el('span', { class: 'tm-group-icon' }, icon('star')),
-            el('h2', {}, 'Favorites'),
+            el('h2', {}, t('Favorites')),
             el('span', { class: 'tm-count' }, String(view.favorites.length)),
             el('span', { class: 'tm-head-actions' }, iconButton('plus', 'Add a favorite', () => startAdd('favorites'))),
           ),
@@ -161,7 +162,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
       groups.push(spaceGroup(space, favs, pinned, today));
     }
 
-    if (searching && !groups.length) groups.push(el('p', { class: 'tm-none' }, `No tabs match “${query.trim()}”.`));
+    if (searching && !groups.length) groups.push(el('p', { class: 'tm-none' }, t('No tabs match “{query}”.', { query: query.trim() })));
     tree.replaceChildren(...groups);
     pane.parentElement!.scrollTop = scroll;
 
@@ -183,15 +184,15 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     const head = el(
       'div',
       { class: 'tm-group-head tm-space-head', draggable: 'true', dataset: { space: space.id } },
-      el('button', { class: `tm-disclosure${open ? ' open' : ''}`, title: open ? 'Collapse' : 'Expand', onclick: () => toggle(space.id) }, icon('chevron')),
+      el('button', { class: `tm-disclosure${open ? ' open' : ''}`, title: t(open ? 'Collapse' : 'Expand'), onclick: () => toggle(space.id) }, icon('chevron')),
       el(
         'button',
-        { class: 'tm-space-badge', style: `--space: ${shownSpaceColor(space.color)}`, title: 'Icon and colour', onclick: (e: MouseEvent) => openSpaceEditor(space.id, e.currentTarget as HTMLElement) },
-        space.emoji || space.name[0]?.toUpperCase() || '•',
+        { class: 'tm-space-badge', style: `--space: ${shownSpaceColor(space.color)}`, title: t('Icon and colour'), onclick: (e: MouseEvent) => openSpaceEditor(space.id, e.currentTarget as HTMLElement) },
+        space.emoji || initial(space.name),
       ),
       name,
-      space.isolated ? el('span', { class: 'tm-tag', title: 'Separate cookies and logins' }, icon('lock')) : null,
-      space.id === view!.activeSpaceId ? el('span', { class: 'tm-tag text' }, 'Current') : null,
+      space.isolated ? el('span', { class: 'tm-tag', title: t('Separate cookies and logins') }, icon('lock')) : null,
+      space.id === view!.activeSpaceId ? el('span', { class: 'tm-tag text' }, t('Current')) : null,
       el('span', { class: 'tm-count' }, String(space.favorites.length + pinnedCount + space.today.length)),
       el(
         'span',
@@ -234,7 +235,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     return el(
       'div',
       { class: 'tm-label', dataset: { list: listKey } },
-      el('span', {}, text),
+      el('span', {}, t(text)),
       el('span', { class: 'tm-count' }, String(count)),
       el('span', { class: 'tm-head-actions' }, ...actions),
     );
@@ -243,7 +244,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   function list(key: string, to: TabPlacement, rows: HTMLElement[], depth: number, empty: string) {
     lists.set(key, to);
     const node = el('div', { class: 'tm-list', dataset: { list: key, ...(to.zone === 'pinned' && to.folderId ? { folder: to.folderId } : {}) } }, ...rows);
-    if (!rows.length && !query.trim()) node.append(el('div', { class: 'tm-empty', style: `--depth: ${depth}` }, empty));
+    if (!rows.length && !query.trim()) node.append(el('div', { class: 'tm-empty', style: `--depth: ${depth}` }, t(empty)));
     if (editing?.kind === 'add' && editing.list === key) node.append(addRow(to, depth));
     return node;
   }
@@ -259,8 +260,8 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
         seenFolders.add(node.id);
         if (!node.open) collapsed.add(node.id);
       }
-      const q = query.trim().toLowerCase();
-      const nameMatches = !!q && node.name.toLowerCase().includes(q);
+      const q = query.trim();
+      const nameMatches = !!q && finder(q)(node.name);
       // Searching opens folders that hold a match; a folder whose name matches shows everything in it.
       const key = `f:${node.id}`;
       order.push(key);
@@ -289,10 +290,10 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     return el(
       'div',
       { class: `tm-row folder${selected.has(key) ? ' selected' : ''}`, tabindex: '-1', draggable: 'true', dataset: { key, id: folder.id }, style: `--depth: ${depth}` },
-      el('button', { class: `tm-disclosure${open ? ' open' : ''}`, title: open ? 'Collapse' : 'Expand', onclick: () => toggle(folder.id) }, icon('chevron')),
+      el('button', { class: `tm-disclosure${open ? ' open' : ''}`, title: t(open ? 'Collapse' : 'Expand'), onclick: () => toggle(folder.id) }, icon('chevron')),
       el('span', { class: 'tm-folder-icon' }, icon(open ? 'folderOpen' : 'folder')),
       name,
-      el('span', { class: 'tm-host' }, plural(count, 'tab')),
+      el('span', { class: 'tm-host' }, tabsCounted(count)),
       el(
         'span',
         { class: 'tm-actions' },
@@ -313,12 +314,12 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     if (editing?.kind === 'tab' && editing.id === id) return tabEditor(tab, depth);
     return el(
       'div',
-      { class: `tm-row tab${selected.has(key) ? ' selected' : ''}`, tabindex: '-1', draggable: 'true', dataset: { key, id }, style: `--depth: ${depth}`, title: tab.url },
+      { class: `tm-row tab${selected.has(key) ? ' selected' : ''}`, tabindex: '-1', draggable: 'true', dataset: { key, id }, style: `--depth: ${depth}`, title: readableUrl(tab.url) },
       el('span', { class: 'tm-disclosure-space' }),
       favicon(tab),
       el('span', { class: 'tm-title' }, label(tab)),
       el('span', { class: 'tm-host' }, host(tab.homeUrl ?? tab.url)),
-      tab.open ? el('span', { class: 'tm-open', title: 'Open in the browser' }) : null,
+      tab.open ? el('span', { class: 'tm-open', title: t('Open in the browser') }) : null,
       el(
         'span',
         { class: 'tm-actions' },
@@ -365,7 +366,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   }
 
   function nameEditor(value: string, placeholder: string, max: number, save: (value: string) => Promise<unknown>) {
-    const input = el('input', { class: 'tm-input name', value, placeholder, maxlength: String(max), spellcheck: 'false', 'data-autofocus': '' });
+    const input = el('input', { class: 'tm-input name', value, placeholder: t(placeholder), maxlength: String(max), spellcheck: 'false', 'data-autofocus': '' });
     wireEditor([input], async () => {
       if (input.value.trim() && input.value.trim() !== value) await save(input.value.trim());
     });
@@ -375,11 +376,13 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
   function tabEditor(tab: Tab, depth: number) {
     const address = tab.homeUrl ?? tab.url;
     const focus = editing?.kind === 'tab' ? editing.focus : 'title';
-    const title = el('input', { class: 'tm-input', value: label(tab), placeholder: 'Title', spellcheck: 'false', ...(focus === 'title' ? { 'data-autofocus': '' } : {}) });
-    const url = el('input', { class: 'tm-input url', value: address, placeholder: 'example.com', spellcheck: 'false', ...(focus === 'url' ? { 'data-autofocus': '' } : {}) });
+    const title = el('input', { class: 'tm-input', value: label(tab), placeholder: t('Title'), spellcheck: 'false', ...(focus === 'title' ? { 'data-autofocus': '' } : {}) });
+    const url = el('input', { class: 'tm-input url', placeholder: 'example.com', spellcheck: 'false', ...(focus === 'url' ? { 'data-autofocus': '' } : {}) });
+    const typed = addressField(url);
+    typed.show(address);
     wireEditor([title, url], async () => {
-      if (url.value.trim() !== address) {
-        const result = await api.editTabs({ op: 'setUrl', tabId: tab.id, url: url.value });
+      if (typed.value() !== address) {
+        const result = await api.editTabs({ op: 'setUrl', tabId: tab.id, url: typed.value() });
         if (result.error) return result.error;
       }
       if (title.value.trim() !== label(tab)) await api.editTabs({ op: 'renameTab', tabId: tab.id, title: title.value });
@@ -390,7 +393,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
 
   function addRow(to: TabPlacement, depth: number) {
     const url = el('input', { class: 'tm-input url', placeholder: 'example.com', spellcheck: 'false', 'data-autofocus': '' });
-    const title = el('input', { class: 'tm-input', placeholder: 'Title (optional)', spellcheck: 'false' });
+    const title = el('input', { class: 'tm-input', placeholder: t('Title (optional)'), spellcheck: 'false' });
     wireEditor([url, title], async () => {
       if (!url.value.trim()) return;
       const result = await api.editTabs({ op: 'add', url: url.value, title: title.value, to });
@@ -489,7 +492,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     const tabs = selectedTabIds().length;
     const folder = selectedFolder();
     selectionBar.hidden = !tabs && !folder;
-    selectionCount.textContent = folder ? '1 folder' : plural(tabs, 'tab');
+    selectionCount.textContent = folder ? t('1 folder') : tabsCounted(tabs);
   }
 
   function select(key: string, e: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) {
@@ -758,7 +761,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     e.dataTransfer!.setData('text/plain', '');
     if (drag.kind === 'tabs' && drag.ids.length > 1) {
       // Several tabs travel as one small badge rather than a picture of a single row.
-      const badge = el('div', { class: 'tm-drag-badge' }, plural(drag.ids.length, 'tab'));
+      const badge = el('div', { class: 'tm-drag-badge' }, tabsCounted(drag.ids.length));
       document.body.append(badge);
       e.dataTransfer!.setDragImage(badge, 12, 12);
       setTimeout(() => badge.remove());
@@ -815,7 +818,7 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
 
   function openSpaceEditor(spaceId: string, anchorEl: HTMLElement) {
     closeSpaceEditor();
-    const node = el('div', { class: 'tm-popover', role: 'dialog', 'aria-label': 'Edit Space' });
+    const node = el('div', { class: 'tm-popover', role: 'dialog', 'aria-label': t('Edit Space') });
     document.body.append(node);
     spaceEditor = { spaceId, anchor: anchorEl, node };
     refreshSpaceEditor();
@@ -838,34 +841,33 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     let name = node.querySelector<HTMLInputElement>('.tm-pop-name');
     let emoji = node.querySelector<HTMLInputElement>('.tm-pop-emoji');
     if (!name || !emoji) {
-      name = el('input', { class: 'tm-pop-name', maxlength: '40', placeholder: 'Space name', spellcheck: 'false' });
-      emoji = el('input', { class: 'tm-pop-emoji', title: 'Choose any emoji', spellcheck: 'false' });
+      name = el('input', { class: 'tm-pop-name', maxlength: '40', placeholder: t('Space name'), spellcheck: 'false' });
+      emoji = el('input', { class: 'tm-pop-emoji', title: t('Choose any emoji'), spellcheck: 'false' });
       name.addEventListener('change', () => name!.value.trim() && update({ name: name!.value }));
       name.addEventListener('keydown', (e) => e.key === 'Enter' && name!.blur());
       // The macOS emoji picker types into this field; keep its last emoji.
       emoji.addEventListener('focus', () => void api.showEmojiPanel());
       emoji.addEventListener('input', () => {
-        const chars = [...emoji!.value.trim()];
-        void update({ emoji: chars.slice(-1).join('') });
+        void update({ emoji: lastGrapheme(emoji!.value) ?? '' });
       });
       node.append(
         el('div', { class: 'tm-pop-row' }, emoji, name),
-        el('div', { class: 'tm-pop-label' }, 'Icon'),
+        el('div', { class: 'tm-pop-label' }, t('Icon')),
         el('div', { class: 'tm-pop-emojis' }),
-        el('div', { class: 'tm-pop-label' }, 'Colour'),
+        el('div', { class: 'tm-pop-label' }, t('Colour')),
         el('div', { class: 'tm-pop-swatches' }),
         el(
           'footer',
           { class: 'tm-pop-footer' },
-          el('button', { class: 'button danger tm-pop-delete', onclick: () => send({ op: 'deleteSpace', spaceId }) }, 'Delete Space…'),
-          el('button', { class: 'button primary', onclick: closeSpaceEditor }, 'Done'),
+          el('button', { class: 'button danger tm-pop-delete', onclick: () => send({ op: 'deleteSpace', spaceId }) }, t('Delete Space…')),
+          el('button', { class: 'button primary', onclick: closeSpaceEditor }, t('Done')),
         ),
       );
     }
     if (document.activeElement !== name) name.value = space.name;
     if (document.activeElement !== emoji) emoji.value = space.emoji ?? '';
     node.querySelector('.tm-pop-emojis')!.replaceChildren(
-      el('button', { class: `tm-emoji${space.emoji ? '' : ' selected'}`, title: 'No icon', onclick: () => update({ emoji: '' }) }, icon('close')),
+      el('button', { class: `tm-emoji${space.emoji ? '' : ' selected'}`, title: t('No icon'), onclick: () => update({ emoji: '' }) }, icon('close')),
       ...SPACE_EMOJIS.map((e) => el('button', { class: `tm-emoji${space.emoji === e ? ' selected' : ''}`, onclick: () => update({ emoji: e }) }, e)),
     );
     // The custom swatch and its input stay across renders: replacing the input closed its
@@ -873,9 +875,9 @@ export function setupTabsPane(icon: (name: IconName) => SVGSVGElement) {
     const swatches = node.querySelector<HTMLElement>('.tm-pop-swatches')!;
     let customSwatch = swatches.querySelector<HTMLLabelElement>('label.custom');
     if (!customSwatch) {
-      const input = el('input', { type: 'color', value: space.color, title: 'Custom colour' });
+      const input = el('input', { type: 'color', value: space.color, title: t('Custom colour') });
       input.addEventListener('input', () => update({ color: input.value }));
-      customSwatch = el('label', { title: 'Custom colour' }, input) as HTMLLabelElement;
+      customSwatch = el('label', { title: t('Custom colour') }, input) as HTMLLabelElement;
       swatches.append(customSwatch);
     }
     customSwatch.className = `tm-swatch custom${SPACE_COLORS.includes(space.color) ? '' : ' selected'}`;

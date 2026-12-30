@@ -9,6 +9,7 @@
  * and only reads the regular state, for your preferences (theme, search engine, shortcuts…).
  */
 import type { BrowserState } from '../shared/types';
+import { t } from '../shared/i18n';
 
 /** Whether this page or background belongs to the incognito profile. */
 export const incognito = !!chrome.extension?.inIncognitoContext;
@@ -20,11 +21,12 @@ export const sessionKey = (key: string) => (incognito ? `incognito:${key}` : key
 export const INCOGNITO_SPACE_ID = 'incognito';
 
 /** Preferences the incognito windows take from the regular state, and keep following. */
-const FOLLOWED = ['theme', 'searchEngine', 'keybindings', 'adBlock', 'environments', 'consoleBadgeHiddenHosts', 'peekPinnedLinks', 'peekShiftClick', 'monochromeIcons', 'compactFavorites', 'spaceNameFirst', 'autoPictureInPicture'] as const;
+const FOLLOWED = ['theme', 'searchEngine', 'keybindings', 'adBlock', 'warnUnsafeSites', 'environments', 'consoleBadgeHiddenHosts', 'peekPinnedLinks', 'peekShiftClick', 'monochromeIcons', 'compactFavorites', 'glass', 'glassStrength', 'spaceNameFirst', 'autoPictureInPicture', 'cleanLinks', 'privacy', 'refuseCookieBanners', 'cookieBannerExceptions', 'darkPages', 'darkSites', 'sleepAfterHours', 'neverSleepSites', 'subtitles'] as const;
 
 /** The regular state's preferences, as a patch onto an incognito state. */
 export function followedPreferences(regular: BrowserState | undefined): Partial<BrowserState> {
-  const prefs: Partial<BrowserState> = {};
+  // The language even when it isn't there, which is Automatic.
+  const prefs: Partial<BrowserState> = { language: regular?.language };
   for (const key of FOLLOWED) if (regular?.[key] !== undefined) (prefs as Record<string, unknown>)[key] = regular[key];
   return prefs;
 }
@@ -32,7 +34,7 @@ export function followedPreferences(regular: BrowserState | undefined): Partial<
 /** A fresh incognito state: one Space, no tabs, your preferences. */
 export function incognitoState(regular: BrowserState | undefined): BrowserState {
   return {
-    spaces: [{ id: INCOGNITO_SPACE_ID, name: 'Incognito', emoji: '🕶️', color: '#ddd5f3', pinned: [], today: [] }],
+    spaces: [{ id: INCOGNITO_SPACE_ID, name: t('Incognito', {}, regular?.language), emoji: '🕶️', color: '#ddd5f3', pinned: [], today: [] }],
     activeSpaceId: INCOGNITO_SPACE_ID,
     favorites: [],
     tabs: {},

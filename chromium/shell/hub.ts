@@ -127,12 +127,12 @@ export function sendToWindow(windowId: number, name: string, ...args: unknown[])
 export const windowOf = (page: Page | undefined) => (page?.flechinha ? undefined : page?.windowId);
 
 /**
- * A short message in one window's sidebar: `windowId`'s. Every sidebar shows it when that
- * isn't a window with one (a Flechinha, stock Chromium's side panel, nobody asking).
+ * A short message in one window's sidebar, or its toolbar in a Flechinha: `windowId`'s. Every
+ * sidebar shows it when that window has neither (stock Chromium's side panel, nobody asking).
  */
 export function flashIn(windowId: number | undefined, message: string) {
-  const has = windowId !== undefined && [...ports.values()].some((page) => windowOf(page) === windowId);
-  if (has) sendToWindow(windowId, 'flash', message);
+  const page = [...ports.values()].find((p) => p.windowId !== undefined && p.windowId === windowId);
+  if (page) sendToWindow(windowId!, page.flechinha ? 'flechinha:flash' : 'flash', message);
   else broadcast('flash', message);
 }
 
@@ -142,12 +142,29 @@ export function onConnect(fn: (page: Page) => void) {
   connectListeners.push(fn);
 }
 
+/** Calls fn whenever a page's port closes: the page did, or its process went. */
+const disconnectListeners: Array<(page: Page) => void> = [];
+export function onDisconnect(fn: (page: Page) => void) {
+  disconnectListeners.push(fn);
+}
+
+/** The windows whose frame page is connected. */
+export const connectedWindows = () => new Set([...ports.values()].flatMap((page) => page.windowId ?? []));
+
+/**
+ * Whether a port is from one of Flecha's own pages. A content script may connect as well, from
+ * whatever site it runs in, and a site that broke out of its page would speak as one.
+ */
+function isOwnPage({ sender }: chrome.runtime.Port) {
+  const home = chrome.runtime.getURL('');
+  return sender?.id === chrome.runtime.id && !!(sender.url?.startsWith(home) || (sender.origin && `${sender.origin}/` === home));
+}
+
 /** Starts taking connections; messages wait until `ready` (handlers registered) resolves. */
 export function listen(ready: Promise<unknown>) {
   chrome.runtime.onConnect.addListener(async (port) => {
     if (port.name !== 'flecha') return;
-    // Flecha's own pages, not a content script: those run in web pages, which mustn't get at a phone.
-    if (port.sender?.origin !== undefined && port.sender.origin !== location.origin) return port.disconnect();
+    if (!isOwnPage(port)) return port.disconnect();
     // Buffer what arrives while the background is still loading.
     const early: Message[] = [];
     const buffer = (m: Message) => void early.push(m);
@@ -156,6 +173,7 @@ export function listen(ready: Promise<unknown>) {
     port.onDisconnect.addListener(() => {
       gone = true;
       ports.delete(port);
+      for (const fn of disconnectListeners) fn(pageOf(port));
     });
     await ready;
     port.onMessage.removeListener(buffer);

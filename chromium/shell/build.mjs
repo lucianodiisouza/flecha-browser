@@ -4,9 +4,10 @@ import { build, context } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { featureEntries, copyFeatureStatic } from './build-features.mjs';
+import { featureEntries, wrappedEntries, copyFeatureStatic } from './build-features.mjs';
 import { buildAdblock } from './build-adblock.mjs';
 import { fileURLToPath } from 'node:url';
+import { licensesIn } from '../licenses.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
@@ -35,7 +36,7 @@ function copyStatic() {
   const manifest = JSON.parse(fs.readFileSync(path.join(here, 'manifest.json'), 'utf8'));
   manifest.version = shellVersion();
   fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const f of fs.readdirSync(ui)) if (f.endsWith('.css')) fs.copyFileSync(path.join(ui, f), path.join(out, f));
+  for (const f of fs.readdirSync(ui)) if (/\.(css|svg)$/.test(f)) fs.copyFileSync(path.join(ui, f), path.join(out, f));
   fs.copyFileSync(
     path.join(root, 'node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'),
     path.join(out, 'fonts/jetbrains-mono.woff2'),
@@ -44,7 +45,7 @@ function copyStatic() {
   const html = fs
     .readFileSync(path.join(ui, 'index.html'), 'utf8')
     .replace('src="app.js"', 'src="sidebar.js"')
-    .replace('<link rel="stylesheet" href="onboarding.css" />', '$&\n    <link rel="stylesheet" href="shell.css" />');
+    .replace('<link rel="stylesheet" href="onboarding.css" />', '$&\n    <link rel="stylesheet" href="shell.css" />\n    <link rel="stylesheet" href="glass.css" />');
   const pages = { window: 'window.html', panel: 'sidebar.html', newtab: 'newtab.html' };
   for (const [surface, page] of Object.entries(pages)) {
     let pageHtml = html.replace('<html>', `<html data-surface="${surface}">`);
@@ -61,24 +62,43 @@ function copyStatic() {
   fs.writeFileSync(path.join(out, 'flechinha.html'), fs.readFileSync(path.join(ui, 'flechinha.html'), 'utf8'));
   for (const f of ['settings.html', 'settings-shell.css']) fs.copyFileSync(path.join(here, f), path.join(out, f));
   copyFeatureStatic(out);
+  // Every other page of the shell's gets Glass (glassPage.ts), whatever feature it belongs to.
+  for (const f of fs.readdirSync(out)) {
+    const page = path.join(out, f);
+    const text = f.endsWith('.html') ? fs.readFileSync(page, 'utf8') : '';
+    if (!text.includes('href="tokens.css"') || text.includes('href="glass.css"')) continue;
+    fs.writeFileSync(page, text.replace('</head>', '  <link rel="stylesheet" href="glass.css" />\n    <script type="module" src="glassPage.js"></script>\n  </head>'));
+  }
 }
 
 const options = {
-  entryPoints: { background: path.join(here, 'background.ts'), sidebar: path.join(here, 'sidebar.ts'), settings: path.join(here, 'settings.ts'), flechinha: path.join(here, 'flechinha.ts'), ...featureEntries },
+  entryPoints: { background: path.join(here, 'background.ts'), sidebar: path.join(here, 'sidebar.ts'), settings: path.join(here, 'settings.ts'), flechinha: path.join(here, 'flechinha.ts'), glassPage: path.join(here, 'glassPage.ts'), ...featureEntries },
   bundle: true,
   format: 'esm',
   target: 'chrome140',
   outdir: out,
   logLevel: 'warning',
-  plugins: [{ name: 'static', setup: (b) => b.onEnd(copyStatic) }],
+  metafile: true,
+  plugins: [
+    {
+      name: 'static',
+      setup: (b) =>
+        b.onEnd(({ metafile }) => {
+          copyStatic();
+          if (metafile) fs.writeFileSync(path.join(out, 'licenses.txt'), `${licensesIn(metafile)}\n`);
+        }),
+    },
+  ],
 };
+
+// A content script's stylesheet travels in its bundle (features/reader.ts).
+const wrapped = { ...options, entryPoints: wrappedEntries, format: 'iife', loader: { '.css': 'text' }, plugins: [] };
 
 await buildAdblock(out);
 
 if (process.argv.includes('--watch')) {
-  const ctx = await context(options);
-  await ctx.watch();
+  for (const each of [options, wrapped]) await (await context(each)).watch();
   console.log('shell: watching');
 } else {
-  await build(options);
+  await Promise.all([build(options), build(wrapped)]);
 }

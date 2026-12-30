@@ -1,15 +1,28 @@
+import { locale, t, tMessage, tn, translateCommand } from '../../shared/i18n';
 import { devSuggestions } from './devCommands.js';
 import { ICONS, type IconName } from './icons.js';
 import { setupOnboarding } from './onboarding.js';
 import { SPACE_COLORS, SPACE_EMOJIS } from './spaceChoices.js';
 import { shownSpaceColor } from '../lib/spaceTint';
+import { wearGlass } from './glass';
 import { monochromeIcon } from './spaceIcons.js';
 import { SpaceSwipe } from './spaceSwipe.js';
+import { deviceTyped } from '../../shared/tailnet';
+import { setupTorrents } from './torrents.js';
 import { webAddress } from '../lib/url';
+import { finder, firstGrapheme, fold, initial, readableHost, readableUrl } from '../../shared/unicode.ts';
+import { addressField } from './addressField.js';
 import { SIDEBAR_SLIDE_MS } from '../lib/sidebarSlide';
+import { NotePad, continueList, findLinks, mapCaret, parseNote, toggleBox } from '../lib/notes';
+import { boostMatches } from '../lib/boostFiles';
 import { isDevUrl, showsErrorBadge } from '../lib/consoleBadge';
+import { linkToCopy } from '../lib/cleanLink';
+import { darkFor } from '../lib/darkMode';
+import { momentLabel, snoozeChoices } from '../lib/snooze';
 import { IS_MAC, IS_WINDOWS } from '../lib/shortcuts';
-import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState } from '../../shared/types';
+import { KEY_TIPS } from '../lib/signInForms';
+import { copyStatus } from '../lib/siteCopyStatus';
+import type { DownloadInfo, DropTarget, ExtensionsView, FlechaApi, HistoryEntry, PaletteMode, PeekState, PinnedNode, Space, TabInfo, UiState, AgentFolder, SignInKind } from '../../shared/types';
 
 declare global {
   interface Window {
@@ -19,6 +32,9 @@ declare global {
 
 const api = window.flecha;
 document.documentElement.classList.toggle('windows', IS_WINDOWS);
+// What the stylesheet writes itself (styles.css).
+document.documentElement.style.setProperty('--pin-hint', JSON.stringify(t('Drag tabs here to pin them')));
+document.documentElement.style.setProperty('--split-hint', JSON.stringify(t('+ Split')));
 /** Where this page is shown: the Electron window (unset), or the Chromium build's side panel or new tab page. */
 const surface = document.documentElement.dataset.surface as 'panel' | 'newtab' | undefined;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -66,7 +82,7 @@ function host(url: string) {
   try {
     // Flecha's own pages (Boosts, in the Chromium build) are named, not shown as an extension id.
     if (url.startsWith(location.origin + '/') && location.protocol === 'chrome-extension:') return 'Flecha';
-    return new URL(url).host.replace(/^www\./, '');
+    return readableHost(new URL(url).host.replace(/^www\./, ''));
   } catch {
     return url;
   }
@@ -83,7 +99,7 @@ function favicon(tab: TabInfo) {
   if (tab.emoji) return h('span', { class: 'favicon tab-emoji' }, tab.emoji);
   const site = host(tab.url);
   const letter = () =>
-    h('span', { class: 'favicon letter', style: `--hue: ${hueFor(site)}` }, (site.replace(/^[^a-z0-9]+/i, '')[0] ?? '•').toUpperCase());
+    h('span', { class: 'favicon letter', style: `--hue: ${hueFor(site)}` }, initial(site, { letters: true }));
   let hostname = '';
   try {
     hostname = new URL(tab.url).hostname;
@@ -138,6 +154,7 @@ function render(s: UiState) {
   const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
   const active = space.activeTabId ? s.tabs[space.activeTabId] : undefined;
   document.documentElement.style.setProperty('--space-color', s.tint);
+  wearGlass(s, s.tint);
 
   ($('btn-back') as HTMLButtonElement).disabled = !s.nav.canGoBack;
   ($('btn-forward') as HTMLButtonElement).disabled = !s.nav.canGoForward;
@@ -155,7 +172,7 @@ function render(s: UiState) {
     else delete el.dataset.kbd;
   }
   const toggle = $('btn-sidebar');
-  toggle.dataset.tip = s.sidebarMode === 'floating' ? 'Keep sidebar open' : 'Hide sidebar';
+  toggle.dataset.tip = t(s.sidebarMode === 'floating' ? 'Keep sidebar open' : 'Hide sidebar');
   renderUrlbar(s, active);
   // In the Chromium build the sidebar and the new tab page are separate pages: the sidebar
   // never draws the empty state, the new tab page always does.
@@ -168,7 +185,7 @@ function render(s: UiState) {
       .map((id) => s.tabs[id])
       .filter(Boolean)
       .map((tab) => {
-        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}`, title: tabTitle(tab) }, favicon(tab));
+        const el = h('button', { class: `fav${tab.id === space.activeTabId ? ' active' : ''}${s.asleep.includes(tab.id) ? ' asleep' : ''}`, title: tabTitle(tab) }, favicon(tab));
         wireTab(el, tab, { zone: 'favorites', beforeTabId: tab.id });
         el.addEventListener('dblclick', () => api.goHome(tab.id));
         return el;
@@ -177,7 +194,9 @@ function render(s: UiState) {
 
   renderLocalServers(s);
   renderAgent(s);
+  renderConnection(s);
   renderMedia(s);
+  renderSubtitles(s);
 
   const title = $('space-title');
   if (title.contentEditable !== 'true') title.textContent = space.name;
@@ -185,6 +204,7 @@ function render(s: UiState) {
   $('space-emoji').hidden = !space.emoji;
   title.dataset.spaceId = space.id;
   $('space-isolated').hidden = !space.isolated;
+  $('space-tailscale').hidden = !s.tailscale?.space;
 
   arrangeSidebar(s);
   renderPinnedHeader(space);
@@ -193,6 +213,7 @@ function render(s: UiState) {
   if (!document.querySelector('#scroll [contenteditable="true"]')) {
     $('pinned').replaceChildren(...space.pinned.map((node) => renderNode(node, space, undefined)));
     $('today').replaceChildren(...todayRows(s, space));
+    $('agent-folders').replaceChildren(...(s.agentFolders ?? []).map((folder) => agentFolder(folder, s, space)));
   }
 
   $('spaces').replaceChildren(
@@ -202,7 +223,7 @@ function render(s: UiState) {
       const dot: HTMLElement = h(
         'button',
         {
-          class: `space-dot${sp.id === space.id ? ' active' : ''}`,
+          class: `space-dot${sp.id === space.id ? ' active' : ''}${sp.today.some((id) => s.tabs[id]?.returned) ? ' returned' : ''}`,
           title: keys ? `${sp.name}  ${keys}` : sp.name,
           onclick: () => api.switchSpace(sp.id),
           oncontextmenu: (e: Event) => {
@@ -210,7 +231,7 @@ function render(s: UiState) {
             api.spaceMenu(sp.id);
           },
         },
-        sp.emoji ? h('span', { class: 'space-emoji' }, spaceIcon(sp.emoji)) : h('span', { class: 'space-initial' }, sp.name[0]?.toUpperCase() ?? '•'),
+        sp.emoji ? h('span', { class: 'space-emoji' }, spaceIcon(sp.emoji)) : h('span', { class: 'space-initial' }, initial(sp.name)),
       );
       return reorderable(dot, SPACE_DRAG, sp.id, api.moveSpace);
     }),
@@ -237,7 +258,7 @@ function renderEmptyState(s: UiState, space: Space, show: boolean) {
   empty.hidden = !show;
   if (!show) return;
   const hour = new Date().getHours();
-  $('empty-title').textContent = hour < 5 ? 'Up late?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  $('empty-title').textContent = t(hour < 5 ? 'Up late?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
   $('empty-space').replaceChildren(h('span', { class: 'empty-space-emoji' }, ...(space.emoji ? [spaceIcon(space.emoji)] : [])), h('span', {}, space.name));
   // History changes as you browse, so the tiles are fetched each time the page becomes empty.
   if (wasHidden || Date.now() - topSitesFetched > 60_000) {
@@ -253,7 +274,7 @@ function renderEmptyState(s: UiState, space: Space, show: boolean) {
         ...topSites.map((site) =>
           h(
             'button',
-            { class: 'top-site', title: site.url, onclick: () => api.newTab(site.url) },
+            { class: 'top-site', title: readableUrl(site.url), onclick: () => api.newTab(site.url) },
             h('span', { class: 'top-site-icon' }, favicon({ id: '', url: site.url, title: '', lastActive: 0 })),
             h('span', { class: 'top-site-name' }, siteName(site)),
           ),
@@ -280,7 +301,7 @@ function siteName(entry: HistoryEntry) {
   const parts = entry.title.split(/\s+[-|–—·:]\s+/).map((p) => p.trim()).filter(Boolean);
   const named = parts.find((p) => p.length <= 18 && p.toLowerCase().replace(/\s/g, '').includes(site.split('.').pop()!.toLowerCase()));
   // A bare domain reads as a name ("X", "Figma"); hosts with ports stay as they are.
-  return named ?? (site === full ? site : site[0].toUpperCase() + site.slice(1));
+  return named ?? (site === full ? site : initial(site) + site.slice(firstGrapheme(site)?.length));
 }
 
 /** Host, a padlock or code icon for the kind of connection, and the environment badge. */
@@ -290,10 +311,15 @@ function renderUrlbar(s: UiState, active: TabInfo | undefined) {
   if (url) kind = isDevUrl(url) ? 'code' : url.startsWith('https:') ? 'lock' : url.startsWith('http:') ? 'unlocked' : 'globe';
   $('urlbar-icon').replaceChildren(icon(kind));
   $('urlbar-icon').className = url?.startsWith('http:') && !isDevUrl(url) ? 'insecure' : '';
-  $('urlbar-text').textContent = url ? host(url) : 'Search or enter URL';
+  $('urlbar-text').textContent = url ? host(url) : t('Search or enter URL');
   $('urlbar').classList.toggle('empty', !url);
+  // A sign-in or sign-up form on the page brings the key.
+  const signIn = active && s.signIn[active.id];
+  $('btn-password').hidden = !signIn;
+  if (!signIn || active.id !== appleNoticeTab) appleNotice.hidden = true;
+  $('btn-password').dataset.tip = signIn ? KEY_TIPS[signIn] : '';
   $('urlbar-env').replaceChildren(
-    ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: `${s.environment.name} · ${s.shortcuts.nextEnvironment} to switch` }, s.environment.label)] : []),
+    ...(s.environment ? [h('span', { class: `env-badge ${s.environment.tone}`, title: t('{name} · {keys} to switch', { name: s.environment.name, keys: s.shortcuts.nextEnvironment }) }, s.environment.label)] : []),
   );
 }
 
@@ -302,8 +328,114 @@ function renderAgent(s: UiState) {
   const status = $('agent-status');
   status.hidden = !s.agent?.connected;
   status.classList.toggle('busy', !!s.agent?.busy);
-  $('agent-status-text').textContent = s.agent?.busy ? `Agent is ${s.agent.action}` : 'Agent connected';
+  const action = tMessage(s.agent?.action ?? '');
+  $('agent-status-text').textContent = !s.agent?.busy ? t('Agent connected') : s.agent.name ? t('{name} is {action}', { name: s.agent.name, action }) : t('Agent is {action}', { action });
 }
+
+/**
+ * The tabs each session of a coding agent used here, in a folder of its own: those it opened,
+ * which are in no other list, then yours, which stay where they are.
+ */
+function agentFolder(folder: AgentFolder, s: UiState, space: Space) {
+  const header = h(
+    'button',
+    {
+      class: 'row folder-row',
+      title: folder.place,
+      'aria-expanded': String(!folder.collapsed),
+      onclick: () => api.toggleAgentFolder(folder.id),
+      oncontextmenu: (e: Event) => {
+        e.preventDefault();
+        keepPeek();
+        api.agentFolderMenu(folder.id);
+      },
+    },
+    h('span', { class: 'row-icon folder-icon' }, icon(folder.blocked ? 'block' : 'sparkle')),
+    h('span', { class: 'title' }, folder.title),
+    h(
+      'span',
+      {
+        class: 'agent-block',
+        title: folder.blocked ? 'Unblock this session' : 'Block this session',
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          api.blockAgent(folder.id, !folder.blocked);
+          showFlash(folder.blocked ? 'Unblocked' : 'Session blocked. Only a new token, in Settings, shuts out every agent');
+        },
+      },
+      icon(folder.blocked ? 'unlocked' : 'block'),
+    ),
+    h('span', { class: 'chevron' }, icon('chevron')),
+  );
+  const used = folder.used.map((id) => {
+    const tab = s.tabs[id];
+    return (
+      tab &&
+      h(
+        'button',
+        {
+          class: `row agent-used${s.agent?.busy && s.agent.tabId === id ? ' agent-driving' : ''}`,
+          title: 'Your tab, which it used',
+          onclick: () => api.activate(id),
+          oncontextmenu: (e: Event) => {
+            e.preventDefault();
+            keepPeek();
+            api.tabMenu(id);
+          },
+        },
+        favicon(tab),
+        h('span', { class: 'title' }, tabTitle(tab)),
+      )
+    );
+  });
+  const own = folder.own.map((id) => s.tabs[id] && tabRow(s.tabs[id], space, { zone: 'today', beforeTabId: id }));
+  return h(
+    'div',
+    { class: `folder agent-folder${folder.collapsed ? '' : ' open'}${folder.busy ? ' busy' : ''}${folder.blocked ? ' blocked' : ''}` },
+    header,
+    h('div', { class: 'folder-children' }, ...own, ...used),
+  );
+}
+
+/** The way this window's pages go, how it is doing, and what can be done about it. */
+function renderConnection(s: UiState) {
+  const card = $('connection');
+  const c = s.connection;
+  card.hidden = !c;
+  if (!c) return;
+  card.classList.toggle('starting', c.state === 'starting');
+  card.classList.toggle('down', c.state === 'down');
+  $('connection-open').hidden = c.kind === 'direct';
+  $('connection-name').textContent = c.privateWindow && c.kind === 'tor' ? 'Tor window' : c.name;
+  $('connection-state').textContent =
+    c.state === 'ready' ? 'Connected' : c.state === 'down' ? 'Not connected' : c.progress === undefined ? 'Connecting…' : `Connecting… ${c.progress}%`;
+  $('connection-text').textContent =
+    c.state === 'down'
+      ? `${(c.message ?? '').replace(/([^.!?])$/, '$1.')}${c.shut ? '' : ' Pages wait; nothing goes out another way.'}`.trim()
+      : c.state === 'ready' && c.message
+        ? `${c.message}.`
+        : c.privateWindow && c.kind === 'tor'
+          ? 'Hides your address, but sites can still recognize Flecha. For real risk, use Tor Browser.'
+          : '';
+  const actions: Array<[string, () => void]> = [];
+  if (c.onionVersion) actions.push(['Open Onion Version', () => api.openOnionVersion()]);
+  if (c.shut) actions.push(['Open a Private Window', () => api.newPrivateWindow()]);
+  else if (c.state === 'down') actions.push(['Try Again', () => api.retryConnection()]);
+  if (c.state === 'ready' && c.kind === 'tor') actions.push(['New Circuit', () => api.newCircuit()], ['New Identity', () => api.newIdentity()]);
+  // Kept while nothing changed: drawn again under the pointer, a button misses its click.
+  const box = $('connection-actions');
+  const key = actions.map(([label]) => label).join();
+  if (box.dataset.shown === key) return;
+  box.dataset.shown = key;
+  const tips: Record<string, string> = {
+    'New Circuit': 'Another way through Tor for this site',
+    'New Identity': c.privateWindow ? 'Close this window and start over in a new one' : 'Another way through Tor for every site',
+    'Open Onion Version': 'This site is also on Tor',
+    'Open a Private Window': 'It goes through the same connection and keeps nothing',
+  };
+  box.replaceChildren(...actions.map(([label, run]) => h('button', { class: 'text-button', type: 'button', title: tips[label], onclick: run }, label)));
+}
+$('connection-open').addEventListener('click', () => api.openSettings('connection'));
 
 /** Dev servers on this machine; clicking one goes to its tab, or opens one. */
 function renderLocalServers(s: UiState) {
@@ -329,7 +461,7 @@ function renderLocalServers(s: UiState) {
           {
             class: 'local-server-hide',
             role: 'button',
-            title: `Hide :${server.port} (Settings › Tabs can show it again)`,
+            title: t('Hide :{port} (Settings › Tabs can show it again)', { port: server.port }),
             onclick: (e: MouseEvent) => {
               e.stopPropagation();
               api.ignoreLocalPort(server.port);
@@ -441,9 +573,10 @@ function todayRows(s: UiState, space: Space): HTMLElement[] {
   const pair = space.split && space.split.every((id) => space.today.includes(id) && s.tabs[id]) ? space.split : undefined;
   const rows: HTMLElement[] = [];
   let pairDrawn = false;
+  const inFolders = new Set(s.agentFolders?.flatMap((folder) => folder.own));
   for (const id of space.today) {
     const tab = s.tabs[id];
-    if (!tab) continue;
+    if (!tab || inFolders.has(id)) continue;
     // The row sits where whichever half comes first in the list is; the other half is skipped.
     if (pair && pair.includes(id)) {
       if (pairDrawn) continue;
@@ -453,7 +586,7 @@ function todayRows(s: UiState, space: Space): HTMLElement[] {
       rows.push(
         h(
           'div',
-          { class: `split-row${showing ? ' showing' : ''}`, title: space.splitMode === 'responsive' ? 'Responsive view' : 'Split view' },
+          { class: `split-row${showing ? ' showing' : ''}`, title: t(space.splitMode === 'responsive' ? 'Responsive view' : 'Split view') },
           tabRow(left, space, { zone: 'today', beforeTabId: left.id }),
           tabRow(right, space, { zone: 'today', beforeTabId: right.id }),
         ),
@@ -470,7 +603,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
     'span',
     {
       class: 'close',
-      title: target.zone === 'today' ? 'Close tab' : 'Unload tab',
+      title: t(target.zone === 'today' ? 'Close tab' : 'Unload tab'),
       onclick: (e: Event) => {
         e.stopPropagation();
         api.close(tab.id);
@@ -482,7 +615,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
   const row = h(
     'button',
     {
-      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${
+      class: `row${tab.id === space.activeTabId ? ' active' : ''}${inSplit ? ' in-split' : ''}${tab.loading ? ' loading' : ''}${state?.asleep.includes(tab.id) && !tab.returned ? ' asleep' : ''}${
         state?.agent?.busy && state.agent.tabId === tab.id ? ' agent-driving' : ''
       }`,
     },
@@ -493,7 +626,7 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
           'span',
           {
             class: `audio-mark${tab.muted ? ' muted' : ''}`,
-            title: tab.muted ? 'Unmute' : 'Mute',
+            title: t(tab.muted ? 'Unmute' : 'Mute'),
             onclick: (e: Event) => {
               e.stopPropagation();
               api.toggleMute(tab.id);
@@ -502,11 +635,13 @@ function tabRow(tab: TabInfo, space: Space, target: DropTarget) {
           icon(tab.muted ? 'muted' : 'volume'),
         )
       : null,
+    tab.returned ? h('span', { class: 'returned-mark', title: 'Back from snooze' }, icon('clock')) : null,
     errorBadge(tab),
-    isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: 'Boosted: your script or styles for this site run here' }, icon('zap')) : null,
+    isBoosted(tab.url) ? h('span', { class: 'boost-mark', title: t('Boosted: your script or styles for this site run here') }, icon('zap')) : null,
+    state?.tailscale?.tabs.includes(tab.id) ? h('span', { class: 'tailscale-mark', title: t('Your Tailscale network opens in this tab, until you close it') }, icon('network')) : null,
     tab.device === 'mobile'
-      ? h('span', { class: 'device-badge', title: 'Phone-sized mirror' }, icon('phone'))
-      : h('span', { class: 'split-badge', title: 'In split view' }, icon('columns')),
+      ? h('span', { class: 'device-badge', title: t('Phone-sized mirror') }, icon('phone'))
+      : h('span', { class: 'split-badge', title: t('In split view') }, icon('columns')),
     close,
   );
   wireTab(row, tab, target);
@@ -521,7 +656,7 @@ function errorBadge(tab: TabInfo) {
     'span',
     {
       class: 'error-badge',
-      title: `${count} console error${count === 1 ? '' : 's'} · click to open the Console`,
+      title: tn('{n} console error · click to open the Console', '{n} console errors · click to open the Console', count),
       onclick: (e: Event) => {
         e.stopPropagation();
         api.showConsole(tab.id);
@@ -541,11 +676,12 @@ function isBoosted(url: string) {
 }
 
 function tabTitle(tab: TabInfo) {
-  return tab.customTitle || tab.title || host(tab.url);
+  // A blank tab has no title of its own: Flecha names it (background.ts addTab).
+  return tab.customTitle || (tab.url === 'about:blank' ? t(tab.title) : tab.title) || host(tab.url);
 }
 
 /** The system's emoji picker, which takes typing in any text field; Linux has no common key for one. */
-const EMOJI_HINT = IS_MAC ? 'Type an emoji, or press ⌃⌘Space to pick one' : IS_WINDOWS ? 'Type an emoji, or press Win+. to pick one' : 'Type an emoji';
+const EMOJI_HINT = IS_MAC || IS_WINDOWS ? t('Type an emoji, or press {keys} to pick one', { keys: IS_MAC ? `⌃⌘${t('Space')}` : 'Win+.' }) : t('Type an emoji');
 
 /** Inline rename of a tab row, started from the tab's context menu. */
 function renameTab(tabId: string) {
@@ -928,26 +1064,40 @@ function renderSitePanel() {
   $('site-favicon').replaceChildren(favicon(tab));
   $('site-host').textContent = host(tab.url);
   $('site-security').textContent = isDevUrl(tab.url)
-    ? 'Local development server'
+    ? t('Local development server')
     : tab.url.startsWith('https:')
-      ? 'Connection is secure'
+      ? t('Connection is secure')
       : tab.url.startsWith('http:')
-        ? 'Connection is not secure'
-        : 'Not a web page';
+        ? t('Connection is not secure')
+        : t('Not a web page');
   $('site-security').className = tab.url.startsWith('http:') && !isDevUrl(tab.url) ? 'insecure' : '';
 
   const saved = state.sitePermissions?.[origin] ?? {};
   $('site-permissions').replaceChildren(
     ...SITE_PERMISSIONS.map(([permission, label]) => {
-      const select = h('select', { class: 'mini-select', 'aria-label': label }) as HTMLSelectElement;
-      select.append(new Option('Ask', 'ask'), new Option('Allow', 'allow'), new Option('Block', 'block'));
+      const select = h('select', { class: 'mini-select', 'aria-label': t(label) }) as HTMLSelectElement;
+      select.append(new Option(t('Ask'), 'ask'), new Option(t('Allow'), 'allow'), new Option(t('Block'), 'block'));
       select.value = saved[permission] ?? 'ask';
       select.addEventListener('change', () => api.setSitePermission(origin, permission, select.value as 'allow' | 'block' | 'ask'));
-      return h('label', { class: 'site-row' }, h('span', {}, label), select);
+      return h('label', { class: 'site-row' }, h('span', {}, t(label)), select);
     }),
   );
+  // Only while Settings has cookie banners refused: whether this site's are left to you.
+  const cookies: HTMLElement[] = [];
+  if (state.refuseCookieBanners && origin.startsWith('http')) {
+    const select = h('select', { class: 'mini-select', 'aria-label': 'Cookie banners' }) as HTMLSelectElement;
+    select.append(new Option('Refuse', 'refuse'), new Option('Leave', 'leave'));
+    select.value = state.cookieBannerExceptions?.some((exempt) => boostMatches(tab.url, exempt)) ? 'leave' : 'refuse';
+    select.addEventListener('change', () => api.leaveCookieBanners(tab.url, select.value === 'leave'));
+    cookies.push(h('label', { class: 'site-row' }, h('span', {}, 'Cookie banners'), select));
+    if (select.value === 'refuse' && state.cookieBannersLeft.includes(tab.id)) {
+      cookies.push(h('p', { class: 'site-note' }, 'This site forgets the refusal and keeps asking, so Flecha stopped answering it in this tab.'));
+    }
+  }
+  $('site-cookies').replaceChildren(...cookies);
+  $('site-dark').setAttribute('aria-pressed', String(darkFor(state, tab.url)));
   $('zoom-reset').textContent = `${state.nav.zoom}%`;
-  for (const id of ['site-copy', 'site-shot', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
+  for (const id of ['site-copy', 'site-shot', 'site-reader', 'site-dark', 'site-boost', 'site-devtools', 'site-clear', 'zoom-in', 'zoom-out', 'zoom-reset']) {
     ($(id) as HTMLButtonElement).disabled = !origin;
   }
 }
@@ -967,7 +1117,7 @@ function openExtension(button: HTMLElement, id: string, name: string) {
 }
 
 function extensionButton(extension: ExtensionsView['items'][number]): HTMLElement {
-  const letter = () => h('span', { class: 'favicon letter', style: `--hue: ${hueFor(extension.name)}` }, extension.name[0]?.toUpperCase() ?? '•');
+  const letter = () => h('span', { class: 'favicon letter', style: `--hue: ${hueFor(extension.name)}` }, initial(extension.name));
   const image = extension.icon ? (h('img', { src: extension.icon, draggable: 'false', alt: '' }) as HTMLImageElement) : letter();
   if (image instanceof HTMLImageElement) image.onerror = () => image.replaceWith(letter());
   const button: HTMLElement = h(
@@ -990,7 +1140,7 @@ function renderExtensions() {
   $('site-extensions').hidden = !pageHasExtensions;
   $('site-extension-list').replaceChildren(
     ...extensions.items.map(extensionButton),
-    h('button', { class: 'extension', title: 'Add extensions', onclick: () => (toggleSitePanel(false), api.newTab('https://chromewebstore.google.com/')) }, icon('plus')),
+    h('button', { class: 'extension', title: t('Add extensions'), onclick: () => (toggleSitePanel(false), api.newTab('https://chromewebstore.google.com/')) }, icon('plus')),
   );
   const pinned = extensions.items.filter((extension) => extension.pinned);
   $('extensions').hidden = !pageHasExtensions || !pinned.length;
@@ -1008,19 +1158,34 @@ $('btn-extensions-toggle').onclick = () => api.setExtensionsCollapsed(!extension
 $('btn-more-extensions').onclick = () => toggleSitePanel();
 
 $('btn-site').onclick = () => toggleSitePanel();
+$('btn-password').onclick = () => {
+  const kind = state?.signIn[activeTab()?.id ?? ''];
+  if (kind === 'code') api.pasteCode();
+  else if (kind === 'new') api.suggestPassword();
+  else api.fillPassword();
+};
+$('btn-password').oncontextmenu = (e) => {
+  e.preventDefault();
+  api.passwordMenu();
+};
 $('btn-copy-link').onclick = () => {
   const tab = activeTab();
-  if (tab) api.copyText(tab.url);
+  if (tab) api.copyText(linkToCopy(tab.url, state?.cleanLinks));
 };
 $('site-copy').onclick = () => {
   const tab = activeTab();
-  if (tab) api.copyText(tab.url);
+  if (tab) api.copyText(linkToCopy(tab.url, state?.cleanLinks));
   toggleSitePanel(false);
 };
 $('site-shot').onclick = () => {
   toggleSitePanel(false);
   api.capturePage();
 };
+$('site-reader').onclick = () => {
+  toggleSitePanel(false);
+  api.toggleReader();
+};
+$('site-dark').onclick = () => api.toggleDarkSite();
 $('site-boost').onclick = () => {
   toggleSitePanel(false);
   api.editBoost('script');
@@ -1099,9 +1264,10 @@ window.addEventListener('blur', () => !sitePanel.hidden && toggleSitePanel(false
 
 // Confirmations ("Link copied") replace the address for a moment.
 let flashTimer: number | undefined;
+/** Translated here, so a message needs no t() where it is written. */
 function showFlash(message: string) {
   const wrap = $('urlbar-wrap');
-  wrap.dataset.flash = message;
+  wrap.dataset.flash = tMessage(message);
   wrap.classList.add('flashing');
   clearTimeout(flashTimer);
   flashTimer = window.setTimeout(() => wrap.classList.remove('flashing'), 1400);
@@ -1134,25 +1300,124 @@ function renderMedia(s: UiState) {
   $('media-icon').replaceChildren(favicon(tab));
   $('media-title').textContent = tabTitle(tab);
   const toggle = $('media-toggle');
-  toggle.dataset.tip = s.media!.playing ? 'Pause' : 'Play';
+  toggle.dataset.tip = t(s.media!.playing ? 'Pause' : 'Play');
   toggle.replaceChildren(icon(s.media!.playing ? 'pause' : 'play'));
+  $('media-subtitles').hidden = !s.subtitles?.ready || !s.media!.playing || s.subtitling?.tabId === tab.id;
 }
+$('media-subtitles').addEventListener('click', () => state?.media && api.liveSubtitles(state.media.tabId));
 $('media-open').addEventListener('click', () => state?.media && api.activate(state.media.tabId));
 $('media-toggle').addEventListener('click', () => state?.media && api.mediaControl(state.media.tabId, 'toggle'));
 $('media-dismiss').addEventListener('click', () => state?.media && api.mediaControl(state.media.tabId, 'dismiss'));
+
+// ---- the subtitles card: offered while the tab on screen plays, then what became of them -----
+
+/** Tabs whose offer was closed. */
+const noSubtitles = new Set<string>();
+const languageNames = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' });
+const ACTION_NAMES = { anyway: 'Make Anyway', live: 'Live Subtitles', file: 'Make Subtitles', settings: 'Open Settings' };
+
+function renderSubtitles(s: UiState) {
+  const now = s.subtitling;
+  const playing = activeTab();
+  const offered = !now && !!s.subtitles?.ready && !!playing?.audible && !noSubtitles.has(playing.id);
+  const note = now?.note;
+  $('subtitles-note').hidden = !note;
+  if (note) {
+    $('subtitles-note-title').textContent = note.title;
+    $('subtitles-note-text').textContent = note.names?.length ? `${note.names.join(', ')}. ${note.text}` : note.text;
+    $('subtitles-note-action').hidden = !note.action;
+    if (note.action) $('subtitles-note-action').textContent = ACTION_NAMES[note.action];
+  }
+  const card = $('subtitles-card');
+  card.hidden = !offered && (!now || now.phase === 'ask' || (now.phase === 'problem' && !now.words));
+  if (card.hidden) return;
+  card.classList.toggle('listening', now?.phase === 'live');
+  const language = now?.translate ? 'en' : now?.language;
+  const percent = now?.progress === undefined ? '' : ` ${Math.round(now.progress * 100)}%`;
+  const said = !now
+    ? 'Live Subtitles'
+    : now.phase === 'starting'
+      ? 'Starting subtitles…'
+      : now.phase === 'live'
+        ? `Live subtitles${language ? ` · ${languageNames.of(language)}` : ''}`
+        : now.phase === 'making'
+          ? `Making subtitles…${percent}`
+          : 'Subtitles ready to save';
+  $('subtitles-title').textContent = said;
+  $('subtitles-open').dataset.tip = now ? 'Go to tab' : 'Write down what is said, on this computer';
+  $('subtitles-save').hidden = !now?.words;
+  $('subtitles-stop').dataset.tip = !now ? 'Hide' : now.phase === 'making' ? 'Cancel' : now.phase === 'done' || now.phase === 'problem' ? 'Close' : 'Stop';
+  const bar = $('subtitles-bar');
+  bar.hidden = now?.phase !== 'making';
+  (bar.firstElementChild as HTMLElement).style.width = `${Math.round((now?.progress ?? 0) * 100)}%`;
+}
+$('subtitles-open').addEventListener('click', () => (state?.subtitling ? api.activate(state.subtitling.tabId) : api.liveSubtitles()));
+$('subtitles-save').addEventListener('click', () => api.subtitlesMenu());
+$('subtitles-stop').addEventListener('click', () => {
+  if (state?.subtitling) return api.stopSubtitles();
+  const tab = activeTab();
+  if (tab) noSubtitles.add(tab.id);
+  if (state) renderSubtitles(state);
+});
+$('subtitles-note-dismiss').addEventListener('click', () => api.stopSubtitles());
+$('subtitles-note-action').addEventListener('click', () => state?.subtitling?.note?.action && api.subtitlesAction(state.subtitling.note.action));
 
 // ---- sites that need DRM ----------------------------------------------------------------
 
 let drmUrl = '';
 api.onDrmSite(({ site, url }) => {
   drmUrl = url;
-  $('drm-notice-text').textContent = `${site} plays only with Widevine DRM, which Flecha doesn’t include (it needs a paid certification). Watch it in Safari instead.`;
+  $('drm-notice-text').textContent = t('{site} plays only with Widevine DRM, which Flecha doesn’t include (it needs a paid certification). Watch it in Safari instead.', { site });
   $('drm-notice').hidden = false;
 });
 $('drm-dismiss').onclick = () => ($('drm-notice').hidden = true);
 $('drm-safari').onclick = () => {
   $('drm-notice').hidden = true;
   api.openInSafari(drmUrl);
+};
+
+// ---- Apple Passwords ----------------------------------------------------------------------
+
+/** Until you're done with it: another page, or the page once filled. */
+const appleNotice = $('apple-notice');
+let appleNoticeTab: string | undefined;
+api.onApplePasswords(() => {
+  appleNoticeTab = activeTab()?.id;
+  appleNotice.hidden = false;
+});
+$('apple-dismiss').onclick = () => (appleNotice.hidden = true);
+$('apple-open').onclick = () => {
+  appleNotice.hidden = true;
+  api.openApplePasswords();
+};
+
+// ---- graphics acceleration off ------------------------------------------------------------
+
+const graphicsRestart = $<HTMLButtonElement>('graphics-restart');
+api.onGraphicsOff(({ still, canRestart, windowsReopen }) => {
+  $('graphics-notice-title').textContent = still ? 'Graphics acceleration is still off' : 'Graphics acceleration is off';
+  $('graphics-notice-text').textContent = still
+    ? 'Flecha restarted, but 3D, maps and some effects are still missing. Restarting your computer may bring them back.'
+    : `It stopped responding several times, so 3D, maps and some effects are missing on every site. ${canRestart ? 'Restart Flecha' : 'Quit Flecha and open it again'} to get them back.`;
+  // Another restart wouldn't help; and before one, what it costs.
+  graphicsRestart.hidden = still || !canRestart;
+  $('graphics-notice-lost').hidden = graphicsRestart.hidden;
+  $('graphics-notice-lost').textContent = windowsReopen
+    ? 'Your windows and tabs come back. Incognito windows, Flechinhas and text typed in a page don’t.'
+    : 'Your tabs stay in the sidebar, but only one window opens again. Incognito windows, Flechinhas and text typed in a page are lost.';
+  $('graphics-notice').hidden = false;
+});
+$('graphics-dismiss').onclick = () => ($('graphics-notice').hidden = true);
+graphicsRestart.onclick = async () => {
+  graphicsRestart.disabled = true;
+  graphicsRestart.textContent = 'Restarting…';
+  const problem = await api.restartFlecha().catch(() => 'failed' as const);
+  // Still here.
+  $('graphics-notice-text').textContent =
+    problem === 'held' ? 'Flecha didn’t restart: a page or a download is keeping it open. Answer its question, then try again.' : 'Flecha couldn’t restart itself. Quit it and open it again.';
+  graphicsRestart.disabled = false;
+  graphicsRestart.textContent = 'Restart Flecha';
+  graphicsRestart.hidden = $('graphics-notice-lost').hidden = problem === 'failed';
 };
 
 // ---- Space editor -------------------------------------------------------------------
@@ -1193,7 +1458,7 @@ function renderSpaceEditor() {
   if (!space) return closeSpaceEditor();
   if (document.activeElement !== spaceName) spaceName.value = space.name;
   $('space-emojis').replaceChildren(
-    h('button', { class: `emoji${space.emoji ? '' : ' selected'}`, title: 'No icon', onclick: () => api.updateSpace(space.id, { emoji: '' }) }, icon('close')),
+    h('button', { class: `emoji${space.emoji ? '' : ' selected'}`, title: t('No icon'), onclick: () => api.updateSpace(space.id, { emoji: '' }) }, icon('close')),
     ...SPACE_EMOJIS.map((emoji) =>
       h('button', { class: `emoji${space.emoji === emoji ? ' selected' : ''}`, onclick: () => api.updateSpace(space.id, { emoji }) }, spaceIcon(emoji)),
     ),
@@ -1204,9 +1469,9 @@ function renderSpaceEditor() {
   const colors = $('space-colors');
   let customSwatch = colors.querySelector<HTMLLabelElement>('label.custom');
   if (!customSwatch) {
-    const input = h('input', { type: 'color', value: space.color, title: 'Custom colour' }) as HTMLInputElement;
+    const input = h('input', { type: 'color', value: space.color, title: t('Custom colour') }) as HTMLInputElement;
     input.addEventListener('input', () => editingSpace && api.updateSpace(editingSpace, { color: input.value }));
-    customSwatch = h('label', { title: 'Custom colour' }, input) as HTMLLabelElement;
+    customSwatch = h('label', { title: t('Custom colour') }, input) as HTMLLabelElement;
     colors.append(customSwatch);
   }
   customSwatch.className = `swatch custom${SPACE_COLORS.includes(space.color) ? '' : ' selected'}`;
@@ -1259,10 +1524,13 @@ interface PaletteItem {
   run: () => void;
   /** Shown under the results while this item is selected, e.g. a decoded JWT. */
   detail?: string;
+  /** "Search my history for…": the last item, and the bar stays open for what it finds. */
+  lookup?: boolean;
 }
 
 const palette = $('palette');
 const paletteInput = $<HTMLInputElement>('palette-input');
+const paletteAddress = addressField(paletteInput);
 const paletteList = $('palette-results');
 let paletteMode: PaletteMode = 'new-tab';
 let paletteItems: PaletteItem[] = [];
@@ -1273,11 +1541,13 @@ function openPalette(mode: PaletteMode) {
   palette.hidden = false;
   const space = state?.spaces.find((s) => s.id === state!.activeSpaceId);
   const active = space?.activeTabId ? state?.tabs[space.activeTabId] : undefined;
-  paletteInput.value = mode === 'navigate' && active && active.url !== 'about:blank' ? active.url : '';
+  paletteAddress.show(mode === 'navigate' && active && active.url !== 'about:blank' ? active.url : '');
   paletteInput.focus();
   paletteInput.select();
   selected = 0;
   historyResults = [];
+  stopLookup();
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 }
@@ -1285,13 +1555,15 @@ function openPalette(mode: PaletteMode) {
 function closePalette() {
   if (palette.hidden) return;
   palette.hidden = true;
+  clearTimeout(meaningTimer);
+  stopLookup();
   api.closePalette();
 }
 
-type PaletteGroup = '' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive';
+type PaletteGroup = '' | 'Tailscale' | 'Developer' | 'Actions' | 'Tabs' | 'History' | 'Archive' | 'By Meaning' | 'Can’t Find It?';
 
 /** Commands the bar can run, found by typing any word of their label or keywords. */
-const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; run: () => void }> = [
+const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut?: string; when?: () => boolean; run: () => void }> = [
   { label: 'New Space', keywords: 'space create add', icon: 'space', shortcut: 'newSpace', run: () => api.newSpace() },
   { label: 'Edit Space', keywords: 'space rename emoji colour color icon', icon: 'space', run: () => state && openSpaceEditor(state.activeSpaceId) },
   { label: 'New Flechinha Window', keywords: 'flechinha little mini small window quick lookup', icon: 'miniWindow', shortcut: 'newFlechinha', run: () => api.newFlechinha() },
@@ -1302,6 +1574,13 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Toggle Sidebar', keywords: 'sidebar hide show', icon: 'sidebar', shortcut: 'toggleSidebar', run: () => api.toggleSidebar() },
   { label: 'Clear Today Tabs', keywords: 'clear archive today close', icon: 'archive', shortcut: 'clearToday', run: () => api.clearToday() },
   { label: 'Show Downloads', keywords: 'downloads files', icon: 'download', run: () => (downloadsPanel.hidden = false) },
+  // An incognito window keeps no Spaces, so no notes.
+  ...(document.documentElement.dataset.incognito !== undefined
+    ? []
+    : [
+        { label: 'Space Notes', keywords: 'space notes notepad note checklist todo scratchpad', icon: 'note' as const, run: () => toggleNotes(true) },
+        { label: 'Add Page to Notes', keywords: 'add page notes note save link selection clip space', icon: 'note' as const, run: () => api.addPageToNotes() },
+      ]),
   {
     label: 'Import from another browser',
     keywords: 'import migrate bookmarks history arc dia chrome safari firefox brave edge vivaldi opera',
@@ -1316,6 +1595,19 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   },
   { label: 'Open a Phone…', keywords: 'phones android ios iphone emulator simulator mobile device app', icon: 'phone', run: () => api.openPhones() },
   { label: 'Open This Page on the Phone', keywords: 'phones android ios iphone emulator simulator mobile send', icon: 'phone', run: () => api.openOnPhone() },
+  { label: 'Summarize Page', keywords: 'ai local model ollama summary résumer résumé tldr page selection', icon: 'sparkle', shortcut: 'summarizePage', run: () => api.openAi('summarize') },
+  { label: 'Ask About Page', keywords: 'ai local model ollama question chat demander poser page selection', icon: 'sparkle', run: () => api.openAi('ask') },
+  { label: 'Translate Page Text', keywords: 'ai local model ollama translation traduire traduction language selection', icon: 'sparkle', run: () => api.openAi('translate') },
+  { label: 'Explain Page', keywords: 'ai local model ollama explain simple expliquer selection', icon: 'sparkle', run: () => api.openAi('explain') },
+  { label: 'Find To-Dos on Page', keywords: 'ai local model ollama todos tasks dates deadlines tâches échéances', icon: 'sparkle', run: () => api.openAi('todos') },
+  { label: 'Compare Tabs', keywords: 'ai local model ollama compare selected split comparer comparaison onglets table', icon: 'sparkle', run: () => api.compareTabs() },
+  { label: 'Tidy Tabs with AI', keywords: 'ai local model ollama tidy group organize sort folders today ranger trier grouper onglets dossiers', icon: 'sparkle', run: () => api.tidyTabs() },
+  { label: 'Undo Tidy Tabs', keywords: 'ai tidy undo revert restore back folders today annuler défaire ranger onglets dossiers', icon: 'sparkle', when: () => !!state?.canUndoTidy, run: () => api.undoTidyTabs() },
+  { label: 'Fix Spelling and Grammar', keywords: 'ai local model ollama write correct proofread corriger correction orthographe grammaire fautes text field', icon: 'pencil', run: () => api.openWriting('fix') },
+  { label: 'Shorten', keywords: 'ai local model ollama write shorter raccourcir court text field', icon: 'pencil', run: () => api.openWriting('shorten') },
+  { label: 'Make It Friendlier', keywords: 'ai local model ollama write tone warm friendly ton amical chaleureux text field', icon: 'pencil', run: () => api.openWriting('friendly') },
+  { label: 'Make It More Formal', keywords: 'ai local model ollama write tone polite formal ton formel poli text field', icon: 'pencil', run: () => api.openWriting('formal') },
+  { label: 'Translate What I Wrote', keywords: 'ai local model ollama write translation traduire traduction text field', icon: 'pencil', run: () => api.openWriting('translate') },
   { label: 'Open Boosts', keywords: 'boosts folder scripts css', icon: 'zap', run: () => api.openBoostsFolder() },
   { label: 'Reveal Tab in Sidebar', keywords: 'reveal find show tab sidebar where', icon: 'sidebar', run: () => api.revealTab() },
   {
@@ -1325,23 +1617,50 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
     run: () => state && api.resetSpaceTabs(state.activeSpaceId),
   },
   { label: 'Capture Full Page', keywords: 'capture screenshot full page png image', icon: 'camera', run: () => api.captureFullPage() },
+  { label: 'Reader Mode', keywords: 'reader reading mode article text read view', icon: 'reader', run: () => api.toggleReader() },
+  { label: 'Dark Mode for This Site', keywords: 'dark mode night invert black site page', icon: 'moon', run: () => api.toggleDarkSite() },
+  { label: 'Save This Page', keywords: 'save page copy offline download archive html', icon: 'download', run: () => api.savePage() },
+  { label: 'Save This Site…', keywords: 'save site website copy clone offline download mirror', icon: 'download', run: () => api.saveSite() },
   { label: 'Copy Selection as Quote', keywords: 'copy quote selection markdown cite', icon: 'copy', run: () => api.copyQuote() },
+  { label: 'Live Subtitles', keywords: 'live subtitles captions transcribe speech video audio translate whisper', icon: 'subtitles', run: () => api.liveSubtitles() },
+  { label: 'Make Subtitles for This Video', keywords: 'make generate subtitles captions transcribe whole video audio file srt vtt whisper', icon: 'subtitles', run: () => api.makeSubtitles() },
+  { label: 'Save Subtitles', keywords: 'save export subtitles captions srt vtt', icon: 'subtitles', run: () => api.subtitlesMenu() },
   { label: 'View Archive', keywords: 'archive archived closed tabs history restore', icon: 'archive', run: () => api.openSettings('archive') },
+  { label: 'View Snoozed Tabs', keywords: 'snooze snoozed later tabs list', icon: 'clock', run: () => api.openSettings('archive') },
   { label: 'Air Traffic Control', keywords: 'air traffic control links rules route space other apps', icon: 'link', run: () => api.openSettings('tabs') },
+  { label: 'Fill Password', keywords: 'fill password sign in log in login autofill account key', icon: 'key', run: () => api.fillPassword() },
+  { label: 'Suggest a Strong Password', keywords: 'suggest strong password generate new random sign up key', icon: 'key', run: () => api.suggestPassword() },
+  { label: 'Paste One-Time Code', keywords: 'paste one-time code otp sms verification two-factor 2fa copied key', icon: 'key', run: () => api.pasteCode() },
+  ...(IS_MAC
+    ? ([
+        { label: 'Fill from Apple Passwords', keywords: 'fill apple passwords icloud keychain autofill sign in touch id key', icon: 'key', run: () => api.applePasswords() },
+        { label: 'Open Apple Passwords', keywords: 'open apple passwords app icloud keychain codes', icon: 'key', run: () => api.openApplePasswords() },
+      ] as const)
+    : []),
+  { label: 'Passwords for This Site', keywords: 'passwords site saved accounts logins manage show edit key', icon: 'key', run: () => api.sitePasswords() },
   { label: 'Clear Browsing Data', keywords: 'clear browsing data history cookies cache privacy', icon: 'trash', run: () => api.openSettings('privacy') },
+  { label: 'New Tor Window', keywords: 'tor onion private incognito anonymous window', icon: 'shield', run: () => api.newTorWindow() },
+  { label: 'New Private Window Through This Connection', keywords: 'private incognito proxy vpn window connection', icon: 'shield', run: () => api.newPrivateWindow() },
+  { label: 'New Tor Identity', keywords: 'tor identity circuit anonymous fresh', icon: 'reload', run: () => api.newIdentity() },
+  { label: 'New Tor Circuit for This Site', keywords: 'tor circuit site relay', icon: 'reload', run: () => api.newCircuit() },
+  { label: 'Check My Connection', keywords: 'check connection address ip leak dns webrtc tor vpn', icon: 'shield', run: () => api.checkConnection() },
+  { label: 'Connection', keywords: 'connection proxy vpn tor socks wireguard onion tailscale address', icon: 'shield', run: () => api.openSettings('connection') },
   { label: 'Export Spaces', keywords: 'export spaces backup save file json', icon: 'download', run: () => api.exportSpaces() },
   // The sidebar can't open a file picker, so this lands on Settings' Import… button.
   { label: 'Import Spaces from File', keywords: 'import spaces restore backup file json', icon: 'import', run: () => api.openSettings('tabs-spaces') },
 ];
 
-function matchingActions(q: string) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+function matchingActions<T extends { label: string; keywords: string; when?: () => boolean }>(q: string, actions: T[]) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length || q.length < 2) return [];
-  return ACTIONS.filter((a) => {
-    const haystack = `${a.label} ${a.keywords}`.toLowerCase().split(/\s+/);
+  return actions.filter((a) => {
+    if (a.when && !a.when()) return false;
+    const haystack = fold(`${a.label} ${a.keywords}`).split(/\s+/);
     return words.every((w) => haystack.some((h) => h.startsWith(w)));
   });
 }
+
+for (const action of ACTIONS) Object.assign(action, translateCommand(action));
 
 function itemIcon(source: IconName | TabInfo | string) {
   if (typeof source === 'object') return favicon(source);
@@ -1352,37 +1671,47 @@ function itemIcon(source: IconName | TabInfo | string) {
 
 function updatePalette() {
   if (!state) return;
-  const q = paletteInput.value.trim();
-  const lower = q.toLowerCase();
-  const matches = (title: string, url: string) => !lower || title.toLowerCase().includes(lower) || url.toLowerCase().includes(lower);
+  const q = paletteAddress.value();
+  const matches = finder(q);
   const items: PaletteItem[] = [];
   const open = { navigate: api.navigate, 'new-tab': api.newTab, split: api.splitNew }[paletteMode];
   const activeId = state.spaces.find((s) => s.id === state!.activeSpaceId)?.activeTabId;
   const activeUrl = activeId ? state.tabs[activeId]?.url : undefined;
 
-  $('palette-mode').textContent = { navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode];
+  $('palette-mode').textContent = t({ navigate: 'Current Tab', split: 'Split View', 'new-tab': '' }[paletteMode]);
+
+  if (lookup) {
+    for (const entry of lookup.pages) items.push({ group: '', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    return showItems(items, lookup.note);
+  }
+
+  // The network's devices, where they may open: only in this tab if it is the one that is allowed.
+  const network = state.tailscale;
+  const openDevice = (url: string) => (network?.space ? open(url) : api.navigate(url));
+  const typed = network && deviceTyped(q, network.devices);
+  const device = ({ name, online }: { name: string; online: boolean }, url: string): PaletteItem => ({ group: 'Tailscale', icon: 'network', label: name, sub: online ? host(url) : 'Offline', run: () => openDevice(url) });
 
   if (q) {
     const isUrl = webAddress(q) !== undefined;
     const searchItem: PaletteItem = {
       group: '',
       icon: isUrl ? 'globe' : 'search',
-      label: q,
-      sub: isUrl ? 'Open' : `Search ${state.searchEngineName}`,
+      label: readableUrl(q),
+      sub: isUrl ? t('Open') : t('Search {engine}', { engine: state.searchEngineName }),
       run: () => open(q),
     };
 
     // `env` lists the current page on the project's other environments.
     if (/^env\b/i.test(q) && state.environment) {
       for (const target of state.environment.switches) {
-        items.push({ group: 'Developer', icon: 'code', label: `Switch to ${target.label}`, sub: host(target.url), run: () => api.navigate(target.url) });
+        items.push({ group: 'Developer', icon: 'code', label: t('Switch to {name}', { name: target.label }), sub: host(target.url), run: () => api.navigate(target.url) });
       }
     }
     // `boost` edits this site's boost files.
     if (/^boost/i.test(q) && activeUrl) {
       const site = host(activeUrl);
-      items.push({ group: 'Developer', icon: 'zap', label: `Edit boost script for ${site}`, sub: 'TypeScript', run: () => api.editBoost('script') });
-      items.push({ group: 'Developer', icon: 'zap', label: `Edit boost styles for ${site}`, sub: 'CSS, live', run: () => api.editBoost('styles') });
+      items.push({ group: 'Developer', icon: 'zap', label: t('Edit boost script for {site}', { site }), sub: 'TypeScript', run: () => api.editBoost('script') });
+      items.push({ group: 'Developer', icon: 'zap', label: t('Edit boost styles for {site}', { site }), sub: t('CSS, live'), run: () => api.editBoost('styles') });
     }
     for (const dev of devSuggestions(q, activeUrl)) {
       items.push({
@@ -1394,13 +1723,26 @@ function updatePalette() {
         run: () => (dev.url ? open(dev.url) : api.copyText(dev.copy ?? '', 'Copied')),
       });
     }
-    for (const action of matchingActions(q).slice(0, 4)) {
+    // `snooze` puts the tab you're on away, until any time its menu offers. Only by that word:
+    // "tomorrow" or "next week" is a search, and Enter would send the tab off instead.
+    if (/^snoo/i.test(q) && activeId && activeUrl !== 'about:blank' && !('incognito' in document.documentElement.dataset)) {
+      const until: Array<{ label: string; at?: number }> = [...snoozeChoices(), { label: 'a Date and Time…' }];
+      for (const { label, at } of matchingActions(q, until.map((c) => ({ ...c, label: `Snooze Until ${c.label}`, keywords: '' })))) {
+        items.push({ group: 'Actions', icon: 'clock', label, sub: at === undefined ? '' : momentLabel(at), run: () => api.snoozeTab(activeId, at) });
+      }
+    }
+    for (const action of matchingActions(q, ACTIONS).slice(0, 4)) {
       items.push({ group: 'Actions', icon: action.icon, label: action.label, sub: '', hint: action.shortcut && state.shortcuts[action.shortcut], run: action.run });
     }
     // A matching shortcut or action is what was meant (`gh 12`, `settings`); otherwise searching is.
     if (items.length && !isUrl) items.push(searchItem);
     else items.unshift(searchItem);
+    // A device by its name: that, rather than a search, which would tell the search engine of it.
+    if (typed) items.unshift({ ...device(typed.device, typed.url), group: '', label: q, sub: 'Open' });
+    // A pasted magnet link is for the torrent app, not for the search engine.
+    items.unshift(...torrents.suggestions(q));
   }
+  for (const one of (network?.devices ?? []).filter((d) => d !== typed?.device && d.name.includes(q.toLowerCase())).slice(0, 6)) items.push(device(one, one.url));
 
   const openTabs = Object.values(state.tabs)
     .filter((t) => matches(t.title, t.url) && !(paletteMode === 'split' && t.id === activeId))
@@ -1427,16 +1769,27 @@ function updatePalette() {
       seen.add(item.url);
       items.push({ group: 'Archive', icon: item.url, label: item.title || item.url, sub: host(item.url), run: () => reopen(item.url) });
     }
+    for (const entry of meaningResults.filter((e) => !seen.has(e.url))) {
+      items.push({ group: 'By Meaning', icon: entry.url, label: entry.title, sub: host(entry.url), run: () => open(entry.url) });
+    }
+    if (canDescribe(q)) {
+      items.push({ group: 'Can’t Find It?', icon: 'sparkle', label: `Search my history for “${q}”`, sub: 'Only this text goes to your AI model', lookup: true, run: () => void lookUp(q) });
+    }
   }
+  showItems(items);
+}
 
+function showItems(items: PaletteItem[], note?: string) {
+  // Results that come in above the last item don't take the selection from it.
+  if (paletteItems[selected]?.lookup && items.at(-1)?.lookup) selected = items.length - 1;
   paletteItems = items;
   selected = Math.min(selected, Math.max(items.length - 1, 0));
-  const rows: HTMLElement[] = [];
+  const rows: HTMLElement[] = note ? [h('li', { class: 'note' }, note)] : [];
   let group: PaletteGroup | undefined;
   items.forEach((item, i) => {
     if (item.group !== group) {
       group = item.group;
-      if (group) rows.push(h('li', { class: 'group-label' }, group));
+      if (group) rows.push(h('li', { class: 'group-label' }, t(group)));
     }
     rows.push(
       h(
@@ -1471,26 +1824,72 @@ function runItem(i: number) {
   const item = paletteItems[i];
   if (!item) return;
   item.run();
-  closePalette();
+  if (!item.lookup) closePalette();
 }
 
 // History lives in the main process; results arrive asynchronously and are dropped if stale.
 let historyResults: HistoryEntry[] = [];
 function refreshHistory() {
-  const q = paletteInput.value.trim();
+  const q = paletteAddress.value();
   if (!q) {
     historyResults = [];
     return;
   }
   api.searchHistory(q).then((results) => {
-    if (paletteInput.value.trim() !== q || palette.hidden) return;
+    if (paletteAddress.value() !== q || palette.hidden) return;
     historyResults = results;
     updatePalette();
   });
 }
 
+// Seen pages that are about what's typed, in other words. A model looks for them, so only once typing
+// has paused, and they come last: nothing above them moves.
+let meaningResults: HistoryEntry[] = [];
+let meaningTimer = 0;
+function refreshMeaning() {
+  clearTimeout(meaningTimer);
+  meaningResults = [];
+  const q = paletteInput.value.trim();
+  if (q.length < 4 || webAddress(q) !== undefined) return;
+  meaningTimer = window.setTimeout(async () => {
+    const results = await api.searchPages(q).catch(() => []);
+    if (!results.length || paletteInput.value.trim() !== q || palette.hidden) return;
+    meaningResults = results;
+    updatePalette();
+  }, 400);
+}
+
+// A page described in words its title doesn't have, looked for only when asked: a model gives words
+// for it (findPages.ts). What it finds takes the place of the other results until something is typed.
+let lookup: { note: string; pages: HistoryEntry[]; abort: AbortController } | undefined;
+/** Not an address, nor in an incognito window, which leaves the history and the model alone. */
+const canDescribe = (q: string) => q.length >= 4 && webAddress(q) === undefined && !('incognito' in document.documentElement.dataset);
+
+function stopLookup() {
+  lookup?.abort.abort();
+  lookup = undefined;
+}
+
+async function lookUp(q: string) {
+  stopLookup();
+  const mine = (lookup = { note: 'Asking your AI model for words to look for…', pages: [] as HistoryEntry[], abort: new AbortController() });
+  selected = 0;
+  updatePalette();
+  try {
+    const { pages, terms, model } = await api.findInHistory(q, mine.abort.signal);
+    mine.pages = pages;
+    if (pages.length) mine.note = `In your history, with words from ${model}`;
+    else mine.note = terms.length ? `Nothing in your history fits. Looked for ${terms.slice(0, 6).join(', ')}${terms.length > 6 ? '…' : '.'}` : `${model} gave no words to look for. Try describing the page differently.`;
+  } catch (err) {
+    mine.note = err instanceof Error ? err.message : String(err);
+  }
+  if (lookup === mine) updatePalette();
+}
+
 paletteInput.addEventListener('input', () => {
   selected = 0;
+  stopLookup();
+  refreshMeaning();
   updatePalette();
   refreshHistory();
 });
@@ -1514,7 +1913,12 @@ paletteInput.addEventListener('blur', () => setTimeout(() => document.activeElem
 const peek = $('peek');
 const peekBar = peek.querySelector<HTMLElement>('.peek-bar')!;
 
+/** The page last seen with a sign-in or sign-up form in this window's Peek. */
+let peekForm: { url: string; kind?: SignInKind } | undefined;
+let shownPeek: PeekState | null = null;
+
 function renderPeek(p: PeekState | null) {
+  shownPeek = p;
   peek.hidden = !p;
   if (!p) return;
   const barHeight = 36;
@@ -1524,6 +1928,11 @@ function renderPeek(p: PeekState | null) {
     width: `${p.bounds.width}px`,
   });
   peekBar.querySelector('.peek-title')!.textContent = p.title || host(p.url);
+  // Chromium fills and saves passwords in tabs only: say so before you type one here.
+  const kind = peekForm?.url === p.url ? peekForm.kind : undefined;
+  $('peek-open').classList.toggle('sign-in', !!kind);
+  $('peek-open').dataset.tip = kind ? 'Passwords fill and save in tabs only' : 'Open as a tab';
+  $('peek-open').replaceChildren(icon(kind ? 'key' : 'external'), kind === 'new' ? 'Open as Tab to Sign Up' : kind ? 'Open as Tab to Sign In' : 'Open as Tab');
 }
 
 peek.addEventListener('mousedown', (e) => {
@@ -1537,19 +1946,30 @@ $('peek-close').onclick = () => api.closePeek();
 const downloadsPanel = $('downloads-panel');
 
 function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${n} ${t('B')}`;
   const units = ['KB', 'MB', 'GB'];
   let value = n / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) (value /= 1024), unit++;
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+  const digits = value < 10 ? 1 : 0;
+  return `${value.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${t(units[unit])}`;
 }
 
+/** What a download in progress is waiting for, and the reason in full for the tooltip. */
+const WAITING = {
+  place: ['Choose where to save it', 'The window asks where to save each file, one after the other.'],
+  insecure: ['Not secure (http)', "This file didn't come over a secure connection all the way, so someone on the network could have changed it. Keep it only if you trust it."],
+  dangerous: ['Could harm your computer', 'Files of this kind can harm your computer. Keep it only if you trust where it comes from.'],
+  held: ['Held back by Chromium', 'Chromium is waiting for your answer before it keeps this file.'],
+} as const;
+
 function downloadStatus(d: DownloadInfo) {
+  if (d.waiting) return t(WAITING[d.waiting][0]);
+  if (d.copy) return copyStatus(d.copy, d.state === 'progressing', formatBytes);
   if (d.state === 'completed') return formatBytes(d.received);
-  if (d.state === 'cancelled') return 'Cancelled';
-  if (d.state === 'interrupted') return 'Failed';
-  return d.total ? `${formatBytes(d.received)} of ${formatBytes(d.total)}` : formatBytes(d.received);
+  if (d.state === 'cancelled') return t('Cancelled');
+  if (d.state === 'interrupted') return t('Failed');
+  return d.total ? t('{done} of {total}', { done: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received);
 }
 
 function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
@@ -1561,24 +1981,34 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
 
   $('downloads-list').replaceChildren(
     ...items.map((d) => {
+      // A file held back needs a yes or a no; one that waits for its Save dialog has it there.
+      const held = !!d.waiting && d.waiting !== 'place';
       const progress = d.state === 'progressing' && d.total ? d.received / d.total : d.state === 'completed' ? 1 : 0;
       return h(
         'li',
         {
-          class: `download ${d.state}`,
-          title: d.state === 'completed' ? 'Open' : d.url,
+          class: `download ${d.state}${held ? ' held' : ''}`,
+          title: d.waiting ? `${t(WAITING[d.waiting][1])}\n${d.url}` : d.state === 'completed' ? t('Open') : d.url,
           onclick: () => api.openDownload(d.id),
         },
         h('span', { class: 'name' }, d.filename),
         h('span', { class: 'status' }, downloadStatus(d)),
-        d.state === 'progressing'
+        d.state === 'progressing' && !d.waiting
           ? h('span', { class: 'bar' }, h('span', { class: 'fill', style: `width: ${Math.round(progress * 100)}%` }))
+          : null,
+        held
+          ? h(
+              'span',
+              { class: 'choice' },
+              h('button', { class: 'text-button', onclick: () => api.keepDownload(d.id) }, 'Keep…'),
+              h('button', { class: 'text-button', onclick: () => api.deleteDownload(d.id) }, 'Delete'),
+            )
           : null,
         h(
           'button',
           {
             class: 'icon-button',
-            title: d.state === 'progressing' ? 'Cancel' : 'Show in Finder',
+            title: t(d.state === 'progressing' ? (d.copy ? 'Stop, and keep what is saved' : 'Cancel') : 'Show in Finder'),
             onclick: (e: Event) => {
               e.stopPropagation();
               if (d.state === 'progressing') api.cancelDownload(d.id);
@@ -1590,7 +2020,7 @@ function renderDownloads(items: DownloadInfo[], started?: DownloadInfo) {
       );
     }),
   );
-  if (!items.length) $('downloads-list').append(h('li', { class: 'empty' }, 'No downloads yet'));
+  if (!items.length) $('downloads-list').append(h('li', { class: 'empty' }, t('No downloads yet')));
 }
 
 $('btn-downloads').onclick = () => (downloadsPanel.hidden = !downloadsPanel.hidden);
@@ -1601,6 +2031,210 @@ document.addEventListener('mousedown', (e) => {
     downloadsPanel.hidden = true;
   }
 });
+
+// ---- Space notes ------------------------------------------------------------------
+
+const notePanel = $('note-panel');
+const noteInput = $<HTMLTextAreaElement>('note-input');
+const noteView = $('note-view');
+
+/** Each Space's note is the text of its own editor; the pad sends what is typed to the Space it was typed in (lib/notes.ts). */
+const notePad: NotePad = new NotePad(
+  { get: (id) => api.getSpaceNote(id), edit: (id, base, text, from) => api.editSpaceNote(id, base, text, from) },
+  { changed: (id) => id === notePad.shown && drawNote() },
+);
+api.onSpaceNote((id, text, from) => notePad.receive(id, text, from));
+
+/** Puts text in the field. When another window changed it, the caret and scroll stay with the words around them. */
+function setNoteText(next: string) {
+  const before = noteInput.value;
+  if (before === next) return;
+  const { selectionStart, selectionEnd, selectionDirection, scrollTop } = noteInput;
+  noteInput.value = next;
+  noteInput.setSelectionRange(mapCaret(before, next, selectionStart), mapCaret(before, next, selectionEnd), selectionDirection);
+  noteInput.scrollTop = scrollTop;
+}
+
+/** The note as read: its checkboxes can be ticked and its links opened. Text goes in as text, never as markup. */
+function renderNoteView(text: string) {
+  const { scrollTop } = noteView;
+  noteView.replaceChildren(
+    ...parseNote(text).map((line) => {
+      const from = line.box ? line.box.body : line.start;
+      const body = text.slice(from, line.end);
+      const parts: Node[] = [];
+      let at = 0;
+      const plain = (to: number) => to > at && parts.push(h('span', { dataset: { off: String(from + at) } }, body.slice(at, to)));
+      for (const link of findLinks(body)) {
+        plain(link.start);
+        parts.push(
+          h(
+            'a',
+            {
+              href: link.url,
+              dataset: { off: String(from + link.start) },
+              title: link.url,
+              onclick: (e: Event) => {
+                e.preventDefault();
+                api.newTab(link.url);
+              },
+            },
+            body.slice(link.start, link.end),
+          ),
+        );
+        at = link.end;
+      }
+      plain(body.length);
+      const classes = ['note-line', ...(line.box ? ['has-box', ...(line.box.checked ? ['done'] : [])] : [])];
+      const row = h('div', { class: classes.join(' '), dataset: { end: String(line.end) } });
+      if (line.box) {
+        const { mark } = line.box;
+        row.append(
+          h('input', { type: 'checkbox', class: 'note-box', checked: line.box.checked, 'aria-label': 'Done', onchange: () => tickNoteBox(mark) }),
+          h('span', { class: 'note-text' }, ...parts),
+        );
+      } else row.append(...parts);
+      return row;
+    }),
+  );
+  noteView.scrollTop = scrollTop;
+}
+
+function tickNoteBox(mark: number) {
+  const sync = notePad.current;
+  if (!sync || !notePad.shown) return;
+  const next = toggleBox(sync.value, mark);
+  if (next === sync.value) return;
+  setNoteText(next);
+  notePad.type(next);
+  renderNoteView(next);
+  // Ticking is one click: it shows in the other windows at once, not after the typing pause.
+  void notePad.flush(notePad.shown);
+}
+
+/** Shows the Space's note: the field while it is being written (or empty), the readable view otherwise. */
+function drawNote() {
+  const sync = notePad.current;
+  noteInput.disabled = !sync;
+  if (!sync) {
+    noteInput.value = '';
+    noteInput.hidden = false;
+    noteView.hidden = true;
+    return;
+  }
+  setNoteText(sync.value);
+  const writing = document.activeElement === noteInput || !sync.value;
+  if (!writing) renderNoteView(sync.value);
+  noteInput.hidden = !writing;
+  noteView.hidden = writing;
+}
+
+function writeNote(offset?: number) {
+  const { scrollTop } = noteView;
+  noteView.hidden = true;
+  noteInput.hidden = false;
+  noteInput.focus();
+  const at = offset ?? noteInput.value.length;
+  noteInput.setSelectionRange(at, at);
+  if (offset !== undefined) noteInput.scrollTop = scrollTop;
+}
+
+function readNote() {
+  const sync = notePad.current;
+  if (!sync?.value) return;
+  const { scrollTop } = noteInput;
+  renderNoteView(sync.value);
+  noteInput.hidden = true;
+  noteView.hidden = false;
+  noteView.scrollTop = scrollTop;
+}
+
+/** Where in the note a click on its readable view lands. */
+function noteOffsetAt(e: MouseEvent, text: string) {
+  const caret = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = caret?.startContainer;
+  const word = (node instanceof Text ? node.parentElement : (node as Element | null | undefined))?.closest<HTMLElement>('[data-off]');
+  if (caret && node instanceof Text && word) return Number(word.dataset.off) + caret.startOffset;
+  const line = (e.target as Element).closest<HTMLElement>('.note-line');
+  return line ? Number(line.dataset.end) : text.length;
+}
+
+function renderNotePanel(s: UiState) {
+  const space = s.spaces.find((sp) => sp.id === s.activeSpaceId) ?? s.spaces[0];
+  $('btn-note').classList.toggle('has-note', s.notedSpaces.includes(space.id));
+  $('note-dot').hidden = !s.notedSpaces.includes(space.id);
+  $('note-title').textContent = `${space.name} notes`;
+  // The Space changed (a shortcut, another click): its note takes the place of the one before.
+  if (!notePanel.hidden && notePad.shown !== space.id) void showNote(space.id);
+}
+
+async function showNote(spaceId: string) {
+  const loading = notePad.show(spaceId);
+  drawNote();
+  const loaded = await loading;
+  if (notePad.shown !== spaceId) return;
+  drawNote();
+  if (loaded && !notePanel.hidden && !noteInput.hidden && noteView.hidden && !noteInput.disabled && !noteInput.value) noteInput.focus();
+}
+
+function toggleNotes(open = notePanel.hidden) {
+  if (open === !notePanel.hidden) return;
+  notePanel.hidden = !open;
+  if (!open) {
+    if (notePad.shown) void notePad.flush(notePad.shown);
+    return;
+  }
+  downloadsPanel.hidden = true;
+  const spaceId = state?.activeSpaceId;
+  if (spaceId) void showNote(spaceId);
+}
+
+$('btn-note').onclick = () => toggleNotes();
+$('btn-note-add').onclick = () => api.addPageToNotes();
+noteInput.addEventListener('input', () => {
+  notePad.type(noteInput.value);
+  // A page that isn't on screen has its timers slowed down: what is typed there goes now.
+  if (document.hidden && notePad.shown) void notePad.flush(notePad.shown);
+});
+noteInput.addEventListener('blur', () => {
+  if (notePad.shown) void notePad.flush(notePad.shown);
+  // Another window or app taking the focus is not the end of writing.
+  if (document.hasFocus()) readNote();
+});
+noteView.addEventListener('click', (e) => {
+  // A click on a box or a link is theirs, and so is the end of selecting words to copy.
+  if ((e.target as Element).closest('a, input') || getSelection()?.toString()) return;
+  writeNote(noteOffsetAt(e, notePad.current?.value ?? ''));
+});
+noteInput.addEventListener('keydown', (e) => {
+  // Return carries a checklist on to the next box. Everything else, shortcuts included, is left to the browser.
+  if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const edit = continueList(noteInput.value, noteInput.selectionStart, noteInput.selectionEnd);
+  if (!edit) return;
+  e.preventDefault();
+  noteInput.setSelectionRange(edit.from, edit.to);
+  // As typing, so ⌘Z takes it back.
+  if (edit.insert ? document.execCommand('insertText', false, edit.insert) : document.execCommand('delete')) return;
+  noteInput.setRangeText(edit.insert, edit.from, edit.to, 'end');
+  noteInput.dispatchEvent(new Event('input'));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || notePanel.hidden) return;
+  if (document.activeElement === noteInput && noteInput.value) noteInput.blur();
+  else toggleNotes(false);
+});
+document.addEventListener('mousedown', (e) => {
+  const target = e.target as Node;
+  if (!notePanel.hidden && !notePanel.contains(target) && !$('btn-note').contains(target)) toggleNotes(false);
+});
+// What is typed reaches the other windows when this one is left, not only after the pause.
+window.addEventListener('blur', () => notePad.flushAll());
+document.addEventListener('visibilitychange', () => document.hidden && notePad.flushAll());
+window.addEventListener('pagehide', () => notePad.flushAll());
+if (document.documentElement.dataset.incognito !== undefined) $('btn-note').hidden = true;
+api.onState(renderNotePanel);
+
+const torrents = setupTorrents({ panel: downloadsPanel, h, icon, formatBytes });
 
 // ---- drop a tab on the page to split ---------------------------------------------------
 
@@ -1670,6 +2304,7 @@ function isOverlayActive() {
     !palette.hidden ||
     !spaceEditor.hidden ||
     !downloadsPanel.hidden ||
+    !notePanel.hidden ||
     !sitePanel.hidden ||
     !splitDrop.hidden ||
     Boolean(activeDraggedTabId) ||
@@ -1818,7 +2453,7 @@ $('space-header').oncontextmenu = (e) => {
 // background: they have their own menu, the native edit menu, or none.
 $('sidebar').addEventListener('contextmenu', (e) => {
   if (e.defaultPrevented || !state) return;
-  if ((e.target as Element).closest('button, a, input, textarea, select, label, [contenteditable], .row, .popover, #extensions, #urlbar-wrap, #agent-status')) return;
+  if ((e.target as Element).closest('button, a, input, textarea, select, label, [contenteditable], .row, .popover, #extensions, #urlbar-wrap, #agent-status, #connection')) return;
   e.preventDefault();
   api.spaceMenu(state.activeSpaceId);
 });
@@ -1829,6 +2464,7 @@ acceptDrops($('today'), { zone: 'today' });
 acceptDrops($('btn-newtab'), { zone: 'today' });
 
 const activeSpace = () => state?.spaces.find((s) => s.id === state!.activeSpaceId);
+$('agent-status').addEventListener('click', () => api.openSettings(state?.agent?.sessionId ? `agents/${encodeURIComponent(state.agent.sessionId)}` : 'agents'));
 $('local-servers-header').addEventListener('click', () => api.setLocalServersCollapsed(!state?.localServersCollapsed));
 $('btn-new-folder').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -1870,5 +2506,11 @@ api.onPalette(openPalette);
 api.onEditSpace(openSpaceEditor);
 api.onRenameTab(renameTab);
 api.onPeek(renderPeek);
+api.onPeekSignIn((url, kind) => {
+  // Every window hears of it: the address says whose Peek it is.
+  const at = url ?? shownPeek?.url;
+  if (at) peekForm = { url: at, kind };
+  renderPeek(shownPeek);
+});
 api.onDownloads(renderDownloads);
 api.ready();

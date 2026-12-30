@@ -5,7 +5,9 @@
  */
 import { webPage } from '../shared/phones';
 import type { HostMethods } from '../native-host/protocol';
+import { otherWay } from './connection';
 import { broadcastEach, callAs, caller, flashIn, handle, windowOf, type Page } from './hub';
+import { mayAsk } from './tailscale';
 
 export interface PhonesContext {
   /** The native host; none in incognito windows, which have no phones. */
@@ -13,6 +15,9 @@ export interface PhonesContext {
   /** Opens a tab in the Space of the window that asks, with a row in its sidebar: it can be pinned and split. */
   open(address: string): void;
 }
+
+/** A phone has a network of its own: what is open here through Tor, a proxy or what Tailscale keeps to some tabs stays here. */
+const mayGo = (url: string) => !otherWay() && mayAsk(new URL(url).hostname);
 
 const page = () => chrome.runtime.getURL('phones.html');
 const addressOf = (tab: chrome.tabs.Tab) => tab.pendingUrl ?? tab.url ?? '';
@@ -65,6 +70,7 @@ export function registerPhones({ host, open }: PhonesContext) {
       const { shown } = await onScreen(windowOf(from));
       const url = shown.map((tab) => webPage(addressOf(tab))).find(Boolean)?.href;
       if (!url) return flashIn(windowOf(from), 'Only web pages open on a phone');
+      if (!mayGo(url)) return flashIn(windowOf(from), 'The phone doesn’t use this connection, so the page stays here');
       const phones = (await chrome.tabs.query({})).filter(isPhone).sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
       const beside = shown.find(isPhone);
       const phone = beside ?? phones[0];
@@ -81,7 +87,12 @@ export function registerPhones({ host, open }: PhonesContext) {
     'phones:list': () => ask('phones'),
     'phones:start': (id: string) => ask('startPhone', String(id)),
     'phones:stop': (id: string) => ask('stopPhone', String(id)),
-    'phones:fetch-scrcpy': () => ask('fetchScrcpy'),
+    'phones:fetch-scrcpy': () => {
+      // The helper fetches it by itself, around Tor and the proxies of Settings › Connection.
+      const way = otherWay();
+      if (way) throw new Error(`${way} doesn’t cover this download. Choose Direct in Settings › Connection for it, then try again.`);
+      return ask('fetchScrcpy');
+    },
     'phones:ticket': (id: string) => ask('phoneTicket', String(id)),
     /** The page that was waiting for a phone, once. */
     'phones:waiting': () => {
@@ -96,7 +107,7 @@ export function registerPhones({ host, open }: PhonesContext) {
       const { windowId } = await chrome.tabs.get(tabId);
       const { tabs, shown } = await onScreen(windowId);
       const recent = tabs.filter((tab) => !shown.includes(tab)).sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
-      return [...shown, ...recent].map((tab) => webPage(addressOf(tab))).find(Boolean)?.href;
+      return [...shown, ...recent].map((tab) => webPage(addressOf(tab))?.href).find((url) => url && mayGo(url));
     },
   });
 }
