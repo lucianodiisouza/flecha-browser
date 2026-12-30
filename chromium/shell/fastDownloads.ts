@@ -15,6 +15,7 @@ import type { DownloadInfo } from '../shared/types';
 import type { Store } from '../shared/store';
 import { isSwitchedOn, type FastDownloadUpdate, type NetworkState } from '../shared/fastDownloads';
 import type { HostMethods } from '../native-host/protocol';
+import { otherWay } from './connection';
 import { handle } from './hub';
 import { incognito } from './incognito';
 import { canSpeedUp, comesInPieces, sentAlong, unlessShared, validatorOf, type Answer } from './lib/fastDownload';
@@ -52,13 +53,11 @@ const loaded = (async () => {
 /**
  * Whether a download may leave another way than the pages do. Never around something that was
  * put between Flecha and the internet; the host looks for the system's own VPN and proxy
- * (native-host/connections.ts), this for what only Chromium knows. In doubt: no.
- *
- * Settings › Connection (Tor, proxies, WireGuard) belongs here once it is in Flecha:
- * `if (isRelayed()) return false;`, from connection.ts.
+ * (native-host/connections.ts), this for what only Chromium knows and for Settings › Connection
+ * (Tor, proxies, WireGuard, a Tailscale of Flecha's own). In doubt: no.
  */
 async function mayUseOtherConnections(): Promise<boolean> {
-  if (incognito) return false;
+  if (incognito || otherWay()) return false;
   const mode = await chrome.proxy.settings.get({}).then((s) => s.value?.mode, () => undefined);
   return mode === 'system' || mode === 'direct';
 }
