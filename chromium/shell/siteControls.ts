@@ -4,6 +4,7 @@
  * screenshot of the page for the clipboard.
  */
 import type { Store } from '../shared/store';
+import { boostHostFor, boostMatches } from './lib/boostFiles';
 import { broadcast, caller, flashIn, handle, windowOf } from './hub';
 
 export interface SiteControlsContext {
@@ -67,6 +68,13 @@ export function registerSiteControls(ctx: SiteControlsContext) {
       await clearSite(String(origin));
       if (chromeId !== undefined) await chrome.tabs.reload(chromeId);
       flashIn(from, 'Site data cleared');
+    },
+    leaveCookieBanners: (url: string, leave: boolean) => {
+      const host = boostHostFor(String(url));
+      if (!host) return;
+      // Refusing again on a subdomain also drops the exception its site had.
+      const others = (store.state.cookieBannerExceptions ?? []).filter((h) => !boostMatches(String(url), h));
+      store.setCookieBannerExceptions(leave ? [...others, host] : others);
     },
     setSitePermission: async (origin: string, permission: string, decision: Decision) => {
       const settings = SETTINGS[String(permission)];

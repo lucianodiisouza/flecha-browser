@@ -3,7 +3,8 @@
  * that uses it needs `connect-src http://127.0.0.1:11434` in its Content-Security-Policy.
  */
 import { askClaude, claudeStatus } from './claudeHost';
-import { CONTEXT, MAX_TEXT, OLLAMA, canChat, fitPage, isClaude, pickModel, readAnswer, type AiMessage, type AiModel, type AiTask } from './lib/localAi';
+import { isOnion, WINDOW_HOST } from '../shared/connection';
+import { CONTEXT, MAX_TEXT, OLLAMA, canChat, fitPage, isClaude, isRemote, pickModel, readAnswer, type AiMessage, type AiModel, type AiTask } from './lib/localAi';
 
 /** There is no model to ask, with what to do about it. */
 export class NoModel extends Error {}
@@ -21,7 +22,7 @@ export interface Models {
  * Ollama turns away requests that name an extension as their origin (403), to keep unknown ones
  * out. This drops that header from this extension's own requests to it, and from no others.
  */
-async function allowOllama() {
+export async function allowOllama() {
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [1],
     addRules: [
@@ -45,10 +46,17 @@ async function localModels(): Promise<{ models: AiModel[]; running: boolean }> {
   }
 }
 
+/** Whether this is a private window's own Flecha, where nothing on this computer can be reached (native-host/privateWindow.ts). */
+async function outOfReach() {
+  const { value } = await chrome.proxy.settings.get({ incognito: chrome.extension.inIncognitoContext });
+  return !!value?.rules?.bypassList?.includes(WINDOW_HOST);
+}
+
 /** What can be used now. Throws NoModel when there's nothing. */
 export async function listModels(): Promise<Models> {
   const [local, claude] = await Promise.all([localModels(), claudeStatus()]);
   if (local.models.length || claude.hasKey) return { local: local.models, claude: claude.hasKey };
+  if (await outOfReach()) throw new NoModel('A private window can’t reach the models on this computer. Use this in a normal window.');
   throw new NoModel(
     (local.running ? 'Ollama has no model that can write yet. In Terminal, run: ollama pull llama3.1' : 'Ollama isn’t running. Open it (or install it from ollama.com), then try again.') +
       (claude.available ? ' Or add a Claude API key in Settings › AI.' : ''),
@@ -61,6 +69,14 @@ export function modelFor(models: Models, task: AiTask, chosen = chosenModel()): 
   const local = pickModel(models.local, task, chosen);
   if (!local) throw new NoModel('No model on this computer can do this. Choose Claude below, or open Ollama.');
   return local;
+}
+
+/**
+ * What comes from onion sites stays on this computer: Claude is asked directly, past Tor, by an
+ * account with your name on it. Throws when `model` is Claude and one of `addresses` is such a site's.
+ */
+export function keepOnionHere(model: string, addresses: string[]) {
+  if (isRemote(model) && addresses.some(isOnion)) throw new Error('Flecha doesn’t send onion sites to Claude. Choose a model on this computer.');
 }
 
 export interface AskOptions {
