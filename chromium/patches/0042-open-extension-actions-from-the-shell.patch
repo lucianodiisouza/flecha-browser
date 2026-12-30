@@ -199,3 +199,22 @@
  
    extensions_container_views_->OnPopupShown(model_->GetId(), by_user);
  }
+--- a/chrome/browser/ui/views/extensions/extension_popup.cc
++++ b/chrome/browser/ui/views/extensions/extension_popup.cc
+@@ -192,6 +192,16 @@ gfx::Size ExtensionPopup::GetMaxBounds() {
+   }
+ #endif
+ 
++  // Flecha: a popup beside the sidebar has a side arrow (LEFT_TOP), which
++  // GetMaxAvailableScreenSpaceToPlaceBubble() CHECKs against: it keeps the
++  // default max size instead.
++  using views::BubbleBorder;
++  const BubbleBorder::Arrow side = arrow();
++  if (side != BubbleBorder::TOP_LEFT && side != BubbleBorder::TOP_RIGHT &&
++      side != BubbleBorder::BOTTOM_LEFT && side != BubbleBorder::BOTTOM_RIGHT) {
++    return kMaxSize;
++  }
++
+   gfx::Size max_size = kMaxSize;
+   max_size.SetToMin(
+       BubbleDialogDelegate::GetMaxAvailableScreenSpaceToPlaceBubble(

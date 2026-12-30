@@ -26,7 +26,7 @@ async function load(file: string) {
   return (await import(pathToFileURL(outfile).href)).default;
 }
 const { Connection } = await load('../../native-host/connection.ts');
-const { wireguardConfig } = await load('../../native-host/wireproxy.ts');
+const { clearConfigs, wireguardConfig } = await load('../../native-host/wireproxy.ts');
 const { torrc } = await load('../../native-host/tor.ts');
 const { windowArguments } = await load('../../native-host/privateWindow.ts');
 const { hasProxy, watchMacProxy } = await load('../../native-host/macProxy.ts');
@@ -199,6 +199,21 @@ test('a SOCKS5 proxy with a login: pages, tunnels, and names looked up at the fa
     // By name: this computer's DNS wasn't asked for either.
     assert.deepEqual(new Set(socks.asked), new Set([`name.example:${web.port}`, `other.example:${web.port}`]));
     assert.deepEqual(c.status().problems, {});
+  } finally {
+    c.stop(), socks.close(), web.close();
+  }
+});
+
+test('this computer’s own addresses go to no proxy, which would open its own', { timeout }, async () => {
+  const web = await site();
+  const socks = await proxy('socks5');
+  const c = await run({ normal: 'vpn', proxies: [{ id: 'vpn', kind: 'socks5', port: socks.port }] });
+  try {
+    for (const host of ['localhost', 'localhost.', 'app.localhost', '127.0.0.1', '127.9.9.9', '[::1]']) {
+      await assert.rejects(c.page(`http://${host}:${web.port}/`), host);
+      assert.equal((await c.tunnel(`${host}:${web.port}`)).status, 502, host);
+    }
+    assert.deepEqual(socks.asked, []);
   } finally {
     c.stop(), socks.close(), web.close();
   }
@@ -752,6 +767,19 @@ test('a WireGuard file keeps only what a tunnel needs', () => {
   assert.throws(() => wireguardConfig('hello'), /isn’t a WireGuard/);
 });
 
+test('a VPN’s key left on disk by a host that was killed goes, and nothing else does', () => {
+  const folder = fs.mkdtempSync(path.join(dir, 'left-'));
+  const old = new Date(Date.now() - 120_000);
+  const put = (name: string, time?: Date) => (fs.writeFileSync(path.join(folder, name), 'x'), time && fs.utimesSync(path.join(folder, name), time, time));
+  put('wireguard-0123456789abcdef.conf', old);
+  // Another Flecha's, starting now.
+  put('wireguard-fedcba9876543210.conf');
+  for (const name of ['wireguard-home.conf', 'wireguard-0123456789abcdef.conf.bak', 'mine.conf']) put(name, old);
+  clearConfigs(folder);
+  assert.deepEqual(fs.readdirSync(folder).sort(), ['mine.conf', 'wireguard-0123456789abcdef.conf.bak', 'wireguard-fedcba9876543210.conf', 'wireguard-home.conf']);
+  clearConfigs(path.join(folder, 'not-there'));
+});
+
 test('a private window is told its proxy, and nothing else to go by', () => {
   const args: string[] = windowArguments({ port: 5555, name: 'window-1', dir: '/tmp/x', shellDir: '/a b/dist' });
   assert.ok(args.includes('--proxy-server=http://127.0.0.1:5555'));
@@ -760,7 +788,9 @@ test('a private window is told its proxy, and nothing else to go by', () => {
   // An extension's proxy would beat this one.
   assert.ok(args.includes('--disable-extensions'));
   assert.equal(args[args.indexOf('-AppleLanguages') + 1], '<array><string>en-US</string></array>');
-  assert.ok(!args.join().includes('no-proxy') && !args.join().includes('<-loopback>'));
+  assert.ok(!args.join().includes('no-proxy'));
+  // This computer's own addresses too, which Chromium otherwise sends past any proxy.
+  assert.ok(args.includes(`--proxy-bypass-list=${rules.WINDOW_HOST},<-loopback>`));
   assert.deepEqual(args.slice(-2), ['-SUEnableAutomaticChecks', `http://${rules.WINDOW_HOST}/#window-1`]);
 });
 

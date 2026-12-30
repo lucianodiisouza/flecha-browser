@@ -8,6 +8,8 @@
  * answers "direct" because a piece is missing.
  */
 
+import type { TailscalePlan, TailscaleStatus } from './tailnet';
+
 export type ProxyKind = 'socks5' | 'http' | 'https' | 'wireguard';
 
 export interface SavedProxy {
@@ -55,6 +57,8 @@ export interface ConnectionPlan {
   torThrough?: string;
   /** Asks to be told of macOS's own proxy (`ConnectionStatus.macProxy`). */
   watchMacProxy?: boolean;
+  /** Tailscale in some Spaces and tabs (shell/tailscale.ts); unset while that is off. */
+  tailscale?: TailscalePlan;
 }
 
 export interface TorStatus {
@@ -73,7 +77,12 @@ export interface ConnectionStatus {
   problems: Record<string, string>;
   /** Private windows that are open. */
   windows?: number;
-  /** Whether macOS has a proxy set, once asked for. Null when it can't be told, or there is no Tor here to open an onion site with. */
+  tailscale?: TailscaleStatus;
+  /**
+   * Whether macOS has a proxy set, which a setting of Flecha's would take the place of: once asked for
+   * (`watchMacProxy`), or while Tailscale is kept to some tabs. Null when it can't be told, or it was
+   * only asked for the onion sites and there is no Tor here to open one with.
+   */
   macProxy?: boolean | null;
 }
 
@@ -177,7 +186,7 @@ export function planFor(settings: ConnectionSettings): ConnectionPlan {
 }
 
 /** Whether the native host has anything to do for these settings. */
-export const needsRelay = (plan: ConnectionPlan) => plan.routes.normal.length > 0;
+export const needsRelay = (plan: ConnectionPlan) => plan.routes.normal.length > 0 || !!plan.tailscale?.relay;
 
 export interface RouteState {
   state: 'ready' | 'starting' | 'down';
@@ -222,7 +231,7 @@ export const HOLD: ProxyConfig = {
 export const throughRelay = (port: number): ProxyConfig => ({ mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port } } });
 
 /** Nothing listens on this port. */
-const NOWHERE = 1;
+export const NOWHERE = 1;
 
 /** Patterns for every host but the onion ones: a bypass list can't say "all but". */
 function allButOnion(): string[] {

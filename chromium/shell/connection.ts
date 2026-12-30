@@ -23,6 +23,7 @@ import { heldAddress, heldPage, onionOffer } from './lib/held';
 import { allowPlainHttp, heldForHttps } from './features/privacy';
 import { broadcast, caller, flashIn, handle } from './hub';
 import { incognito } from './incognito';
+import { askAgain, attachTailscale, beginTailscale, explainTailscale, httpsFailed, isKept, mayAsk, opensIn, plainAddress, tailscaleOn, tailscaleBeside, tailscalePlan, tailscaleProxy, tailscaleRules, tailscaleSaid } from './tailscale';
 
 const SETTINGS_KEY = 'connection';
 /** The way the open pages came, to load them again when it changes. */
@@ -104,6 +105,8 @@ let ctx: ConnectionContext | undefined;
 let proven: number | undefined;
 /** Something else decides about the proxy, or it isn't known that this does. */
 let overruled = false;
+/** The same of the script that only keeps Tailscale's addresses: they alone stop then. */
+let scriptOverruled = false;
 /** Whether the rule that keeps onion sites from being asked for has been lifted. */
 let onionLifted: boolean | undefined;
 /** No window is open: what Chromium keeps for the next start must let nothing out. */
@@ -152,7 +155,7 @@ function sawMacProxy(set: boolean | null | undefined) {
 /** Whether an extension that is on may set a proxy, a VPN's say: it would find the setting taken. */
 const proxyIsWanted = async () => (await chrome.management.getAll()).some(({ id, enabled, permissions }) => enabled && id !== chrome.runtime.id && permissions?.includes('proxy'));
 
-const planOf = (of: ConnectionSettings): ConnectionPlan => ({ ...planFor(of), watchMacProxy: watching || undefined });
+const planOf = (of: ConnectionSettings): ConnectionPlan => ({ ...planFor(of), tailscale: tailscalePlan(), watchMacProxy: watching || undefined });
 const plan = () => planOf(settings);
 const hops = (): Hops => hopsFor(settings.normal, settings);
 /** Incognito windows beside normal ones that don't go direct: they would, so they open nothing. */
@@ -216,7 +219,8 @@ let webrtcBound = false;
 async function setLeaks(closed: boolean) {
   const { webRTCIPHandlingPolicy, networkPredictionEnabled } = chrome.privacy.network;
   await Promise.all([
-    closed || nearOnion !== undefined ? networkPredictionEnabled.set({ value: false }) : networkPredictionEnabled.clear({}),
+    // Connecting ahead asks no rule, Tailscale's neither.
+    closed || nearOnion !== undefined || tailscaleOn() ? networkPredictionEnabled.set({ value: false }) : networkPredictionEnabled.clear({}),
     closed ? webRTCIPHandlingPolicy.set({ value: 'disable_non_proxied_udp' as chrome.privacy.IPHandlingPolicy }) : webRTCIPHandlingPolicy.clear({}),
   ]);
   webrtcBound = closed && (await ours(webRTCIPHandlingPolicy));
@@ -265,6 +269,7 @@ async function setRules() {
     if (overruled) rule(RULE_HELD, 'block', held);
     return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: OUR_RULES, addRules });
   }
+  await tailscaleRules();
   const way = hops();
   const lifted = status?.tor.state === 'on' && !overruled && !leaving && proven !== undefined && proven === status.relay?.port && way.includes('tor');
   if (lifted !== onionLifted) {
@@ -378,18 +383,26 @@ function apply(): Promise<void> {
 async function adjust() {
   if (incognito || own || !known) return;
   const way = hops();
+  /** For Tailscale's network, while pages go direct; it holds the onion names back too. */
+  const script = way.length ? undefined : tailscaleProxy(status?.relay?.port);
   try {
-    const config = !way.length ? (noMacProxy && !(await proxyIsWanted()) ? ONION_NOWHERE : undefined) : windowless || leaving ? HOLD : proxyConfig(way, status);
+    const direct = script ?? (noMacProxy && !(await proxyIsWanted()) ? ONION_NOWHERE : undefined);
+    const config = !way.length ? direct : windowless || leaving ? HOLD : proxyConfig(way, status);
+    // Another script: what the last one was seen to do says nothing of it.
+    if (script && JSON.stringify(script) !== applied) unprove();
     await setProxy(config);
     // Before anything is sent that way, the relay's password above all.
-    if (way.length && config && !(await ours(chrome.proxy.settings))) await taken();
+    const lost = !!config && !(await ours(chrome.proxy.settings));
+    scriptOverruled = lost && !!script;
+    if (lost && way.length) await taken();
     else overruled = false;
     // As it is by now: another choice may have come in between.
     await setLeaks(hops().length > 0);
-    if (way.length && config && config !== HOLD && !overruled) await prove();
+    if (config && config !== HOLD && config !== ONION_NOWHERE && !lost) await prove();
   } catch (err) {
     console.error('Flecha shell: the connection couldn’t be set', err);
     applied = undefined;
+    scriptOverruled = !!script;
     // Not known to be right, so not shown as right, and stopped by a rule as well.
     if (way.length) {
       await chrome.proxy.settings.set({ value: HOLD as chrome.proxy.ProxyConfig }).catch(() => undefined);
@@ -488,11 +501,11 @@ async function loadAgain() {
   failed.clear();
 }
 
-/** Loads every web page again, or only those in `among`. */
+/** Loads every web page again, or only those in `among`. Not one asleep: it has no connection, and takes the new way when it wakes. */
 async function reloadPages(among?: Set<number>) {
   if (among && !among.size) return;
   for (const tab of await chrome.tabs.query({})) {
-    if (tab.id === undefined || !/^https?:/.test(tab.url ?? '') || isLoopback(tab.url) || (among && !among.has(tab.id))) continue;
+    if (tab.id === undefined || !/^https?:/.test(tab.url ?? '') || isLoopback(tab.url) || tab.discarded || (among && !among.has(tab.id))) continue;
     void chrome.tabs.reload(tab.id).catch(() => undefined);
   }
 }
@@ -503,14 +516,19 @@ async function reloadPages(among?: Set<number>) {
 function replan() {
   const next = plan();
   if (!host) return;
+  // It closes when nothing needs it: what it last said was of a relay that went with it.
+  if (status && !host.running()) {
+    status = undefined;
+    unprove();
+    tailscaleSaid(undefined);
+  }
   // Direct waits for nobody.
   if (!needsRelay(next)) {
     hostProblem = undefined;
-    if (!host.running()) status = undefined;
     void apply();
     if (next.watchMacProxy) awaitMacProxy();
-    else if (!status) return;
-  }
+    else if (!status && !next.tailscale) return;
+  } else if (!hops().length) void apply(); // The network's addresses fail until the relay is there, rather than go out by themselves.
   clearTimeout(answerTimer);
   if (needsRelay(next)) answerTimer = setTimeout(() => gone(OLD_HOST), HOST_ANSWERS);
   try {
@@ -524,6 +542,7 @@ function gone(why: string) {
   clearTimeout(answerTimer);
   if (!status && hostProblem === why) return;
   status = undefined;
+  tailscaleSaid(undefined);
   if (watching && !hops().length) awaitMacProxy();
   unprove();
   hostProblem = needsRelay(plan()) ? why : undefined;
@@ -533,12 +552,14 @@ function gone(why: string) {
 /** For nativeHost.ts, which owns the port. */
 export const hostEvents = {
   /** What the host should be doing, to tell a new one; undefined when nothing needs it. */
-  plan: () => (needsRelay(plan()) || status?.windows || watching ? plan() : undefined),
+  plan: () => (needsRelay(plan()) || status?.windows || tailscalePlan() || watching ? plan() : undefined),
   status(next: ConnectionStatus) {
     clearTimeout(answerTimer);
     if (next.relay?.port !== status?.relay?.port) unprove();
     status = next;
     hostProblem = undefined;
+    tailscaleBeside(next.macProxy ?? undefined);
+    if (next.tailscale) tailscaleSaid(next.tailscale);
     if (watching) sawMacProxy(next.macProxy);
     void apply();
   },
@@ -680,7 +701,7 @@ async function saveSettings(next: Partial<ConnectionSettings>, { again = false, 
     if (hops().length) await hold();
     // Their connections go on along the old way for as long as they are open.
     if (hops().length && another) {
-      const open = await openPages();
+      const open = (await openPages()).filter((tab) => !tab.discarded);
       goingSince = Date.now();
       for (const tab of open) going.set(tab.id!, (tab.title || new URL(pageOf(tab)!).host).slice(0, 60));
       await holdPages(open);
@@ -739,19 +760,26 @@ async function newCircuit() {
 
 // ---- pages that can't open ---------------------------------------------------------------------------
 
-/** Where to send a tab for an address: there, or to the page that waits for the connection. */
-export function addressFor(address: string): string {
+/** Where to send a tab for an address: there, or to the page that waits for the connection, or says why not here. */
+export function addressFor(address: string, chromeId?: number): string {
+  if (isKept(address) && !opensIn(chromeId, address)) return heldPage(address);
   if (!/^https?:/i.test(address) || isLoopback(address)) return address;
   if (stateFor(address).state === 'ready') return address;
   return heldPage(address);
 }
 /** The same for a tab that is about to be opened: it has to be known before its first page. */
-export const addressForNewTab = (address: string) => (tabsGated() && /^https?:/i.test(address) && !isLoopback(address) ? heldPage(address) : addressFor(address));
+export const addressForNewTab = (address: string) => (isKept(address) || (tabsGated() && /^https?:/i.test(address) && !isLoopback(address)) ? heldPage(address) : addressFor(address));
 export { heldAddress };
 
 /** What Flecha's own page says in place of one that didn't open (heldPage.ts). */
-async function explain(address: string) {
+async function explain(address: string, chromeId: number | undefined) {
   await ruling.catch(() => undefined);
+  const tailscale = await explainTailscale(address, chromeId);
+  if (tailscale) {
+    await ruling.catch(() => undefined);
+    const why = tailscale.why === 'ready' && proven !== undefined ? (await askRelay(`/why?host=${encodeURIComponent(new URL(address).hostname)}`))?.why : undefined;
+    return { state: tailscale.why === 'ready' || tailscale.why === 'starting' ? tailscale.why : 'down', off: false, why, through: 'Tailscale', onion: false, shut: false, privateWindow: false, tailscale };
+  }
   const now = stateFor(address);
   const why = now.state === 'ready' ? (await askRelay(`/why?host=${encodeURIComponent(new URL(address).hostname)}`))?.why : now.message;
   return { state: now.state, off: 'off' in now && !!now.off, progress: now.progress, why, through: wayName(), onion: isOnion(address), shut: shut(), privateWindow: !!own };
@@ -767,7 +795,9 @@ if (incognito) {
   chrome.webRequest.onBeforeRequest.addListener(
     // Flecha's own pages, which say why, go through here too.
     ({ url, tabId }) => {
-      if (own || !/^(http|ws)s?:/i.test(url) || isLoopback(url)) return { cancel: false };
+      if (own || !/^(http|ws)s?:/i.test(url)) return { cancel: false };
+      if (isKept(url)) return { cancel: true };
+      if (isLoopback(url)) return { cancel: false };
       if (!known) early.add(tabId);
       return { cancel: !known || shut() || isOnion(url) };
     },
@@ -778,15 +808,38 @@ if (incognito) {
 
 /** What Chromium calls it when the relay, or the way to it, is at fault. */
 const NO_WAY = /ERR_(MANDATORY_PROXY|PROXY_|TUNNEL_|SOCKS_|EMPTY_RESPONSE|UNEXPECTED_PROXY|NO_SUPPORTED_PROXIES)/;
+/** Pages of Tailscale's network that were stopped as they were let in, by tab. */
+const twice = new Map<number, string>();
+/** An address that is kept to some tabs didn't open: Flecha's page says why, or goes on to it now that the tab is known. */
+async function keptBack(tabId: number, url: string, error: string) {
+  const stopped = /BLOCKED_BY_CLIENT/.test(error);
+  if (stopped) {
+    // Not by Flecha's rules, when it may open and https failed, or it is stopped again: Chromium asks before
+    // it opens a site without https, in a window over an empty page. It doesn't for a device's short name.
+    if (opensIn(tabId, url) && (twice.get(tabId) === url || httpsFailed(tabId, url))) {
+      const plain = plainAddress(url);
+      return void (plain && (await chrome.tabs.update(tabId, { url: plain }).catch(() => undefined)));
+    }
+    twice.set(tabId, url);
+    setTimeout(() => twice.delete(tabId), 5000);
+  } else {
+    await askAgain();
+    if (opensIn(tabId, url) && !NO_WAY.test(error)) return;
+  }
+  await chrome.tabs.update(tabId, { url: heldPage(url, !stopped && opensIn(tabId, url) ? 'failed' : undefined) }).catch(() => undefined);
+}
 chrome.webNavigation.onErrorOccurred.addListener(async ({ tabId, frameId, url, error }) => {
-  if (frameId !== 0 || !/^https?:/.test(url) || isLoopback(url) || /ERR_ABORTED/.test(error)) return;
+  if (frameId !== 0 || !/^https?:/.test(url) || /ERR_ABORTED/.test(error)) return;
   await begun;
-  const onion = isOnion(url);
   const from = asked.get(tabId) ?? url;
-  if (heldForHttps(from)) return holdForHttps(tabId, from);
-  const blocked = /BLOCKED_BY_CLIENT/.test(error);
-  // Chromium tried https by itself, and goes on to the address as it was asked for, unless a rule stopped it.
   const upgraded = from !== url && from.replace(/^http:/i, 'https:') === url;
+  const blocked = /BLOCKED_BY_CLIENT/.test(error);
+  if (isKept(url) && (blocked || !upgraded)) return keptBack(tabId, upgraded ? from : url, error);
+  // (In a private window this computer's own go to the relay like the rest, which refuses them.)
+  if (isLoopback(url) && !own) return;
+  const onion = isOnion(url);
+  if (heldForHttps(from)) return holdForHttps(tabId, from);
+  // Chromium tried https by itself, and goes on to the address as it was asked for, unless a rule stopped it.
   if (upgraded && !(onion && blocked && !onionLifted)) return;
   // Stopped as a tab nobody knew yet.
   if (blocked && tabsGated() && !overruled && freshTabs.delete(tabId)) {
@@ -851,8 +904,10 @@ chrome.webRequest.onAuthRequired.addListener(
     if (!details.isProxy || details.challenger.host !== '127.0.0.1') return void callback?.({});
     void begun.then(() => {
       const relay = own ? { port: own.port, password: own.password } : status?.relay;
+      // Another proxy on this computer, macOS's or an extension's: Chromium, or that extension, answers it.
+      if (relay?.port !== details.challenger.port) return callback?.({});
       // Asked twice for one request: the password isn't the relay's, or it isn't the relay.
-      if (!relay?.password || relay.port !== details.challenger.port || answered.has(details.requestId)) return callback?.({ cancel: true });
+      if (!relay.password || answered.has(details.requestId)) return callback?.({ cancel: true });
       answered.add(details.requestId);
       if (answered.size > 500) answered.delete(answered.values().next().value!);
       callback?.({ authCredentials: { username: 'flecha', password: relay.password } });
@@ -899,6 +954,7 @@ async function begin() {
     return claim();
   }
   settings = cleanConnection(((await chrome.storage.local.get(SETTINGS_KEY)) as Record<string, Partial<ConnectionSettings> | undefined>)[SETTINGS_KEY]);
+  await beginTailscale();
   macProxySeen = Number(((await chrome.storage.local.get(MAC_PROXY_KEY)) as Record<string, number | undefined>)[MAC_PROXY_KEY]) || 0;
   noMacProxy = isOnionNowhere(value as ProxyConfig | undefined);
   known = true;
@@ -921,6 +977,23 @@ async function begin() {
 }
 
 /**
+ * A blank tab in place of the one a private window was started on, before the rest of the shell
+ * sees either. Not that same tab made blank: Chromium warns over it, and over no other, of the
+ * switches that keep the window's traffic on its way (`--host-resolver-rules`, `--gaia-url`), and
+ * the warning stays until the tab closes.
+ */
+async function leaveStart(tabId: number, windowId: number, start: string) {
+  try {
+    await chrome.tabs.create({ windowId, active: true });
+    await chrome.tabs.remove(tabId);
+  } catch {
+    // With its warning, then.
+    await chrome.tabs.update(tabId, { url: 'chrome://newtab/' }).catch(() => undefined);
+  }
+  for (let i = 0; i < 20 && (await chrome.tabs.get(tabId).catch(() => undefined))?.url?.startsWith(start); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+/**
  * A private window's own Flecha asks the relay for its password. What it was started on says
  * which window it is, and isn't a secret: the relay looks at which program asks.
  */
@@ -938,9 +1011,7 @@ async function claim() {
         claimed = answer?.ok ? ((await answer.json().catch(() => undefined)) as WindowClaim | undefined) : undefined;
       }
       if (claimed) await chrome.storage.session.set({ [CLAIM_KEY]: claimed });
-      // A blank tab from here on, before the rest of the shell sees it.
-      await chrome.tabs.update(tab.id, { url: 'chrome://newtab/' }).catch(() => undefined);
-      for (let j = 0; j < 20 && (await chrome.tabs.get(tab.id).catch(() => undefined))?.url?.startsWith(start); j++) await new Promise((resolve) => setTimeout(resolve, 50));
+      await leaveStart(tab.id, tab.windowId, start);
       if (claimed) break;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1003,7 +1074,7 @@ export function registerConnection(context: ConnectionContext) {
     'connection:circuitFor': (address: string) => askRelay(`/circuit?host=${encodeURIComponent(new URL(String(address)).hostname)}`).then(() => undefined),
     'connection:plainHttp': (address: string) => allowPlainHttp(String(address)),
     retryConnection: () => (own ? poll() : incognito ? undefined : leaving ? saveSettings({}) : replan()),
-    'connection:explain': (address: string) => explain(String(address)),
+    'connection:explain': (address: string) => explain(String(address), caller()?.tabId),
     checkConnection: async () => {
       // The site doesn't want to be in a frame of others; this lifts it for that one page.
       await chrome.declarativeNetRequest.updateSessionRules({
@@ -1068,6 +1139,16 @@ export function registerConnection(context: ConnectionContext) {
       // In a private window's Flecha everything was settled as it started: its rules would only undo that.
       if (own) return;
       host = next;
+      attachTailscale({
+        way: () => ({ ...state(), tor: throughTor(), relayed: hops().length > 0, name: wayName() }),
+        relay: () => ({
+          there: proven !== undefined && proven === status?.relay?.port && !!status.tailscale,
+          problem: scriptOverruled ? TAKEN.message : status ? undefined : hostProblem,
+        }),
+        call: (method, ...params) => next.call(method, ...params),
+        rules,
+        replan,
+      });
       replan();
     },
   };
@@ -1100,8 +1181,11 @@ export const inTorWindow = () => !!own?.tor;
 /** Whether pages take another way than direct: what leaves Flecha (Safari, say) wouldn't. */
 export const isRelayed = () => !!own || (!incognito && hops().length > 0);
 
+/** The way pages take, if it is another than direct, for what would leave Flecha without it: a download of the native host's, another app. */
+export const otherWay = () => (isRelayed() || shut() ? wayName() : undefined);
+
 /**
  * Whether Flecha may fetch a site's icon by itself. Never an onion site's, and through Tor not
  * at all: asking every pinned site at once would tie them together.
  */
-export const mayFetchIcon = (host: string) => !isOnion(`https://${host}/`) && !throughTor() && state().state === 'ready';
+export const mayFetchIcon = (host: string) => !isOnion(`https://${host}/`) && mayAsk(host) && !throughTor() && state().state === 'ready';

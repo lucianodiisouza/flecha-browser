@@ -6,13 +6,13 @@
  * pinned tabs costs nothing until you use them. Chromium tabs that pages open themselves
  * (links to a new tab, window.open) become Flecha tabs.
  */
-import { Store, findFolder, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
+import { NOTE_LIMIT, Store, findFolder, hasNote, linkRuleSpace, pinnedTabIds, type StatePersistence } from '../shared/store';
 import { isBrowserPage, resolveInput, searchEngine } from './lib/url';
-import { shortcutHints, type ShortcutId } from './lib/shortcuts';
+import { IS_MAC, shortcutHints, type ShortcutId } from './lib/shortcuts';
 import { describe as describeEnvironment } from './lib/environments';
 import type { BrowserState, DropTarget, PinnedNode, SearchEngineId, TabInfo, UiState, WindowView } from '../shared/types';
 import { broadcast, broadcastEach, call, callAs, caller, flashIn, handle, listen, onConnect, sendToWindow, type Page } from './hub';
-import { drmSite } from './lib/drm';
+import { graphicsNews } from './graphics';
 import { hold, release, send } from './features/debuggee';
 import type { MenuRun } from './protocol';
 import type { MenuEntry } from './settingsUi';
@@ -22,25 +22,41 @@ import { registerNativeHost } from './nativeHost';
 import { SiteIcons } from './siteIcons';
 // Loaded on the first turn: its modules add webNavigation and message listeners as they load.
 import { registerFeatures, type Features } from './features';
+import { registerDrmSites } from './features/drmSites';
 // Also loaded on the first turn, for the shortcut event that may have woken the background.
 import { defaultBrowserState, flechinhaWindows, isFlechinhaWindow, peekCommand, peekIn, registerNative } from './native';
 import { peekShortcut } from './lib/peekCommands';
 import { registerDownloads } from './downloads';
+// On the first turn too, for the magnet link or the finished .torrent file that woke the background.
+import { registerTorrents } from './torrents';
+import { registerSiteCopy } from './siteCopy';
 // Loaded on the first turn too: it listens for the other copy of the shell.
 import { cycleWindow } from './windowCycle';
 import { stepRecent, type RecentWalk } from './lib/recentTabs';
 import { parseSavedWindows, reopenOrder, savedOnDesktop, type SavedWindow } from './lib/savedWindows';
 import { registerExtensions } from './extensions';
+import { watchFramePages } from './frameRecovery';
 import { registerSiteControls } from './siteControls';
 import { Favicons } from './favicons';
 import { tabHistory } from './lib/tabHistory';
+import { linkToCopy } from './lib/cleanLink';
 import { navigateTab } from './lib/navigate';
+import { addPageToNote, mergeEdit } from './lib/notes';
 import { nextZoom } from './lib/zoom';
+import { SpacesBackup, dayOf, parseSpaces, spacesJson } from './lib/spacesBackup';
+import { momentLabel, nextWake, snoozeChoices } from './lib/snooze';
+import { SLEEP_AFTER_HOURS, pageAwake, siteOf, tabAwake, type AwakeReason } from './lib/tabSleep';
+import { isDevUrl } from './lib/consoleBadge';
+import { pageScroll, pageUse, scrollPage } from './tabSleep';
+import { MAX_PAGES } from './lib/aiCompare';
 import { ClosedWindows } from './lib/closedWindows';
+import { followLanguage } from './language';
+import { t, tn } from '../shared/i18n';
 import { followedPreferences, incognito, incognitoState, sessionKey } from './incognito';
 import { clearLastSession } from './features/privacy';
 // Loaded on the first turn: it answers for the relay, and holds pages back until it is there.
 import { addressFor, addressForNewTab, begun as connectionBegun, connectionView, heldAddress, hostEvents, inPrivateFlecha, isRelayed, mayFetchIcon, registerConnection, windowPreferences } from './connection';
+import { countTabs, registerTailscale, tailscaleIn, tailscaleView } from './tailscale';
 
 const STATE_KEY = 'state';
 /** Flecha tab id ↔ Chromium tab id, for the tabs that are open. Kept across background restarts. */
@@ -51,9 +67,15 @@ const VIEWS_KEY = 'views';
 const WINDOWS_KEY = 'windows';
 /** Set once this session's first background run has looked at the last session's windows. */
 const BEGUN_KEY = 'sessionBegun';
+/** Tabs that work for Flecha and aren't anyone's: a site being saved is read in one (siteCopy.ts). */
+const WORK_KEY = 'workTabs';
 /** How long Flecha must outlive a closed window before it is forgotten: quitting closes them all first. */
 const FORGET_CLOSED_MS = 3000;
 const ARCHIVE_ALARM = 'archive-stale';
+const SNOOZE_ALARM = 'wake-snoozed';
+const SLEEP_ALARM = 'sleep-idle';
+/** When each tab was last in use (sleepTab), by Flecha id. Kept across background restarts. */
+const USED_KEY = 'used';
 /** Shortcuts that mean the same in a Flechinha as in a main window: they are about no window's tabs. */
 const ANYWHERE: ReadonlySet<string> = new Set(['settings', 'shortcuts', 'newFlechinha']);
 
@@ -61,6 +83,9 @@ const live = new Map<string, number>();
 const flechaIdFor = (chromeId: number) => [...live].find(([, c]) => c === chromeId)?.[0];
 /** Chromium tabs we're closing ourselves, so their events aren't taken as the user's. */
 const ours = new Set<number>();
+/** The tabs under WORK_KEY: no Space has them and the sidebar doesn't show them. */
+const workTabs = new Set<number>();
+const rememberWork = () => chrome.storage.session.set({ [sessionKey(WORK_KEY)]: [...workTabs] });
 /** Tabs we're creating right now: Chromium may announce them before create() returns their id. */
 let creating = 0;
 
@@ -88,6 +113,9 @@ const tabWindows = new Map<number, number>();
 chrome.tabs.onCreated.addListener((tab) => tab.id !== undefined && void tabWindows.set(tab.id, tab.windowId));
 chrome.tabs.onAttached.addListener((tabId, info) => void tabWindows.set(tabId, info.newWindowId));
 chrome.tabs.onRemoved.addListener((tabId) => void tabWindows.delete(tabId));
+
+/** A page that is there this long after it was closed, in ms, is asking whether to leave it. */
+const ASKS_AFTER = 700;
 
 const parseState = (json: unknown) => {
   try {
@@ -120,6 +148,7 @@ async function start() {
   if (inPrivateFlecha() && !incognito) store.setOnboarded(true);
   await clearLastSession(store.state).catch((err) => console.error('Flecha shell: clearing the last session failed', err));
   for (const tab of await chrome.tabs.query({})) if (tab.id !== undefined) tabWindows.set(tab.id, tab.windowId);
+  followLanguage(store);
 
   // ---- the windows --------------------------------------------------------------------
   // The Store is one, for every window; each main window has a view of it (store.ts,
@@ -407,6 +436,7 @@ async function start() {
   const isPlaceholder = (chromeId: number | undefined) => chromeId !== undefined && [...wins.values()].some((w) => w.placeholder === chromeId);
 
   let nativeHost: ReturnType<typeof registerNativeHost> | undefined;
+  let spacesBackup: SpacesBackup | undefined;
   let features: Features | undefined;
   // Asked of macOS on start and whenever a window takes focus (the user may have changed it in System Settings).
   let defaultBrowser: UiState['defaultBrowser'] = { isDefault: false, canSet: false };
@@ -417,9 +447,14 @@ async function start() {
     sendState();
   };
   const restored = (await chrome.storage.session.get(sessionKey(LIVE_KEY)))[sessionKey(LIVE_KEY)] as Record<string, number> | undefined;
-  const existing = new Set((await chrome.tabs.query({})).map((t) => t.id));
-  for (const [id, chromeId] of Object.entries(restored ?? {})) if (existing.has(chromeId) && store.state.tabs[id]) live.set(id, chromeId);
+  const chromeTabs = await chrome.tabs.query({});
+  const existing = new Set(chromeTabs.map((t) => t.id));
+  /** A snoozed tab may still have its Chromium tab, asleep and out of sight (putAway). */
+  const isSnoozed = (id: string | undefined) => id !== undefined && !!store.state.snoozed?.some((s) => s.id === id);
+  for (const [id, chromeId] of Object.entries(restored ?? {})) if (existing.has(chromeId) && (store.state.tabs[id] || isSnoozed(id))) live.set(id, chromeId);
   if (!restored) store.archiveStale();
+  // Those that came due while Flecha was closed.
+  if (!incognito) store.wakeSnoozed();
   // None of an earlier incognito session's tabs are left: this is a new one, which starts empty.
   if (incognito && !live.size && (Object.keys(store.state.tabs).length || store.state.archive.length)) {
     store.replaceState(incognitoState(parseState(saved)));
@@ -437,6 +472,11 @@ async function start() {
       if ((await chrome.windows.getAll()).length) return;
       await chrome.storage.session.remove([sessionKey(STATE_KEY), sessionKey(LIVE_KEY)]);
     });
+  }
+  // What an earlier run of the background was working in stopped with it.
+  for (const id of ((await chrome.storage.session.get(sessionKey(WORK_KEY)))[sessionKey(WORK_KEY)] as number[] | undefined) ?? []) {
+    ours.add(id);
+    await chrome.tabs.remove(id).catch(() => ours.delete(id));
   }
   // Tabs Chromium opened before we were running: its start page shows the active Flecha tab
   // (closing it would close the window), anything else becomes a Flecha tab.
@@ -479,23 +519,41 @@ async function start() {
   }
 
   // Icons fetched from the sites themselves, for those Chromium has none of yet.
-  const siteIcons = new SiteIcons((icons) => broadcast('site-icons', icons));
-  // Widevine streaming sites can't play here: the sidebar says so, once per site and session.
-  const drmNoted = new Set<string>();
-  chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
-    const site = frameId === 0 ? drmSite(url) : undefined;
-    if (!site || drmNoted.has(site)) return;
-    drmNoted.add(site);
-    void chrome.tabs.get(tabId).then(
-      (tab) => tab.active && toWindow(tab.windowId, 'drm-site', { site, url }),
-      () => undefined,
-    );
+  const siteIcons = new SiteIcons((icons) => broadcast('site-icons', icons), mayFetchIcon);
+  // Graphics acceleration that Chromium turned off stays off until Flecha is started again: the
+  // sidebar says so, once. A few seconds after a page came up, so as not to slow it down.
+  chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+    if (frameId !== 0) return;
+    setTimeout(async () => {
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      if (tab?.active && !(await isFlechinhaWindow(tab.windowId))) void sayGraphics(tab.windowId);
+    }, 3000);
   });
+  async function sayGraphics(windowId: number) {
+    const news = await graphicsNews();
+    if (news === 'back') flashIn(windowId, 'Graphics acceleration is back');
+    else if (news) {
+      toWindow(windowId, 'graphics-off', {
+        still: news === 'still off',
+        // Flecha's helper restarts it, on a Mac (native-host/restart.ts); incognito windows have none.
+        canRestart: IS_MAC && !!nativeHost,
+        windowsReopen: canRestore && store.state.restoreWindows !== false,
+      });
+    }
+  }
   const favicons = new Favicons(
     () => sendStateSoon(),
-    (hosts) => void siteIcons.want(hosts.filter(mayFetchIcon)),
+    (hosts) => void siteIcons.want(hosts),
   );
-  const rememberLive = () => void chrome.storage.session.set({ [sessionKey(LIVE_KEY)]: Object.fromEntries(live) });
+  /** Chromium tabs that are asleep: open, their page discarded. */
+  const asleep = new Set(chromeTabs.flatMap((t) => (t.discarded && t.id !== undefined ? [t.id] : [])));
+  const waking = new Set<number>();
+  let onScreen = new Set<string>();
+  const used = new Map(Object.entries(((await chrome.storage.session.get(sessionKey(USED_KEY)))[sessionKey(USED_KEY)] as Record<string, number> | undefined) ?? {}));
+  const rememberLive = () => {
+    countTabs();
+    void chrome.storage.session.set({ [sessionKey(LIVE_KEY)]: Object.fromEntries(live) });
+  };
 
   /** The tab that last played sound, for the sidebar's media card (not saved). */
   let media: UiState['media'];
@@ -504,8 +562,12 @@ async function start() {
   function uiState(win: Win): UiState {
     const tabs = Object.fromEntries(Object.entries(store.state.tabs).map(([id, { history, ...tab }]) => [id, tab]));
     const active = store.activeTabOf(win.view);
+    const state = store.stateFor(win.view);
     return {
-      ...store.stateFor(win.view),
+      ...state,
+      // The notes travel on their own (space-note events), not with every change of tab.
+      spaces: state.spaces.map(({ note, ...space }) => space),
+      notedSpaces: state.spaces.filter((s) => hasNote(s.note)).map((s) => s.id),
       tabs,
       searchEngineName: searchEngine(store.state.searchEngine).name,
       // The light tint; pages darken it themselves, since only they know the system appearance.
@@ -514,16 +576,25 @@ async function start() {
       environment: active ? describeEnvironment(active.url, store.state.environments) : undefined,
       localServers: (features?.localServers() ?? []).filter((s) => !store.state.ignoredLocalPorts?.includes(s.port)),
       consoleErrors: features?.consoleErrors() ?? {},
+      asleep: [...asleep].flatMap((chromeId) => flechaIdFor(chromeId) ?? []),
       boostedHosts: features?.boostedHosts() ?? [],
+      signIn: features?.signIn() ?? {},
+      cookieBannersLeft: features?.cookieBannersLeft() ?? [],
+      canUndoTidy: features?.canUndoTidy(win.view.activeSpaceId) ?? false,
       faviconHosts: favicons.list(),
       faviconUrl: favicons.url,
       shortcuts: shortcutHints(store.state),
       defaultBrowser,
       agent: nativeHost?.agentActivity(),
+      agentFolders: nativeHost?.sessions.folders(store.activeSpaceOf(win.view)),
+      // It holds a password; what the pages need of it, torrents.ts tells them.
+      torrents: undefined,
       // Only while it's still a tab, and it isn't the one on screen.
-      media: media && store.state.tabs[media.tabId] && live.has(media.tabId) ? media : undefined,
+      media: media && store.state.tabs[media.tabId] && live.has(media.tabId) && !asleep.has(live.get(media.tabId)!) ? media : undefined,
+      subtitling: features?.subtitling(),
       nav: win.nav,
       connection: connectionView(active?.url, active && live.get(active.id)),
+      tailscale: tailscaleView(win.view.activeSpaceId, active && live.get(active.id)),
     };
   }
 
@@ -686,7 +757,8 @@ async function start() {
     await unload(ids.filter((id) => !showing(id)));
   }
   // The tabs that were open before the background (re)started.
-  const partitionsKnown = Promise.all([...live].map(([id, chromeId]) => learnPartition(id, chromeId)));
+  // Not one asleep: it has no page to say, and is where it belongs when it wakes.
+  const partitionsKnown = Promise.all([...live].map(([id, chromeId]) => (asleep.has(chromeId) ? undefined : learnPartition(id, chromeId))));
 
   /**
    * Closes the Chromium tabs of Flecha tabs that were closed or unloaded. Chromium closes a
@@ -694,31 +766,64 @@ async function start() {
    * (Flecha shows its empty state over it), until a Flecha tab opens again.
    */
   async function unload(ids: string[]) {
-    const closing = ids.map((id) => live.get(id)).filter((c): c is number => c !== undefined);
+    const pages = ids.flatMap((id) => (live.has(id) ? [[id, live.get(id)!] as const] : []));
+    const closing = pages.map(([, chromeId]) => chromeId);
     for (const id of ids) {
       live.delete(id);
       livePartition.delete(id);
     }
     rememberLive();
     if (!closing.length) return;
-    for (const win of wins.values()) await keepOpen(win, closing);
-    for (const chromeId of closing) {
-      ours.add(chromeId);
-      void chrome.tabs.remove(chromeId).catch(() => ours.delete(chromeId));
+    for (const win of wins.values()) {
+      await keepOpen(win, closing);
+      await stepOff(win, closing);
     }
+    for (const [id, chromeId] of pages) void closePage(id, chromeId);
+  }
+
+  /**
+   * Closes the page of a tab the sidebar has let go. A page may ask "Leave site?" first and be let
+   * stay: it is still there, so its tab is again. Asked for as soon as the page hasn't gone, since
+   * nothing tells of the answer; if it goes after all, it goes like any tab Chromium closes.
+   */
+  async function closePage(id: string, chromeId: number) {
+    ours.add(chromeId);
+    // It answers once the page has gone, so not while the page asks, nor when it stays.
+    void chrome.tabs.remove(chromeId).catch(() => ours.delete(chromeId));
+    await new Promise((resolve) => setTimeout(resolve, ASKS_AFTER));
+    const tab = ours.has(chromeId) ? await chrome.tabs.get(chromeId).catch(() => undefined) : undefined;
+    if (!tab || !ours.delete(chromeId)) return;
+    if (live.has(id) || !store.comeBack(id)) return adoptTab(chromeId);
+    live.set(id, chromeId);
+    rememberLive();
+    void learnPartition(id, chromeId);
+    const win = wins.get(tab.windowId);
+    if (win && tab.active) store.activate(win.view, id);
   }
 
   /** Gives a window its placeholder if `leaving`, tabs about to close or move away, are all it has. */
   async function keepOpen(win: Win, leaving: number[]) {
     if (win.id < 0 || win.placeholder !== undefined) return;
     const tabs = await chrome.tabs.query({ windowId: win.id });
-    if (!tabs.length || tabs.some((t) => !leaving.includes(t.id!))) return;
+    if (!tabs.length || tabs.some((t) => !leaving.includes(t.id!) && !isSnoozed(flechaIdFor(t.id!)))) return;
     creating++;
     try {
       win.placeholder = (await chrome.tabs.create({ windowId: win.id, active: true })).id;
     } finally {
       creating--;
     }
+  }
+
+  /**
+   * A window goes to its next tab before the one it shows closes. Left to itself, Chromium
+   * passes through a neighbour, and wakes it if it was asleep.
+   */
+  async function stepOff(win: Win, closing: number[]) {
+    const next = live.get(store.activeTabOf(win.view)?.id ?? '');
+    if (win.id < 0 || next === undefined || closing.includes(next)) return;
+    const [shown] = await chrome.tabs.query({ windowId: win.id, active: true });
+    if (shown?.id === undefined || !closing.includes(shown.id)) return;
+    if ((await chrome.tabs.get(next).catch(() => undefined))?.windowId === win.id) await chrome.tabs.update(next, { active: true }).catch(() => undefined);
   }
 
   /** The placeholder goes once a real tab is showing. */
@@ -738,7 +843,7 @@ async function start() {
     syncing = syncing
       .then(async () => {
         await partitionsKnown;
-        await unload([...live.keys()].filter((id) => !store.state.tabs[id]));
+        await unload([...live.keys()].filter((id) => !store.state.tabs[id] && !isSnoozed(id)));
         // Pages reopen in their Space's partition (separate cookies and logins).
         await reopenInPartition(inWrongPartition());
         // The window in front comes last: by then the windows it takes a tab from show another.
@@ -774,6 +879,7 @@ async function start() {
       await bring(active.id, win, true, showing);
       await syncSplits(win);
       await chrome.tabs.update(live.get(active.id)!, { active: true }).catch(() => openChromeTab(active.id, true, win));
+      await wakeShown(win, active.id);
       dropPlaceholder(win);
       await refreshNav(win);
     } finally {
@@ -813,13 +919,16 @@ async function start() {
 
   /**
    * A window whose view has no tab keeps showing what Chromium has active in it, unless that
-   * is a tab another window shows now: then the empty state covers it, on a placeholder.
+   * is a tab another window shows now, or a snoozed one: then the empty state covers it, on a
+   * placeholder.
    */
   async function cover(win: Win) {
     if (win.id < 0) return;
     const [shown] = await chrome.tabs.query({ windowId: win.id, active: true });
     const id = shown?.id !== undefined ? flechaIdFor(shown.id) : undefined;
-    if (!id || !store.shownElsewhere(id, win.view)) return;
+    // A page no tab of the sidebar stands for, with nothing there to say what it is: it gets one.
+    if (!id && shown?.id !== undefined && shown.id !== win.placeholder && !creating && !ours.has(shown.id) && isWebPage(url(shown))) return adoptTab(shown.id);
+    if (!id || !(store.shownElsewhere(id, win.view) || isSnoozed(id))) return;
     const have = win.placeholder !== undefined ? await chrome.tabs.update(win.placeholder, { active: true }).catch(() => undefined) : undefined;
     if (have) return;
     creating++;
@@ -930,6 +1039,188 @@ async function start() {
     store.splitWith(view, tabId, side);
   }
 
+  // ---- tabs asleep (lib/tabSleep.ts) ----------------------------------------------
+  // A tab asleep is Chromium's own discarded tab: its memory is freed, and its place, Back
+  // history, scroll and most of what was typed are kept for when it loads again. unload()
+  // keeps none of that. Chromium puts another tab in its place, with an id of its own (replaced).
+
+  /** Notes which tabs just left the screen: a tab has been idle since then, not since it was picked. */
+  function noteOnScreen() {
+    const now = new Set(store.views.flatMap((view) => store.visibleTabIds(view)));
+    const left = [...onScreen].filter((id) => !now.has(id));
+    onScreen = now;
+    if (left.length) noteUse(...left);
+  }
+  function noteUse(...ids: string[]) {
+    for (const id of ids) used.set(id, Date.now());
+    for (const id of used.keys()) if (!store.state.tabs[id]) used.delete(id);
+    void chrome.storage.session.set({ [sessionKey(USED_KEY)]: Object.fromEntries(used) });
+  }
+  noteOnScreen();
+  store.onChange(noteOnScreen);
+
+  /** Tabs with DevTools, a coding agent or one of Flecha's own features attached. */
+  const heldTabs = async () => new Set((await chrome.debugger.getTargets()).flatMap((t) => (t.attached && t.tabId !== undefined ? [t.tabId] : [])));
+
+  /** Puts a tab to sleep, unless something keeps it awake, which it then answers. `asked`: you picked "Put to Sleep". */
+  async function sleepTab(id: string, held: Set<number>, asked = false): Promise<AwakeReason | undefined> {
+    const chromeId = live.get(id);
+    if (chromeId === undefined || asleep.has(chromeId)) return undefined;
+    const rules = { now: Date.now(), after: store.state.sleepAfterHours ?? SLEEP_AFTER_HOURS, neverSites: store.state.neverSleepSites ?? [], asked };
+    const awake = async () => {
+      const [tab, open] = [store.state.tabs[id], await chrome.tabs.get(chromeId).catch(() => undefined)];
+      if (!tab || !open || live.get(id) !== chromeId) return 'page';
+      return tabAwake(
+        {
+          url: tab.url,
+          shown: open.active || onScreen.has(id) || store.state.spaces.some((s) => s.split?.includes(id)),
+          audible: !!open.audible,
+          held: held.has(chromeId),
+          isolated: !!partitionFor(id) || !!livePartition.get(id),
+          kept: open.autoDiscardable === false,
+          local: isDevUrl(tab.url),
+          lastUsed: Math.max(tab.lastActive, used.get(id) ?? 0),
+        },
+        rules,
+      );
+    };
+    const usedAt = used.get(id);
+    const first = await awake();
+    if (first) return first;
+    const page = await pageUse(chromeId, store.state.tabs[id].url);
+    const reason = pageAwake(page, rules);
+    // In use until now: no need to ask it again in five minutes, which takes the page some work.
+    if (reason === 'capturing') noteUse(id);
+    if (reason) return reason;
+    // Asked again: it may have been picked or sent elsewhere while its page answered.
+    let now: AwakeReason | undefined;
+    const slept = await discard(id, async () => !(now = used.get(id) === usedAt ? await awake() : 'recent'));
+    if (slept) store.updateTab(id, { scroll: page?.scroll });
+    return now;
+  }
+
+  /**
+   * Discards a tab's page, if `may` still says so. In turn with sync(), which would open the
+   * tab again if it looked for it halfway. Resolves with whether it is asleep.
+   *
+   * Never one in a Space's own partition: the empty tab Chromium puts in its place is made in the
+   * profile's, and nothing says the page's first request wouldn't go out with those cookies.
+   */
+  function discard(id: string, may: () => Promise<boolean>): Promise<boolean> {
+    let slept = false;
+    syncing = syncing
+      .then(async () => {
+        const chromeId = live.get(id);
+        if (chromeId === undefined || !(await may())) return;
+        // Asked of Chromium, since a snoozed tab is in no Space. If it can't say, the tab is left alone.
+        livePartition.delete(id);
+        await learnPartition(id, chromeId);
+        if (partitionFor(id) || livePartition.get(id) !== '') return;
+        const tab = await chrome.tabs.discard(chromeId).catch(() => undefined);
+        if (tab?.id === undefined) return;
+        replaced(tab.id, chromeId);
+        noteAsleep(tab.id, true);
+        slept = true;
+      })
+      .catch((err) => console.error('Flecha shell: putting a tab to sleep failed', err));
+    return syncing.then(() => slept);
+  }
+
+  async function sleepIdle() {
+    if (!(store.state.sleepAfterHours ?? SLEEP_AFTER_HOURS)) return;
+    const held = await heldTabs();
+    for (const id of [...live.keys()]) await sleepTab(id, held).catch((err) => console.warn('Flecha shell: putting a tab to sleep failed', err));
+  }
+
+  /** A discarded tab is a new Chromium tab in the old one's place. Chromium discards some by itself, when memory is short. */
+  function replaced(chromeId: number, was: number) {
+    const windowId = tabWindows.get(was);
+    if (windowId !== undefined) tabWindows.set(chromeId, windowId);
+    tabWindows.delete(was);
+    const id = flechaIdFor(was);
+    if (!id) return;
+    // Its partition stays the one it was in: it comes back there.
+    live.set(id, chromeId);
+    rememberLive();
+  }
+
+  /** Chromium says of a tab with every change whether it is asleep. */
+  function noteAsleep(chromeId: number, sleeping: boolean) {
+    if (asleep.has(chromeId) === sleeping) return;
+    if (sleeping) asleep.add(chromeId);
+    else {
+      asleep.delete(chromeId);
+      waking.add(chromeId);
+    }
+    sendStateSoon();
+  }
+
+  /**
+   * A page that slept goes back to where it was scrolled. Chromium does it for a tab it wakes
+   * itself, not for one that was reloaded (wake) or opened anew, after a restart say.
+   */
+  function restoreScroll(chromeId: number, url: string) {
+    const id = flechaIdFor(chromeId);
+    const scroll = id && store.state.tabs[id]?.scroll;
+    if (!id || !scroll) return;
+    store.updateTab(id, { scroll: undefined });
+    if (scroll.url === url) void scrollPage(chromeId, scroll);
+  }
+
+  /** Loads a tab again without showing it, or where Chromium wouldn't by itself. It keeps its Back history. */
+  async function wake(id: string): Promise<boolean> {
+    const chromeId = live.get(id);
+    if (chromeId === undefined || !asleep.has(chromeId)) return false;
+    noteAsleep(chromeId, false);
+    return chrome.tabs.reload(chromeId).then(() => true, () => false);
+  }
+
+  /** Resolves once a tab that is waking has its page, or after a while: an agent asks it things right away. */
+  async function loaded(chromeId: number) {
+    for (const until = Date.now() + 8000; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
+      if ((await chrome.tabs.get(chromeId).catch(() => undefined))?.status === 'complete') return;
+    }
+  }
+
+  /**
+   * Chromium wakes a tab by itself as it becomes the active one of the window with the focus;
+   * not another window's, nor a split's other half. What it leaves asleep on screen is woken
+   * here. It is asked, since which window has the focus isn't always what it says.
+   */
+  async function wakeShown(win: Win, activeId: string) {
+    for (const id of store.visibleTabIds(win.view)) {
+      const sleeps = async () => !!(await chrome.tabs.get(live.get(id) ?? -1).catch(() => undefined))?.discarded;
+      if (!asleep.has(live.get(id) ?? -1) || !(await sleeps())) continue;
+      if (id === activeId) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (!(await sleeps())) continue;
+      }
+      await wake(id);
+    }
+  }
+
+  /**
+   * Takes an open tab to another address. In a Space with cookies of its own, a tab that is
+   * asleep or still waking has no page in the Space's partition yet: Chromium would load the
+   * address with the profile's cookies, so sync() opens the tab again there instead. An address
+   * that can't open yet waits on Flecha's own page (connection.ts); the tab keeps the address.
+   */
+  async function goTo(id: string, address: string) {
+    noteUse(id);
+    // Being put to sleep right now, it is about to be another Chromium tab.
+    await syncing;
+    const chromeId = live.get(id);
+    if (chromeId === undefined) return store.updateTab(id, { url: address, title: address });
+    if (partitionFor(id) && store.state.tabs[id].url !== 'about:blank' && !isBrowserPage(store.state.tabs[id].url)) {
+      await learnPartition(id, chromeId);
+      if (inWrongPartition().includes(id)) {
+        store.updateTab(id, { url: address, title: address });
+        return sync();
+      }
+    }
+    return navigateTab(chromeId, addressFor(address, chromeId));
+  }
+
   async function refreshNav(win: Win) {
     const asked = ++win.navAsked;
     const chromeId = activeChromeId(win);
@@ -969,7 +1260,7 @@ async function start() {
   }
 
   async function onCreated(tab: chrome.tabs.Tab) {
-    const known = () => creating || flechaIdFor(tab.id!) || isPlaceholder(tab.id) || isShellPage(tab);
+    const known = () => creating || workTabs.has(tab.id!) || flechaIdFor(tab.id!) || isPlaceholder(tab.id) || isShellPage(tab);
     if (known()) return;
     // A Flechinha's page isn't one of Flecha's tabs. Asked of the browser: a new Flechinha's
     // first tab arrives before openFlechinha() has told us its window.
@@ -992,6 +1283,9 @@ async function start() {
   function onUpdated(chromeId: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) {
     const id = flechaIdFor(chromeId);
     if (!id) return;
+    noteAsleep(chromeId, tab.discarded);
+    // Its page is back, so it says again which partition it is in.
+    if (info.status === 'complete' && waking.delete(chromeId)) void (isSnoozed(id) ? putAway(id) : checkOpenedTab(id, chromeId));
     const patch: Parameters<Store['updateTab']>[1] = {};
     // Chromium's new tab page is Flecha's empty state: the tab is still a blank one.
     // A page held back until the connection is there keeps its own address.
@@ -999,6 +1293,8 @@ async function start() {
     // A blank tab keeps its "New Tab" name: the new tab page's own title and icon aren't its.
     const blank = (patch.url ?? store.state.tabs[id]?.url) === 'about:blank';
     if (info.title && !blank) patch.title = info.title;
+    // Going back to a page Chromium had kept says nothing of its title, and a page can be quicker than its tab here.
+    else if (info.status === 'complete' && tab.title && !blank) patch.title = tab.title;
     if (blank) patch.title = 'New Tab';
     if (info.favIconUrl && !blank) patch.favicon = info.favIconUrl;
     if (blank) patch.favicon = undefined;
@@ -1008,6 +1304,8 @@ async function start() {
       // The media card follows the last tab that played; pausing keeps it, so it can play again.
       if (info.audible) media = { tabId: id, playing: true };
       else if (media?.tabId === id) media = { tabId: id, playing: false };
+      // Heard until now, it was in use until now.
+      if (!info.audible) noteUse(id);
     }
     if (info.mutedInfo) patch.muted = info.mutedInfo.muted;
     store.updateTab(id, patch);
@@ -1029,13 +1327,21 @@ async function start() {
     if (!win || !tab?.active || tab.windowId !== windowId) return;
     const id = flechaIdFor(tabId);
     if (!id || store.activeTabOf(win.view)?.id === id) return;
+    // A snoozed tab was next in Chromium's own order: it goes back out of sight.
+    if (isSnoozed(id)) {
+      sync();
+      return putAway(id);
+    }
     // Another window's tab, on its way there: this window gets its own back.
     if (store.shownElsewhere(id, win.view)) return sync();
     store.activate(win.view, id);
   }
 
   function onRemoved(chromeId: number, info: { windowId: number; isWindowClosing: boolean }) {
+    asleep.delete(chromeId);
+    waking.delete(chromeId);
     if (ours.delete(chromeId)) return;
+    if (workTabs.delete(chromeId)) return void rememberWork();
     for (const win of wins.values()) if (win.placeholder === chromeId) win.placeholder = undefined;
     const id = flechaIdFor(chromeId);
     // One of Flecha's windows closed with the tab in it: no view shows its tabs any more. The
@@ -1126,11 +1432,14 @@ async function start() {
     const otherSpaces = store.state.spaces.filter((s) => s.id !== store.locate(tabId)?.space?.id);
     const tabSpace = store.locate(tabId)?.space ?? space;
     const drifted = !!tab.homeUrl && tab.homeUrl !== tab.url;
+    const tailscale = tailscaleIn({ spaceId: store.locate(tabId)?.space?.id, chromeId: live.get(tabId) });
+    const chosen = here().selected.includes(tabId) ? here().selected : [];
     return [
+      ...(chosen.length > 1 ? [{ label: 'Compare with AI', enabled: chosen.length <= MAX_PAGES, run: does('compareTabs', chosen) }, SEPARATOR] : []),
       ...split,
       ...(split.length ? [SEPARATOR] : []),
-      { label: 'Copy Link', run: { copy: tab.url, message: 'Link copied' } },
-      { label: 'Copy as Markdown Link', run: { copy: `[${name}](${tab.url})`, message: 'Markdown link copied' } },
+      { label: 'Copy Link', run: { copy: copyable(tab.url), message: 'Link copied' } },
+      { label: 'Copy as Markdown Link', run: { copy: `[${name}](${copyable(tab.url)})`, message: 'Markdown link copied' } },
       { label: 'Rename…', run: { rename: tabId } },
       ...(zone === 'pinned'
         ? [
@@ -1171,7 +1480,27 @@ async function start() {
           ]),
       { label: 'Reload', enabled: live.has(tabId), run: does('reloadTab', tabId) },
       { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', run: does('toggleMute', tabId) },
+      // Its Space's says it already.
+      ...(tailscale ? [{ label: 'Tailscale in This Tab', checked: tailscale.space || tailscale.tab, enabled: live.has(tabId) && !tailscale.space, run: does('setTailscaleInTab', tabId, !tailscale.tab) }] : []),
+      { label: 'Put to Sleep', enabled: live.has(tabId) && !asleep.has(live.get(tabId)!) && !onScreen.has(tabId), run: does('sleepTab', tabId) },
+      ...(siteOf(tab.url) && !incognito
+        ? [{ label: 'Never Put This Site to Sleep', checked: !!store.state.neverSleepSites?.includes(siteOf(tab.url)!), run: does('toggleSiteSleep', tabId) }]
+        : []),
       SEPARATOR,
+      // An incognito window forgets its tabs: none could come back.
+      ...(incognito
+        ? []
+        : [
+            {
+              label: 'Snooze',
+              enabled: tab.url !== 'about:blank',
+              submenu: [
+                ...snoozeChoices().map(({ label, at }) => ({ label: `${label} · ${momentLabel(at)}`, run: does('snoozeTab', tabId, at) })),
+                SEPARATOR,
+                { label: 'Pick a Date and Time…', run: { snooze: tabId } },
+              ],
+            },
+          ]),
       { label: zone === 'today' ? 'Close Tab' : 'Unload Tab', run: does('close', tabId) },
       ...(zone === 'today'
         ? [
@@ -1185,6 +1514,7 @@ async function start() {
   function spaceMenu(spaceId: string): MenuEntry<MenuRun>[] | undefined {
     const space = store.state.spaces.find((s) => s.id === spaceId);
     if (!space || incognito) return undefined;
+    const tailscale = tailscaleIn({ spaceId });
     return [
       { label: 'Edit Space…', run: does('editSpace', spaceId) },
       { label: 'New Folder', run: does('newFolder') },
@@ -1192,6 +1522,7 @@ async function start() {
       SEPARATOR,
       { label: 'Separate Cookies and Logins', checked: !!space.isolated, run: does('setSpaceIsolated', spaceId, !space.isolated) },
       ...(space.isolated && canIsolate ? [{ label: 'Clear Cookies and Site Data…', run: { clearSpaceData: spaceId } }] : []),
+      ...(tailscale ? [{ label: 'Tailscale in This Space', checked: tailscale.space, run: does('setTailscaleInSpace', spaceId, !tailscale.space) }] : []),
       SEPARATOR,
       { label: 'Delete Space…', enabled: store.state.spaces.length > 1, run: { deleteSpace: spaceId } },
     ];
@@ -1212,6 +1543,35 @@ async function start() {
     return out.slice(0, 40);
   }
 
+  /** Right-clicking the key: the other places a password can come from. */
+  function passwordMenu(): MenuEntry<MenuRun>[] {
+    return [
+      { label: 'Fill Password', run: does('fillPassword') },
+      ...(IS_MAC ? [{ label: 'Fill from Apple Passwords', run: does('applePasswords') }, { label: 'Open Apple Passwords', run: does('openApplePasswords') }] : []),
+      SEPARATOR,
+      { label: 'Suggest a Strong Password', run: does('suggestPassword') },
+      { label: 'Passwords for This Site', run: does('sitePasswords') },
+    ];
+  }
+
+  /** The menu of the folder with a coding agent's tabs. */
+  function agentFolderMenu(sessionId: string): MenuEntry<MenuRun>[] | undefined {
+    const session = nativeHost?.sessions.about(sessionId);
+    if (!session) return undefined;
+    const links = session.tabs.map((t) => t.url).filter(Boolean);
+    return [
+      { label: session.place, enabled: false, run: does('toggleAgentFolder', sessionId) },
+      SEPARATOR,
+      { label: 'Show What It Did', run: does('openSettings', `agents/${encodeURIComponent(sessionId)}`) },
+      { label: session.blocked ? 'Unblock This Session' : 'Block This Session', run: does('agents:block', sessionId, !session.blocked) },
+      // Every agent has the same token: one that hides gets past a block, but not past a new token.
+      ...(session.blocked ? [{ label: 'New Token in Settings…', run: does('openSettings', 'agents') }] : []),
+      SEPARATOR,
+      { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
+      { label: 'Close the Tabs It Opened', enabled: session.tabs.some((t) => t.opened), run: does('agents:close-tabs', sessionId) },
+    ];
+  }
+
   function folderMenu(folderId: string): MenuEntry<MenuRun>[] | undefined {
     if (incognito) return undefined;
     const space = store.activeSpaceOf(here().view);
@@ -1220,8 +1580,8 @@ async function start() {
     const tabs = pinnedTabIds(folder.children)
       .map((id) => store.state.tabs[id])
       .filter(Boolean);
-    const links = tabs.map((t) => t.url);
-    const markdown = tabs.map((t) => `- [${t.customTitle ?? t.title}](${t.url})`);
+    const links = tabs.map((t) => copyable(t.url));
+    const markdown = tabs.map((t) => `- [${t.customTitle ?? t.title}](${copyable(t.url)})`);
     const otherSpaces = store.state.spaces.filter((s) => s.id !== space.id);
     return [
       { label: 'Rename…', run: { rename: folderId } },
@@ -1235,7 +1595,7 @@ async function start() {
         submenu: otherSpaces.map((s) => ({ ...spaceMenuLabel(s, store.state.monochromeIcons), run: does('moveFolderToSpace', folderId, s.id) })),
       },
       SEPARATOR,
-      { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: links.length === 1 ? 'Link copied' : `${links.length} links copied` } },
+      { label: 'Copy Links', enabled: links.length > 0, run: { copy: links.join('\n'), message: tn('Link copied', '{n} links copied', links.length) } },
       { label: 'Copy as Markdown List', enabled: links.length > 0, run: { copy: markdown.join('\n'), message: 'Markdown list copied' } },
       { label: 'Close Its Tabs', enabled: tabs.some((t) => live.has(t.id)), run: does('unloadFolder', folderId) },
       SEPARATOR,
@@ -1259,6 +1619,70 @@ async function start() {
     else void chrome.tabs.update(chromeId, { muted: !tab.muted });
   }
 
+  // ---- snoozed tabs (lib/snooze.ts) -------------------------------------------------
+  // They are kept in the Store, so they outlive the session and go with exported Spaces. One
+  // alarm is set for the next one due; the browser rings it late if the computer was asleep.
+
+  function snoozeTab(tabId: string, wakeAt: number) {
+    const win = here();
+    if (!(wakeAt > Date.now())) return flash(win, 'That time has passed');
+    const space = store.activeSpaceOf(win.view);
+    // The phone mirror beside it has no life of its own.
+    if (space.splitMode === 'responsive' && space.split?.includes(tabId)) exitSplit(win);
+    const item = store.snoozeTab(win.view, tabId, wakeAt);
+    if (!item) return;
+    const chromeId = live.get(tabId);
+    if (chromeId !== undefined && item.id !== tabId) {
+      // A pinned tab's page goes with the snoozed tab: the pin opens its own again.
+      live.delete(tabId);
+      live.set(item.id, chromeId);
+      const partition = livePartition.get(tabId);
+      livePartition.delete(tabId);
+      if (partition !== undefined) livePartition.set(item.id, partition);
+      rememberLive();
+    }
+    void putAway(item.id);
+    flash(win, `Snoozed until ${momentLabel(wakeAt)}`);
+  }
+
+  /**
+   * A snoozed tab keeps its Chromium tab, asleep: it costs next to nothing, shows nowhere, and
+   * has what closing it would lose, Back history first. It goes with its window or the session;
+   * the address and where the page was scrolled are kept for then.
+   */
+  async function putAway(id: string) {
+    const chromeId = live.get(id);
+    if (chromeId === undefined || asleep.has(chromeId)) return;
+    if (!store.state.snoozed?.find((s) => s.id === id)?.scroll) {
+      const scroll = await pageScroll(chromeId);
+      if (scroll) store.setSnoozedScroll(id, scroll);
+    }
+    // The window that showed it shows something else by then; a popup doesn't, and closes.
+    await settled();
+    await discard(id, async () => isSnoozed(id) && !(await chrome.tabs.get(live.get(id)!).catch(() => undefined))?.active);
+    // Not asleep: it closes, and opens again from its address.
+    if (isSnoozed(id) && !asleep.has(live.get(id) ?? -1)) await unload([id]);
+  }
+
+  function wakeSnoozed() {
+    const back = store.wakeSnoozed();
+    if (back.length) flash(focused(), back.length === 1 ? 'A snoozed tab is back' : `${back.length} snoozed tabs are back`);
+    snoozeAlarm = undefined;
+    setSnoozeAlarm();
+  }
+
+  let snoozeAlarm: number | undefined;
+  function setSnoozeAlarm() {
+    const next = nextWake(store.state.snoozed);
+    if (incognito || next === snoozeAlarm) return;
+    snoozeAlarm = next;
+    if (next === undefined) void chrome.alarms.clear(SNOOZE_ALARM);
+    // Overdue already in Spaces imported from a file: at once.
+    else void chrome.alarms.create(SNOOZE_ALARM, { when: Math.max(next, Date.now()) });
+  }
+  setSnoozeAlarm();
+  store.onChange(setSnoozeAlarm);
+
   /** Spaces, pins and favorites: an incognito window has none of them, so these do nothing there. */
   const spacesOnly = <A extends unknown[]>(fn: (...args: A) => unknown) => (incognito ? () => undefined : fn);
 
@@ -1278,7 +1702,7 @@ async function start() {
     navigate: (input: string) => {
       const chromeId = activeChromeId();
       if (chromeId === undefined) return openTab(input);
-      void navigateTab(chromeId, addressFor(resolveInput(input, store.state.searchEngine)));
+      void goTo(flechaIdFor(chromeId)!, resolveInput(input, store.state.searchEngine));
     },
     activate: (id: string) => store.activate(here().view, id),
     close: (id: string) => {
@@ -1295,19 +1719,21 @@ async function start() {
       editSpace(store.newSpace(win.view).id, win);
     }),
     editSpace: spacesOnly((id: string) => editSpace(String(id))),
-    newFolder: spacesOnly(() => store.newFolder('New Folder', { view: here().view })),
+    newFolder: spacesOnly(() => store.newFolder(undefined, { view: here().view })),
     moveToNewFolder: spacesOnly((tabId: string) => {
       const { view } = here();
-      const folderId = store.newFolder('New Folder', { view });
+      const folderId = store.newFolder(undefined, { view });
       if (folderId) store.moveTab(view, String(tabId), { zone: 'pinned', folderId });
     }),
     tabMenu: (id: string) => tabMenu(String(id)),
+    passwordMenu: () => passwordMenu(),
     spaceMenu: (id: string) => spaceMenu(String(id)),
     folderMenu: (id: string) => folderMenu(String(id)),
+    agentFolderMenu: (id: string) => agentFolderMenu(String(id)),
     moveFolder: spacesOnly((id: string, to: { folderId?: string; beforeId?: string }) =>
       store.moveFolder(String(id), { spaceId: store.activeSpaceOf(here().view).id, folderId: to?.folderId, beforeId: to?.beforeId }),
     ),
-    newFolderIn: spacesOnly((parentId: string) => store.newFolder('New Folder', { parentId: String(parentId) })),
+    newFolderIn: spacesOnly((parentId: string) => store.newFolder(undefined, { parentId: String(parentId) })),
     moveToFolder: spacesOnly((tabId: string, folderId: string) => store.moveTab(here().view, String(tabId), { zone: 'pinned', folderId: String(folderId) })),
     setTabEmoji: spacesOnly((tabId: string, emoji: string) => store.setTabEmoji(String(tabId), typeof emoji === 'string' ? emoji : undefined)),
     setFolderEmoji: spacesOnly((folderId: string, emoji: string) => store.setFolderEmoji(String(folderId), typeof emoji === 'string' ? emoji : undefined)),
@@ -1327,9 +1753,9 @@ async function start() {
       const moved = store.resetPinned(String(spaceId));
       for (const { tabId, url: address } of moved) {
         const chromeId = live.get(tabId);
-        if (chromeId !== undefined) void navigateTab(chromeId, address);
+        if (chromeId !== undefined) void goTo(tabId, address);
       }
-      flash(here(), moved.length ? `${moved.length} pinned tab${moved.length === 1 ? '' : 's'} reset` : 'Pinned tabs are already home');
+      flash(here(), moved.length ? tn('{n} pinned tab reset', '{n} pinned tabs reset', moved.length) : 'Pinned tabs are already home');
     }),
     mediaControl: (tabId: string, action: string) => {
       const win = here();
@@ -1365,9 +1791,39 @@ async function start() {
       const text = results.map((r) => r.result).find((t) => typeof t === 'string' && t);
       if (!text) return flash(win, 'Select some text on the page first');
       const quote = String(text).split(/\n+/).map((line) => `> ${line}`).join('\n');
-      return copyToClipboard(`${quote}\n>\n> — [${tab.customTitle ?? tab.title}](${tab.url})`, 'Quote copied', win);
+      return copyToClipboard(`${quote}\n>\n> — [${tab.customTitle ?? tab.title}](${copyable(tab.url)})`, 'Quote copied', win);
     },
     exportSpaces: spacesOnly(() => exportSpaces()),
+    // A Space's note, shared by every window (store.editNote puts their edits together).
+    getSpaceNote: spacesOnly((id: string) => store.noteOf(String(id))),
+    editSpaceNote: spacesOnly((id: string, base: string, text: string, from: string) => {
+      const note = store.setNote(String(id), mergeEdit(String(base), String(text), store.noteOf(String(id))));
+      if (note !== undefined) {
+        broadcast('space-note', String(id), note, String(from));
+        // At once: an editor sends its last words as its window goes, and Flecha may quit right after.
+        store.saveNow();
+      }
+      return note;
+    }),
+    addPageToNotes: spacesOnly(async () => {
+      const win = here();
+      const space = store.activeSpaceOf(win.view);
+      const tab = store.activeTabOf(win.view);
+      const chromeId = activeChromeId(win);
+      if (!tab) return flash(win, 'Open a page first');
+      const results =
+        chromeId === undefined
+          ? []
+          : await chrome.scripting
+              .executeScript({ target: { tabId: chromeId, allFrames: true }, func: () => String(getSelection() ?? '').trim() })
+              .catch(() => []);
+      const selection = results.map((r) => r.result).find((t): t is string => typeof t === 'string' && !!t);
+      const added = addPageToNote(store.noteOf(space.id), { title: tab.customTitle ?? tab.title, url: tab.url, selection }, NOTE_LIMIT);
+      const note = added === undefined ? undefined : store.setNote(space.id, added);
+      if (note === undefined) return flash(win, `The note of ${space.name} is full`);
+      broadcast('space-note', space.id, note);
+      flash(win, `Added to the note of ${space.name}`);
+    }),
     importSpaces: spacesOnly((json: string) => call('importFlechaState', String(json))),
     // Ungroup keeps its tabs where the folder was; otherwise they go to the archive.
     deleteFolder: spacesOnly((id: string, keepTabs: boolean) => void unload(store.deleteFolder(String(id), !!keepTabs))),
@@ -1388,7 +1844,9 @@ async function start() {
     moveFolderToSpace: spacesOnly((id: string, spaceId: string) => void store.moveFolder(String(id), { spaceId: String(spaceId) })),
     reloadTab: (id: string) => {
       const chromeId = live.get(id);
-      if (chromeId !== undefined) void chrome.tabs.reload(chromeId);
+      if (chromeId === undefined) return;
+      noteUse(id);
+      void chrome.tabs.reload(chromeId);
     },
     goHome: (id: string) => {
       const tab = store.state.tabs[id];
@@ -1396,7 +1854,7 @@ async function start() {
       const chromeId = live.get(id);
       // Already home: navigating to the same URL would reload the page (a double-click is easy to make by accident).
       if (!home || home === tab.url) return;
-      if (chromeId !== undefined) void navigateTab(chromeId, home);
+      if (chromeId !== undefined) void goTo(id, home);
       else store.updateTab(id, { url: home });
     },
     /** The page a pinned tab or favorite is on becomes its pinned address. */
@@ -1407,6 +1865,11 @@ async function start() {
     closeTabs: (id: string, which: string) => void unload(store.closeTodayTabs(id, which === 'others' ? 'others' : 'below')),
     updateSpace: (id: string, patch: { name?: string; emoji?: string; color?: string }) => store.updateSpace(id, patch ?? {}),
     setPinnedCollapsed: (id: string, collapsed: boolean) => store.setPinnedCollapsed(String(id), !!collapsed),
+    openApplePasswords: () => {
+      const win = here();
+      const opening = nativeHost?.openApplePasswords() ?? Promise.reject(new Error('no native host'));
+      opening.catch(() => flash(win, 'The Passwords app didn’t open'));
+    },
     openInSafari: (url: string) => {
       // Safari would go direct.
       if (isRelayed()) return flash(here(), 'Safari doesn’t use this connection, so the page stays here');
@@ -1414,6 +1877,15 @@ async function start() {
       // No helper (incognito, or it isn't installed): the link, to paste into another browser.
       if (!open) return copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome');
       return open.catch(() => copyToClipboard(String(url), 'Link copied: paste it into Safari or Chrome'));
+    },
+    // Answers only if Flecha is still here after all.
+    restartFlecha: async () => {
+      try {
+        return (await nativeHost?.restartFlecha()) ?? 'failed';
+      } catch (err) {
+        console.warn('Flecha shell: Flecha couldn’t restart itself:', err);
+        return 'failed';
+      }
     },
     setTabSelection: (ids: string[]) => {
       here().selected = Array.isArray(ids) ? ids.map(String).filter((id) => store.state.tabs[id]) : [];
@@ -1440,10 +1912,24 @@ async function start() {
     }),
     toggleFolder: (id: string) => store.toggleFolder(id),
     renameFolder: (id: string, name: string) => store.renameFolder(id, name),
-    moveTab: (id: string, target: DropTarget) => store.moveTab(here().view, id, target),
+    moveTab: (id: string, target: DropTarget) => {
+      nativeHost?.sessions.release(id);
+      store.moveTab(here().view, id, target);
+    },
     clearToday: () => void unload(store.clearToday(here().view)),
     renameTab: (id: string, title: string) => store.updateTab(id, { customTitle: String(title).trim() || undefined }),
     toggleMute: (id: string) => toggleMute(String(id)),
+    sleepTab: async (id: string) => {
+      const win = here();
+      const reason = await sleepTab(String(id), await heldTabs(), true);
+      if (reason && reason !== 'recent') flash(win, STAYS_AWAKE[reason] ?? 'This page can’t be put to sleep');
+    },
+    toggleSiteSleep: spacesOnly((id: string) => {
+      const site = siteOf(store.state.tabs[id]?.url ?? '');
+      const sites = store.state.neverSleepSites ?? [];
+      if (site) store.setSleep({ neverSites: sites.includes(site) ? sites.filter((s) => s !== site) : [...sites, site] });
+    }),
+    snoozeTab: spacesOnly((id: string, wakeAt: number) => snoozeTab(String(id), Number(wakeAt))),
     flash: (message: string) => flash(here(), String(message)),
     openPalette: (mode: string) => openPalette(mode),
     closePalette: () => {
@@ -1513,25 +1999,45 @@ async function start() {
     },
     importFlechaState: spacesOnly((json: string) => {
       const win = here();
-      let state: BrowserState | undefined;
-      try {
-        state = JSON.parse(String(json)) as BrowserState;
-      } catch {
-        // Reported below.
-      }
+      const state = parseSpaces(String(json), store.state);
       // The tab ids change, so every open Chromium tab is closed and reopens on demand.
       const open = [...live.keys()];
       if (!state || !store.replaceState(state)) return flash(win, 'That isn’t a Flecha state file');
       void unload(open);
+      // The imported Spaces come with their notes; the editors that have a note open take them up.
+      for (const space of store.state.spaces) broadcast('space-note', space.id, store.noteOf(space.id));
       const tabs = Object.keys(state.tabs).length;
-      flash(win, `Imported ${state.spaces.length} Spaces and ${tabs} tabs`);
+      const spaces = tn('{n} Space', '{n} Spaces', state.spaces.length);
+      flash(win, t('Imported {spaces} and {tabs}', { spaces, tabs: tn('{n} tab', '{n} tabs', tabs) }));
     }),
   });
 
   registerSiteControls({ store, activeChromeId: () => activeChromeId(), window: () => windowIdOf(here()) });
   registerExtensions((url) => openTab(url));
+  registerDrmSites({
+    store,
+    incognito,
+    relayed: isRelayed,
+    openInSafari: (address) => nativeHost?.openInSafari(address),
+    flechaTabId: flechaIdFor,
+    close: (id, backTo) => {
+      const shown = backTo && [...wins.values()].find((win) => store.activeTabIdIn(win.view, store.activeSpaceOf(win.view)) === id);
+      if (shown) store.activate(shown.view, backTo);
+      store.closeTab(id);
+      void unload([id]);
+    },
+    agentTabId: () => {
+      const agent = nativeHost?.agentActivity();
+      return agent?.connected ? agent.tabId : undefined;
+    },
+    notice: (windowId, site, address) => toWindow(windowId, 'drm-site', { site, url: address }),
+    flash: flashIn,
+  });
 
   // ---- commands by id, for keyboard shortcuts (the Electron spike's buildMenu) ----
+
+  /** A tab's address as a copy should have it: without its trackers, unless Settings say otherwise. */
+  const copyable = (address: string) => linkToCopy(address, store.state.cleanLinks);
 
   /** Copies through the window's frame page: the background has no document for the clipboard. */
   async function copyToClipboard(text: string, message: string, win = here()) {
@@ -1567,18 +2073,12 @@ async function start() {
   /** Every Space, pinned tab and favorite as a JSON file in Downloads; Today and the archive come along. */
   async function exportSpaces() {
     const win = here();
-    // The agent token is a password to this browser: it stays out of files.
-    const { agent, window: _bounds, ...state } = store.state;
-    const tabs = Object.fromEntries(Object.entries(state.tabs).map(([id, { loading, audible, history, ...t }]) => [id, t]));
-    const json = JSON.stringify({ ...state, tabs }, null, 2);
-    const now = new Date();
-    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     await chrome.downloads.download({
-      url: `data:application/json;base64,${base64(new TextEncoder().encode(json))}`,
-      filename: `Flecha Spaces ${date}.json`,
+      url: `data:application/json;base64,${base64(new TextEncoder().encode(spacesJson(store.state)))}`,
+      filename: `Flecha Spaces ${dayOf(Date.now())}.json`,
       saveAs: false,
     });
-    flash(win, `${state.spaces.length} Spaces exported to Downloads`);
+    flash(win, `${store.state.spaces.length} Spaces exported to Downloads`);
   }
 
   /** ⌘1–⌘8 pick a tab by position (favorites, then pinned, then today); ⌘9 the last one. */
@@ -1640,14 +2140,15 @@ async function start() {
   };
 
   /** ⌘⇧C and ⌥⌘C: every selected tab when more than one is, else the active tab. */
-  const copyTabs = (one: (tab: TabInfo) => string, many: (tabs: TabInfo[]) => string, noun: string) => () => {
+  const copyTabs = (one: (tab: TabInfo) => string, many: (tabs: TabInfo[]) => string, noun: 'link' | 'Markdown link') => () => {
+    const copied = (n: number) => (noun === 'link' ? tn('Link copied', '{n} links copied', n) : tn('Markdown link copied', '{n} Markdown links copied', n));
     const win = here();
     const tabs = win.selected.map((id) => store.state.tabs[id]).filter((t): t is NonNullable<typeof t> => !!t);
-    if (tabs.length > 1) return copyToClipboard(many(tabs), `${tabs.length} ${noun}s copied`, win);
+    if (tabs.length > 1) return copyToClipboard(many(tabs), copied(tabs.length), win);
     const tab = store.activeTabOf(win.view);
-    if (tab) return copyToClipboard(one(tab), `${noun[0].toUpperCase()}${noun.slice(1)} copied`, win);
+    if (tab) return copyToClipboard(one(tab), copied(1), win);
   };
-  const markdownLink = (tab: TabInfo) => `[${tab.customTitle ?? tab.title}](${tab.url})`;
+  const markdownLink = (tab: TabInfo) => `[${tab.customTitle ?? tab.title}](${copyable(tab.url)})`;
 
   const commands: Record<ShortcutId | 'closePeek', () => unknown> = {
     newTab: () => openPalette('new-tab'),
@@ -1676,7 +2177,7 @@ async function start() {
     duplicateTab: withTab((tab) => openTab(tab.url)),
     muteTab: withTab((tab) => toggleMute(tab.id)),
     clearToday: () => call('clearToday'),
-    copyLink: copyTabs((tab) => tab.url, (tabs) => tabs.map((t) => t.url).join('\n'), 'link'),
+    copyLink: copyTabs((tab) => copyable(tab.url), (tabs) => tabs.map((t) => copyable(t.url)).join('\n'), 'link'),
     copyMarkdown: copyTabs(markdownLink, (tabs) => tabs.map((t) => `- ${markdownLink(t)}`).join('\n'), 'Markdown link'),
     screenshot: () => call('capturePage'),
     nextSpace: () => cycleSpace(1),
@@ -1687,6 +2188,7 @@ async function start() {
     zoomIn: () => call('zoom', 1),
     zoomOut: () => call('zoom', -1),
     actualSize: () => call('zoom', 0),
+    summarizePage: () => call('openAi', 'summarize'),
     // Owned by other shell modules, which handle a hub command of the same name.
     devTools: () => call('devTools'),
     responsive: () => call('toggleResponsive'),
@@ -1726,16 +2228,23 @@ async function start() {
     isOpen: (id) => live.has(id),
     load: (id, url) => {
       const chromeId = live.get(id);
-      if (chromeId !== undefined) void chrome.tabs.update(chromeId, { url });
+      if (chromeId !== undefined) void goTo(id, url);
     },
     agentEndpoint: () => nativeHost?.agentEndpoint(),
     hostError: () => nativeHost?.hostError(),
+    spacesBackup: () => spacesBackup,
+    openPrivacySettings: async () => nativeHost?.openPrivacySettings(),
     defaultBrowser: () => defaultBrowser,
     makeDefaultBrowser: async () => {
       await call('makeDefaultBrowser');
       await refreshDefaultBrowser();
     },
     reopen: (address) => void openTab(address),
+    openFullDiskAccess: async () => {
+      if (!nativeHost) throw new Error('Flecha’s helper isn’t running');
+      await nativeHost.openFullDiskAccess();
+    },
+    clearAgentHistory: (since) => nativeHost?.sessions.clearSince(since),
     clearIsolatedSpaces: async () => {
       if (!canIsolate) return;
       for (const space of store.state.spaces) if (space.isolated) await chrome.flechaPrivate.clearPartition(space.id).catch(() => undefined);
@@ -1745,7 +2254,16 @@ async function start() {
   chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_ID_NONE && void refreshDefaultBrowser());
 
   // Boosts, environments, local servers, the responsive view, console errors and ad blocking.
-  features = registerFeatures({ store, view: () => here().view, broadcastState: sendState, liveTabId: (id) => live.get(id), activeChromeTabId: () => activeChromeId() });
+  features = registerFeatures({
+    store,
+    view: () => here().view,
+    broadcastState: sendState,
+    liveTabId: (id) => live.get(id),
+    activeChromeTabId: () => activeChromeId(),
+    openTab: (url) => void openTab(url),
+    selectedTabIds: () => here().selected.filter((id) => store.state.tabs[id]),
+    loadTab: async (id) => live.get(id) ?? (await openChromeTab(id, false, here())),
+  });
 
   const connection = registerConnection({
     broadcastState: sendState,
@@ -1758,7 +2276,7 @@ async function start() {
     closeTabs: async (chromeIds) => {
       const ids = chromeIds.map(flechaIdFor).filter((id) => id !== undefined);
       const others = chromeIds.filter((chromeId) => !flechaIdFor(chromeId));
-      for (const id of ids) store.closeTab(id, false);
+      for (const id of ids) store.closeTab(id, { goOn: false });
       await unload(ids);
       await chrome.tabs.remove(others).catch(() => undefined);
     },
@@ -1772,26 +2290,78 @@ async function start() {
     // The agent works in the window in front.
     view: () => focused().view,
     broadcastState: sendState,
+    saveBoost: async (...args) => features?.saveBoost(...args),
+    getBoost: async (name) => features?.getBoost(name),
+    deleteBoost: async (name) => features?.deleteBoost(name),
+    toFrontWindow: (name, ...args) => toWindow(focused().id, name, ...args),
     connection: hostEvents,
     tabs: {
       open: (url, background) => openTab(url, !background, focused().view).id,
       chromeTab: async (id) => {
         await syncing;
+        // An agent's tab is in use without being on screen.
+        noteUse(id);
+        if (await wake(id)) await loaded(live.get(id)!);
         return live.get(id) ?? (store.state.tabs[id] ? openChromeTab(id, false, focused()) : undefined);
       },
       activate: (id) => store.activate(focused().view, id),
-      close: (id) => {
-        store.closeTab(id);
+      close: (id, keep) => {
+        store.closeTab(id, { keep });
         void unload([id]);
       },
     },
   });
+  if (!incognito && !inPrivateFlecha()) {
+    registerTailscale({
+      tabs: () => [...live].map(([id, chromeId]) => ({ id, chromeId, spaceId: store.locate(id)?.space?.id })),
+      spaces: () => store.state.spaces.map(({ id, name, emoji }) => ({ id, name, emoji })),
+      open: (address) => void openTab(address),
+      broadcastState: sendState,
+      flash: (chromeId, message) => void chrome.tabs.get(chromeId).then((tab) => tab.active && flashIn(tab.windowId, message), () => undefined),
+    });
+    // A tab or a folder moved to another Space, a Space deleted.
+    store.onChange(countTabs);
+  }
   if (nativeHost) connection.attach(nativeHost.host);
+
+  if (nativeHost) spacesBackup = new SpacesBackup(store, nativeHost.backup, IS_MAC, () => broadcast('settings:changed'));
+  if (nativeHost) registerTorrents({ store, host: nativeHost.torrents, window: (id) => (id !== undefined && wins.has(id) ? id : focused().id), flash: (id, message) => flashIn(id, message) });
+  registerSiteCopy({
+    host: () => nativeHost,
+    page: () => {
+      const win = here();
+      const tab = store.activeTabOf(win.view);
+      const chromeId = activeChromeId(win);
+      return tab && chromeId !== undefined ? { chromeId, url: tab.url, title: tab.title } : undefined;
+    },
+    openTab: async (beside) => {
+      const { windowId } = await chrome.tabs.get(beside);
+      const partition = canIsolate ? await chrome.flechaPrivate.getTabPartition(beside) : '';
+      creating++;
+      try {
+        const options = { windowId, url: 'about:blank', active: false };
+        const id = partition ? await chrome.flechaPrivate.createTab({ ...options, partition }) : (await chrome.tabs.create(options)).id!;
+        workTabs.add(id);
+        await rememberWork();
+        return { id, separate: !!partition };
+      } finally {
+        creating--;
+      }
+    },
+    closeTab: (id) => {
+      if (!workTabs.delete(id)) return;
+      void rememberWork();
+      ours.add(id);
+      void chrome.tabs.remove(id).catch(() => ours.delete(id));
+    },
+  });
 
   onConnect((page) => {
     // A new window's sidebar may be up before any of its tabs has said the window is there.
     if (page.windowId !== undefined && !page.flechinha && !wins.has(page.windowId)) void ensureWin(page.windowId).then(sendState);
     sendState();
+    // As Flecha starts, so that after a restart it says whether graphics are back.
+    if (page.windowId !== undefined && !page.flechinha) setTimeout(sayGraphics, 3000, page.windowId);
     void siteIcons.all().then((icons) => broadcast('site-icons', icons));
   });
 
@@ -1821,7 +2391,8 @@ async function start() {
         if (inPeek.kind === 'close') return void chrome.flechaPrivate.closePeek(windowId);
         if (inPeek.kind === 'link') {
           const markdown = inPeek.command === 'copyMarkdown';
-          void copyToClipboard(markdown ? `[${peek.title || peek.url}](${peek.url})` : peek.url, markdown ? 'Markdown link copied' : 'Link copied');
+          const link = copyable(peek.url);
+          void copyToClipboard(markdown ? `[${peek.title || peek.url}](${link})` : link, markdown ? 'Markdown link copied' : 'Link copied');
         }
         return;
       }
@@ -1854,10 +2425,24 @@ async function start() {
   // (Incognito tabs are never archived: they go with their window.)
   if (!incognito) void chrome.alarms.get(ARCHIVE_ALARM).then((alarm) => void (alarm ?? chrome.alarms.create(ARCHIVE_ALARM, { periodInMinutes: 60 })));
   const archiveStale = () => void unload(store.archiveStale());
+  const backUpIfDue = () => void spacesBackup?.runIfDue();
+  // The background starts again whenever it has slept: only a new session counts, then the hourly alarm.
+  if (!restored) backUpIfDue();
+  void chrome.alarms.get(SLEEP_ALARM).then((alarm) => void (alarm ?? chrome.alarms.create(SLEEP_ALARM, { periodInMinutes: 5 })));
 
   store.onChange(saveWindowsSoon);
-  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, saveWindowsSoon };
+  return { onCreated, onUpdated, onActivated, onRemoved, onFocus, closeWin, openPalette, runCommand, archiveStale, backUpIfDue, wakeSnoozed, sleepIdle, replaced, restoreScroll, saveWindowsSoon };
 }
+
+/** Why "Put to Sleep" didn't, for the reasons that hold even then. */
+const STAYS_AWAKE: Partial<Record<AwakeReason, string>> = {
+  shown: 'It’s on screen, so it stays awake',
+  playing: 'It’s playing, so it stays awake',
+  held: 'DevTools or an agent is using it',
+  unsent: 'It has changes you may not have sent',
+  capturing: 'It’s in a call or recording, so it stays awake',
+  isolated: 'Its Space has its own cookies: it stays awake',
+};
 
 const url = (tab: chrome.tabs.Tab) => tab.pendingUrl || tab.url || '';
 const host = (address: string) => {
@@ -1922,10 +2507,21 @@ chrome.tabs.onCreated.addListener((tab) => void ready.then((r) => r.onCreated(ta
 chrome.tabs.onUpdated.addListener((id, info, tab) => void ready.then((r) => r.onUpdated(id, info, tab)));
 chrome.tabs.onActivated.addListener((info) => void ready.then((r) => r.onActivated(info)));
 chrome.tabs.onRemoved.addListener((id, info) => void ready.then((r) => r.onRemoved(id, info)));
+chrome.tabs.onReplaced.addListener((id, was) => void ready.then((r) => r.replaced(id, was)));
+chrome.webNavigation.onDOMContentLoaded.addListener(({ tabId, frameId, url }) => frameId === 0 && void ready.then((r) => r.restoreScroll(tabId, url)));
 chrome.windows.onFocusChanged.addListener((id) => id !== chrome.windows.WINDOW_ID_NONE && void ready.then((r) => r.onFocus(id)));
 chrome.windows.onRemoved.addListener((id) => void ready.then((r) => r.closeWin(id)));
 chrome.windows.onBoundsChanged.addListener(() => void ready.then((r) => r.saveWindowsSoon()));
-chrome.alarms.onAlarm.addListener((alarm) => alarm.name === ARCHIVE_ALARM && void ready.then((r) => r.archiveStale()));
+watchFramePages();
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== ARCHIVE_ALARM) return;
+  void ready.then((r) => {
+    r.archiveStale();
+    r.backUpIfDue();
+  });
+});
+chrome.alarms.onAlarm.addListener((alarm) => alarm.name === SNOOZE_ALARM && void ready.then((r) => r.wakeSnoozed()));
+chrome.alarms.onAlarm.addListener((alarm) => alarm.name === SLEEP_ALARM && void ready.then((r) => r.sleepIdle()));
 
 // Until the native patch opens it on its own, the toolbar button opens the sidebar.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
