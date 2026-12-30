@@ -12,7 +12,7 @@ import type { SpacesBackup } from './lib/spacesBackup';
 import { TabManager, type AskOptions, type TabsMenuRequest, type TabsMenuRun } from './lib/tabManager';
 import { broadcast, handle } from './hub';
 import { unsafeSitesView } from './features/unsafeSites';
-import { ICLOUD_PASSWORDS_PAGE, PASSWORD_MANAGER_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, type PasswordPage } from './passwords';
+import { ICLOUD_PASSWORDS_PAGE, PASSWORD_MANAGER_PAGE, PASSWORD_PAGES, passwordsView, setAutofill, turnOffICloudPasswords, type PasswordPage } from './passwords';
 import type { AutofillSetting } from '../shared/types';
 import { forgetPagesSince } from './features/pageSearch';
 
@@ -194,6 +194,10 @@ export function registerSettings(ctx: SettingsContext) {
     'settings:install-icloud-passwords': async () => {
       ctx.reopen?.(ICLOUD_PASSWORDS_PAGE);
       await focusMain();
+    },
+    'settings:turn-off-icloud-passwords': async () => {
+      await turnOffICloudPasswords();
+      return passwordsView();
     },
     'settings:get-password-manager': async () => {
       ctx.reopen?.(PASSWORD_MANAGER_PAGE);

@@ -1391,6 +1391,20 @@ $('apple-open').onclick = () => {
   api.openApplePasswords();
 };
 
+// ---- passwords held by an extension that can't run ----------------------------------------
+
+const heldNotice = $('held-notice');
+api.onPasswordsHeld(() => (heldNotice.hidden = false));
+$('held-dismiss').onclick = () => {
+  heldNotice.hidden = true;
+  api.passwordsHeldDismissed();
+};
+$('held-turn-off').onclick = async () => {
+  heldNotice.hidden = true;
+  const off = await api.turnOffICloudPasswords().catch(() => false);
+  showFlash(off ? 'Flecha saves and fills your passwords again' : 'The extension is still on: Manage Extensions turns it off');
+};
+
 // ---- graphics acceleration off ------------------------------------------------------------
 
 const graphicsRestart = $<HTMLButtonElement>('graphics-restart');

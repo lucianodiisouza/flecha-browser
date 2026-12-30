@@ -722,6 +722,8 @@ export interface PasswordsView {
   locked: AutofillSetting[];
   /** The iCloud Passwords extension, which fills from the Passwords app. */
   iCloudPasswords: boolean;
+  /** That extension turned Flecha's own saving and filling off, and macOS doesn't let it run: nothing does either. */
+  iCloudInTheWay: boolean;
 }
 
 export interface SettingsApi {
@@ -752,6 +754,8 @@ export interface SettingsApi {
   openApplePasswords(): Promise<void>;
   /** The iCloud Passwords extension's Web Store page, in a tab. */
   installICloudPasswords(): Promise<void>;
+  /** Turns that extension off, which gives Flecha its switches back. */
+  turnOffICloudPasswords(): Promise<PasswordsView>;
   /** Bitwarden's Web Store page, in a tab. */
   getPasswordManager(): Promise<void>;
   onPane(cb: (pane: string) => void): void;
@@ -926,6 +930,12 @@ export interface FlechaApi {
   openInSafari(url: string): void;
   /** The cursor is in the page's field: macOS's own menu fills it from Apple Passwords. */
   onApplePasswords(cb: () => void): void;
+  /** The iCloud Passwords extension keeps Flecha from saving and filling, and can't run itself (passwords.ts). */
+  onPasswordsHeld(cb: () => void): void;
+  /** Don't say it in the sidebar again. */
+  passwordsHeldDismissed(): void;
+  /** Turns that extension off; false when it's still on. */
+  turnOffICloudPasswords(): Promise<boolean>;
   /** Chromium turned graphics acceleration off until Flecha is started again, or that didn't help (`still`) (lib/graphics.ts). */
   onGraphicsOff(cb: (info: { still: boolean; canRestart: boolean; windowsReopen: boolean }) => void): void;
   /** Quits Flecha and opens it again. Answers only if it is still open: a page or a download held it, or it couldn't be asked. */

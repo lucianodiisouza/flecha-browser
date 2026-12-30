@@ -396,6 +396,15 @@ export const fr: Record<string, string> = {
   'This site needs DRM': 'Ce site exige des DRM',
   '{site} plays only with Widevine DRM, which Flecha doesn’t include (it needs a paid certification). Watch it in Safari instead.': '{site} ne fonctionne qu’avec les DRM Widevine, que Flecha n’inclut pas (il faut une certification payante). Regardez-le plutôt dans Safari.',
   Dismiss: 'Ignorer',
+  "Your passwords aren't being saved": 'Vos mots de passe ne sont plus enregistrés',
+  "The iCloud Passwords extension turned off Flecha's own saving and filling, and macOS doesn't let it run in Flecha yet. Turning it off gives them back to Flecha.":
+    'L’extension Mots de passe iCloud a coupé l’enregistrement et le remplissage de Flecha, et macOS ne la laisse pas encore fonctionner dans Flecha. La désactiver les rend à Flecha.',
+  'Turn It Off': 'Désactiver',
+  'Flecha saves and fills your passwords again': 'Flecha s’occupe à nouveau de vos mots de passe',
+  'The extension is still on: Manage Extensions turns it off': 'L’extension est toujours active : désactivez-la dans Gérer les extensions',
+  'Nothing is saving your passwords': 'Rien n’enregistre vos mots de passe',
+  "The iCloud Passwords extension turned these three off to do it itself, and macOS doesn't let it run in Flecha yet. Turn it off to have them back.":
+    'L’extension Mots de passe iCloud a coupé ces trois réglages pour s’en charger elle-même, et macOS ne la laisse pas encore fonctionner dans Flecha. Désactivez-la pour les retrouver.',
   'Open in Safari': 'Ouvrir dans Safari',
   'Go to tab': 'Aller à l’onglet',
   Pause: 'Pause',

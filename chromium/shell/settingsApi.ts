@@ -84,6 +84,7 @@ const api: SettingsApi = {
   openPasswords: (page) => invoke('settings:open-passwords', page).then(() => undefined),
   openApplePasswords: () => invoke('openApplePasswords').then(() => undefined),
   installICloudPasswords: () => invoke('settings:install-icloud-passwords').then(() => undefined),
+  turnOffICloudPasswords: () => invoke<PasswordsView>('settings:turn-off-icloud-passwords'),
   getPasswordManager: () => invoke('settings:get-password-manager').then(() => undefined),
   onPane: (cb) => {
     on('settings:pane', cb);
