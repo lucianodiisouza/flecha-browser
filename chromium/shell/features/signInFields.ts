@@ -82,8 +82,6 @@ document.addEventListener(
   true,
 );
 
-const filled = (el: HTMLInputElement) => !!el.value || el.matches(':autofill');
-
 /** The middle of a field in the page, unless something covers it or it is in a frame, whose place in the page isn't known. */
 function middle(el: HTMLInputElement) {
   const r = el.getBoundingClientRect();
@@ -103,8 +101,8 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   if (message?.flecha !== 'sign-in-focus') return;
   const { inputs, found, codes } = read();
   const password = inputs.findIndex((input, i) => input.type === 'password' && !found?.newPassword.includes(i) && !codes.includes(i));
-  // macOS may fill one field at a time: the next one to fill is the one still empty.
-  if (message.next && found?.fill !== undefined && password >= 0 && filled(inputs[found.fill]) && !filled(inputs[password])) found.fill = password;
+  // For a password copied elsewhere, its own field, not the username's above it.
+  if (message.password && found?.fill !== undefined && password >= 0) found.fill = password;
   let indexes = message.field === 'code' ? codes : message.field === 'new' ? (found?.newPassword ?? []) : found?.fill !== undefined ? [found.fill] : [];
   // A form this doesn't recognise: the password field the cursor is in is the one meant.
   const active = [...roots].map((root) => root.activeElement).find((el): el is HTMLInputElement => el instanceof HTMLInputElement);
@@ -120,6 +118,7 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     ok: !!el && el.matches(':focus'),
     count: indexes.length,
     point: el && middle(el),
+    password: password >= 0,
     // Chromium fills a whole sign-in form as it loads, when it has an account for it.
     empty: window === top && inputs.some((input) => input.type === 'password') && !inputs.some((input) => input.matches(':autofill')),
     rules: el && { minLength: el.minLength, maxLength: el.maxLength, rules: (el.getAttribute('passwordrules') ?? '').slice(0, MAX_RULES) },

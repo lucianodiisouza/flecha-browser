@@ -32,6 +32,8 @@ import { setAdBlocking } from './features/adblock';
 import { setUnsafeSites } from './features/unsafeSites';
 import { applePasswords, fillCode, fillPassword, peekPromoted, signInKinds, sitePasswordsPage, suggestPassword, watchSignInFields } from './features/passwordFill';
 import { showPasswordMenu } from './features/passwordMenu';
+import { passwordsHeldDismissed, sayPasswordsHeld } from './features/passwordsHeld';
+import { turnOffICloudPasswords } from './passwords';
 import type { CompiledBoost } from '../shared/compileBoost';
 import { followPrivacy } from './features/privacy';
 import { inPrivateFlecha, inTorWindow } from './connection';
@@ -110,6 +112,7 @@ export function registerFeatures(ctx: FeaturesContext): Features {
   // ---- passwords: the key in the address bar, and the right-click menu, follow the page ----
   watchSignInFields(() => {
     void showPasswordMenu();
+    void sayPasswordsHeld();
     ctx.broadcastState();
   });
 
@@ -210,6 +213,8 @@ export function registerFeatures(ctx: FeaturesContext): Features {
     fillPassword: (tabId?: number) => fillPassword(tabId ?? ctx.activeChromeTabId()),
     suggestPassword: (tabId?: number) => suggestPassword(tabId ?? ctx.activeChromeTabId()),
     applePasswords: () => applePasswords(ctx.activeChromeTabId()),
+    passwordsHeldDismissed: () => passwordsHeldDismissed(),
+    turnOffICloudPasswords: () => turnOffICloudPasswords(),
     fillCode: (code: string, tabId?: number) => fillCode(tabId ?? ctx.activeChromeTabId(), String(code)),
     peekPromoted: (windowId?: number) => peekPromoted(windowId),
     sitePasswords: () => ctx.openTab(sitePasswordsPage(store.activeTabOf(ctx.view())?.url)),

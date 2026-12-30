@@ -516,6 +516,13 @@
       <section class="pane" data-pane="passwords">
         <p class="lead">Flecha saves and fills your passwords, addresses and cards, and keeps them on this Mac.</p>
         <div class="card">
+          <div id="iCloudInTheWay" class="row" hidden>
+            <div class="row-text">
+              <strong>Nothing is saving your passwords</strong>
+              <small>The iCloud Passwords extension turned these three off to do it itself, and macOS doesn't let it run in Flecha yet. Turn it off to have them back.</small>
+            </div>
+            <button id="turnOffICloudPasswords" class="button" type="button">Turn It Off</button>
+          </div>
           <label class="row">
             <div class="row-text">
               <strong>Offer to save passwords</strong>
@@ -550,14 +557,14 @@
           <div class="card">
             <div class="row">
               <div class="row-text">
-                <strong>Fill from Apple Passwords</strong>
-                <small>Click a site's username or password field, then choose Edit › AutoFill › Passwords… in the menu bar. macOS asks for Touch ID and fills in the account you pick. Right-clicking the key in the address bar puts the cursor in the right field for you.</small>
+                <strong>Copy from Apple Passwords</strong>
+                <small>Right-click the key in the address bar and choose Copy from Apple Passwords: the cursor goes in the field and Passwords opens. Copy the password there, then come back and paste it with ⌘V. Passwords can also sit in the menu bar: its settings have a switch for it.</small>
               </div>
               <button class="button open-apple-passwords" type="button">Open Passwords</button>
             </div>
           </div>
           <p class="footnote">
-            macOS does this in every app, and Flecha only gets the account you pick. Listing them under the field by themselves, saving new ones there and iCloud passkeys all wait for Apple to approve Flecha as a browser.
+            They stay in Passwords, the same as on your iPhone. macOS can't fill a password field in Flecha's pages. Listing your accounts under the field, saving new ones there and iCloud passkeys all wait for Apple to approve Flecha as a browser.
           </p>
         </div>
         <h2 class="section-title">Bring Your Passwords Over</h2>

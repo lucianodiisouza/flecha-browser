@@ -840,12 +840,13 @@ function renderPasswords(view: PasswordsView) {
     input.checked = !!view[key];
     input.disabled = view.locked.includes(key);
   }
+  document.getElementById('iCloudInTheWay')!.hidden = !view.iCloudInTheWay;
   iCloudButton.hidden = view.iCloudPasswords;
   iCloudStatus.textContent = view.iCloudPasswords ? 'Installed. Click its key in the toolbar once to link it to iCloud with the code it shows.' : iCloudAbout;
 }
 
 // macOS starts Apple's helper only for browsers Apple has approved, and stops it for any other (passwords.ts):
-// there, its own AutoFill menu fills these passwords instead of the extension.
+// there, they're copied from the Passwords app instead (features/passwordFill.ts).
 document.getElementById('iCloudPasswords')!.hidden = IS_MAC;
 for (const id of ['applePasswords', 'appleExport']) document.getElementById(id)!.hidden = !IS_MAC;
 for (const button of document.querySelectorAll('.open-apple-passwords')) button.addEventListener('click', () => api.openApplePasswords());
@@ -876,6 +877,7 @@ copyExportPage.addEventListener('click', async () => {
 });
 document.getElementById('getPasswordManager')!.addEventListener('click', () => api.getPasswordManager());
 iCloudButton.addEventListener('click', () => api.installICloudPasswords());
+document.getElementById('turnOffICloudPasswords')!.addEventListener('click', async () => renderPasswords(await api.turnOffICloudPasswords()));
 // Installing happens in the Web Store tab: look again when Settings is back in front.
 window.addEventListener('focus', refreshPasswords);
 void refreshPasswords();

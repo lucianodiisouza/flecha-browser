@@ -183,10 +183,19 @@
 
       <div id="apple-notice" class="sidebar-notice" role="status" hidden>
         <strong>Your Apple passwords</strong>
-        <small>The cursor is in the field. In the menu bar, choose Edit › AutoFill › Passwords…, then the account. If it fills only one field, do the same in the other.</small>
+        <small id="apple-notice-text"></small>
         <div class="sidebar-notice-actions">
           <button id="apple-dismiss" class="text-button" type="button">Dismiss</button>
           <button id="apple-open" class="primary-button" type="button">Open Passwords</button>
+        </div>
+      </div>
+
+      <div id="held-notice" class="sidebar-notice" role="status" hidden>
+        <strong>Your passwords aren't being saved</strong>
+        <small>The iCloud Passwords extension turned off Flecha's own saving and filling, and macOS doesn't let it run in Flecha yet. Turning it off gives them back to Flecha.</small>
+        <div class="sidebar-notice-actions">
+          <button id="held-dismiss" class="text-button" type="button">Dismiss</button>
+          <button id="held-turn-off" class="primary-button" type="button">Turn It Off</button>
         </div>
       </div>
 

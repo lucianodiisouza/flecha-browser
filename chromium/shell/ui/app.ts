@@ -1381,14 +1381,29 @@ $('drm-safari').onclick = () => {
 /** Until you're done with it: another page, or the page once filled. */
 const appleNotice = $('apple-notice');
 let appleNoticeTab: string | undefined;
-api.onApplePasswords(() => {
+api.onApplePasswords(({ site = '', password, open }) => {
   appleNoticeTab = activeTab()?.id;
+  $('apple-notice-text').textContent = password
+    ? t('In Passwords, look for {site} and copy the password. Then come back and paste it with ⌘V: the cursor will be in its field.', { site })
+    : t('In Passwords, look for {site} and copy the user name. Then come back and paste it with ⌘V, and do the same when the page asks for the password.', { site });
+  if (open) api.openApplePasswords();
   appleNotice.hidden = false;
 });
 $('apple-dismiss').onclick = () => (appleNotice.hidden = true);
-$('apple-open').onclick = () => {
-  appleNotice.hidden = true;
-  api.openApplePasswords();
+$('apple-open').onclick = () => api.applePasswords();
+
+// ---- passwords held by an extension that can't run ----------------------------------------
+
+const heldNotice = $('held-notice');
+api.onPasswordsHeld(() => (heldNotice.hidden = false));
+$('held-dismiss').onclick = () => {
+  heldNotice.hidden = true;
+  api.passwordsHeldDismissed();
+};
+$('held-turn-off').onclick = async () => {
+  heldNotice.hidden = true;
+  const off = await api.turnOffICloudPasswords().catch(() => false);
+  showFlash(off ? 'Flecha saves and fills your passwords again' : 'The extension is still on: Manage Extensions turns it off');
 };
 
 // ---- graphics acceleration off ------------------------------------------------------------
@@ -1631,7 +1646,7 @@ const ACTIONS: Array<{ label: string; keywords: string; icon: IconName; shortcut
   { label: 'Paste One-Time Code', keywords: 'paste one-time code otp sms verification two-factor 2fa copied key', icon: 'key', run: () => api.pasteCode() },
   ...(IS_MAC
     ? ([
-        { label: 'Fill from Apple Passwords', keywords: 'fill apple passwords icloud keychain autofill sign in touch id key', icon: 'key', run: () => api.applePasswords() },
+        { label: 'Copy from Apple Passwords', keywords: 'fill copy paste apple passwords icloud keychain autofill sign in touch id key', icon: 'key', run: () => api.applePasswords() },
         { label: 'Open Apple Passwords', keywords: 'open apple passwords app icloud keychain codes', icon: 'key', run: () => api.openApplePasswords() },
       ] as const)
     : []),
