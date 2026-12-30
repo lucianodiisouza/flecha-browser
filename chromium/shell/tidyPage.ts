@@ -7,7 +7,7 @@ import './noPageMenu';
 import { invoke } from './client';
 import { languageName, modelName, whereItRuns } from './lib/localAi';
 import { ANSWER_SCHEMA, MIN_TABS, batches, joinGroups, readGroups, realGroups, tabsRead, tidyMessages, type TidyGroup, type TidyTab } from './lib/tidyTabs';
-import { ask, listModels, modelFor } from './models';
+import { ask, keepOnionHere, listModels, modelFor } from './models';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const proposal = $('proposal');
@@ -43,6 +43,7 @@ function show(text: string, ...buttons: Array<(typeof BUTTONS)[number]>) {
 async function findGroups(tabs: TidyTab[], signal: AbortSignal): Promise<TidyGroup[]> {
   // The model and the language chosen in the AI window are for here too.
   const model = modelFor(await listModels(), 'ask');
+  keepOnionHere(model, tabs.map((tab) => `https://${tab.host}/`));
   signal.throwIfAborted();
   $('note').textContent = whereItRuns(model, 'The model only sees the titles and sites of your Today tabs.', 'The titles and sites of your Today tabs are');
   const language = languageName(localStorage.getItem('ai:language') ?? navigator.language);

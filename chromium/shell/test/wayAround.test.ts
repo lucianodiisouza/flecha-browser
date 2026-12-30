@@ -38,7 +38,12 @@ async function start(connection: object, { before, incognito, tailscale }: { bef
   const heard: any[] = [];
   chrome.downloads = { search: async () => [] };
   chrome.i18n = { getUILanguage: () => 'en-US' };
-  chrome.runtime.connectNative = () => ({ postMessage: (message: any) => void posted.push(message), disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener() {} } });
+  chrome.runtime.connectNative = () => {
+    let gone = () => {};
+    // Asked for an answer, it isn't there.
+    const postMessage = (message: any) => (posted.push(message), message.type === 'call' && gone());
+    return { postMessage, disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener: (heard: () => void) => void (gone = heard) } };
+  };
   const shell = new Function('chrome', 'fetch', 'navigator', 'setTimeout', 'setInterval', `${outputFiles[0].text}; return shell;`)(lenient(chrome), fetch, navigator, patient(setTimeout), patient(setInterval));
   await shell.begun;
   const registered = shell.registerConnection({ broadcastState() {}, here: () => ({ windowId: 1, chromeId: 1 }), openSettings() {}, open() {}, closeTabs: async () => {}, preferences: () => ({}) });
@@ -126,6 +131,14 @@ test('a private window can’t reach the models on this computer, and says that 
   const { shell } = await start(direct, { incognito: true, before: (c) => (c.own = { mode: 'fixed_servers', rules: { singleProxy: { scheme: 'http', host: '127.0.0.1', port: 5555 }, bypassList: ['window.flecha.invalid', '<-loopback>'] } }) });
   await assert.rejects(shell.listModels(), /private window/);
   await assert.rejects((await start(direct)).shell.listModels(), /isn’t running/);
+});
+
+test('what comes from onion sites is never sent to Claude, only to a model on this computer', async () => {
+  const { shell } = await start(direct);
+  const onion = `http://${'a'.repeat(56)}.onion/`;
+  assert.throws(() => shell.keepOnionHere('claude-opus-5-6', ['https://example.com/', onion]), /onion/);
+  shell.keepOnionHere('claude-opus-5-6', ['https://example.com/?from=site.onion', '']);
+  shell.keepOnionHere('llama3.1:8b', [onion]);
 });
 
 test('a site of the private network isn’t saved, and that is what is said', async () => {

@@ -17,6 +17,11 @@ export interface HostMethods {
   readFlechaState(): string | undefined;
   /** Opens a web page in Safari: for sites Flecha can't play (Widevine DRM). macOS only. */
   openInSafari(url: string): void;
+  /** Whether Claude can be used here and has its API key. The key itself never comes back. */
+  claudeStatus(): { available: boolean; hasKey: boolean };
+  /** Checks the key with Anthropic, then keeps it in the keychain. */
+  saveClaudeKey(key: string): void;
+  forgetClaudeKey(): void;
   /** Opens System Settings › Privacy & Security › Full Disk Access, which Safari's import needs. macOS only. */
   openFullDiskAccess(): void;
   /** Opens the Passwords app, where your Apple passwords are. macOS 15 and later. */
@@ -72,6 +77,13 @@ export interface HostMethods {
   chooseSubtitlesModel(prompt: string): string | undefined;
 }
 
+/** A question for Claude (claude.ts). `schema` is a JSON schema the answer has to follow. */
+export interface ClaudeAsk {
+  model: string;
+  messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
+  schema?: object;
+}
+
 export type ToShell =
   | { type: 'reply'; id: number; value?: unknown; error?: string }
   /** The agent bridge started (with its address), stopped, or failed. */
@@ -81,11 +93,17 @@ export type ToShell =
   /** A coding agent called a tool: the shell runs it and answers with a `toolResult`. */
   | { type: 'subtitles'; say: import('../shared/subtitles').SubtitlesSay }
   | { type: 'tool'; id: number; name: string; args: Record<string, unknown>; peer: import('../shared/agentTools').AgentPeer }
+  /** The next piece of Claude's answer, then its end. */
+  | { type: 'claudeText'; id: number; text: string }
+  | { type: 'claudeDone'; id: number; error?: string }
   /** One part of a message too big to send at once; the parts, joined, are its JSON. */
   | { type: 'chunk'; id: number; index: number; total: number; data: string };
 
 export type ToHost =
   | { type: 'call'; id: number; method: keyof HostMethods; params: unknown[] }
+  /** Asks Claude; closing the port, or `claudeStop`, gives up on the answer. */
+  | { type: 'claude'; id: number; ask: ClaudeAsk }
+  | { type: 'claudeStop'; id: number }
   /** Starts or stops the agent bridge; the token is checked on every request. */
   | { type: 'agent'; enabled: boolean; token: string }
   /** Which way pages go (connection.ts); the relay, Tor and wireproxy start and stop to match. */

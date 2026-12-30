@@ -13,7 +13,7 @@ import { compareTabs } from './aiCompare';
 import { NoCaptions, askVideo, drawAnswer, jumpTo, readVideo } from './aiVideo';
 import type { AiTarget } from './features/localAi';
 import { fillPicker, onPick } from './modelPicker';
-import { NoModel, ask, listModels, modelFor, type Models } from './models';
+import { NoModel, ask, keepOnionHere, listModels, modelFor, type Models } from './models';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const answers = $('answers');
@@ -159,6 +159,8 @@ async function run(task: AiTask | 'compare', asked = '') {
     const signal = mine.signal;
     if (!followUp && task !== 'compare') await orStop(loadPage(maxText(model), signal), signal);
     signal.throwIfAborted();
+    if (task === 'compare') keepOnionHere(model, (await Promise.all(compared.map((id) => chrome.tabs.get(id).catch(() => undefined)))).map((tab) => tab?.url ?? ''));
+    else keepOnionHere(model, [page?.url ?? '']);
     const language = languageSelect.value;
     answer.textContent = `${modelName(model)} is starting…`;
     if (task === 'compare') {

@@ -25,6 +25,7 @@ import fvadWasm from '@echogarden/fvad-wasm/fvad.wasm';
 import { appSupport, detectBrowsers, readBookmarksHtml, readBrowser } from './browserImport';
 import { compileBoost } from '../shared/compileBoost';
 import { AGENT_TOOLS, McpBridge, fail, type AgentPeer, type AgentResult } from './agentServer';
+import { askClaude, claudeStatus, explain, forgetClaudeKey, saveClaudeKey } from './claude';
 import { Connection, defaultDir } from './connection';
 import { clearLeftovers } from './privateWindow';
 import { deleteSecret, readSecret, saveSecret } from './keychain';
@@ -34,7 +35,7 @@ import { findTor } from './tor';
 import { clearConfigs, findWireproxy, wireguardConfig } from './wireproxy';
 import { chooseBackupFolder, defaultBackupFolder, openPrivacySettings, saveBackup } from './spacesBackup';
 import { restartFlecha } from './restart';
-import type { HostMethods, ToHost, ToShell } from './protocol';
+import type { ClaudeAsk, HostMethods, ToHost, ToShell } from './protocol';
 import { SiteCopies } from './siteCopy';
 import { voiceDetector } from './speech';
 import { Subtitles, sweepRecordings } from './subtitles';
@@ -125,6 +126,9 @@ const methods: { [K in keyof HostMethods]: (...args: any[]) => Promise<ReturnTyp
       if (process.platform !== 'darwin') return reject(new Error('Safari is only on macOS'));
       execFile('open', ['-a', 'Safari', page.href], (err) => (err ? reject(err) : resolve()));
     }),
+  claudeStatus: () => claudeStatus(),
+  saveClaudeKey: (key: string) => saveClaudeKey(String(key)),
+  forgetClaudeKey: () => forgetClaudeKey(),
   openFullDiskAccess: () =>
     new Promise<void>((resolve, reject) => {
       if (process.platform !== 'darwin') return reject(new Error('Full Disk Access is only on macOS'));
@@ -216,6 +220,10 @@ async function receive(message: ToHost) {
     } catch (err) {
       send({ type: 'reply', id: message.id, error: err instanceof Error ? err.message : String(err) });
     }
+  } else if (message.type === 'claude') {
+    await answer(message.id, message.ask);
+  } else if (message.type === 'claudeStop') {
+    asking.get(message.id)?.abort();
   } else if (message.type === 'agent') {
     token = String(message.token ?? '');
     await setAgent(!!message.enabled && !!token);
@@ -225,6 +233,23 @@ async function receive(message: ToHost) {
     await connection.apply(message.plan);
   } else if (message.type === 'subtitles') {
     await subtitles.take(message.ask);
+  }
+}
+
+// ---- Claude ---------------------------------------------------------------------
+
+const asking = new Map<number, AbortController>();
+
+async function answer(id: number, ask: ClaudeAsk) {
+  const control = new AbortController();
+  asking.set(id, control);
+  try {
+    for await (const text of askClaude(ask, control.signal)) send({ type: 'claudeText', id, text });
+    send({ type: 'claudeDone', id });
+  } catch (err) {
+    send({ type: 'claudeDone', id, error: control.signal.aborted ? 'Stopped' : explain(err) });
+  } finally {
+    asking.delete(id);
   }
 }
 

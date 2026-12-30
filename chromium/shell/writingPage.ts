@@ -8,7 +8,7 @@ import type { FieldAnswer, ReplaceAnswer } from './features/writingField';
 import { languageName, modelName, whereItRuns } from './lib/localAi';
 import { compareWords, isRewrite, joinNeighbours, mergeWords, type Change } from './lib/wordDiff';
 import { fillPicker, onPick } from './modelPicker';
-import { ask, listModels, modelFor, type Models } from './models';
+import { ask, keepOnionHere, listModels, modelFor, type Models } from './models';
 import { WRITING_TASKS, cleanAnswer, keepNumbers, longestAnswer, pickWriter, splitParts, warnings, writingMessages, type Language, type WritingTask } from './lib/writing';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -200,6 +200,7 @@ async function run(again: boolean) {
     if (task === 'translate' && from.code === to.code) throw new Error(`Your text is already in ${to.name}. Choose another language above.`);
     const own = !modelSelect.value && task !== 'translate' ? pickWriter(models!.local) : undefined;
     const model = own ?? modelFor(models!, task === 'translate' ? 'translate' : 'summarize', modelSelect.value);
+    if (tabId !== undefined) keepOnionHere(model, [(await chrome.tabs.get(tabId).catch(() => undefined))?.url ?? '']);
     const parts = splitParts(text);
     let done = 0;
     let cut = '';
